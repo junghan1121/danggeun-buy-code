@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<title>당근 바로구매 대리인 보드</title>
+<meta name="description" content="구매자 페이지에서 올린 당근 바로구매 요청을 모아 보는 대리인 전용 보드. 표준 멘트 복사, 상품 링크 열기, 상태 변경과 삭제를 한 화면에서 처리합니다.">
+<meta property="og:title" content="당근 바로구매 대리인 보드">
+<meta property="og:description" content="같은 브라우저에서 구매자 페이지로 올린 요청이 여기에 모여요.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6F0F'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E당%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+  try {
+    var t = localStorage.getItem("dgr_theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #8C929C;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --green: #15803D;
+    --green-bg: #E8F5EC;
+    --amber: #A16207;
+    --amber-bg: #FEF6E0;
+    --red: #B91C1C;
+    --red-bg: #FDECEC;
+    --blue: #1D4ED8;
+    --blue-bg: #EBF2FF;
+    --orange: #D95E00;
+    --orange-bg: #FFF1E6;
+    --border: rgb(17 18 20 / .07);
+    --r-card: 20px;
+    --r-part: 12px;
+    --shadow: 0 1px 2px rgb(17 18 20 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #787E8A;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .14);
+      --amber: #FBBF24;
+      --amber-bg: rgb(251 191 36 / .14);
+      --red: #F87171;
+      --red-bg: rgb(248 113 113 / .14);
+      --blue: #60A5FA;
+      --blue-bg: rgb(96 165 250 / .14);
+      --orange: #FF9A4D;
+      --orange-bg: rgb(255 111 15 / .16);
+      --border: rgb(255 255 255 / .06);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #787E8A;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --green: #4ADE80;
+    --green-bg: rgb(74 222 128 / .14);
+    --amber: #FBBF24;
+    --amber-bg: rgb(251 191 36 / .14);
+    --red: #F87171;
+    --red-bg: rgb(248 113 113 / .14);
+    --blue: #60A5FA;
+    --blue-bg: rgb(96 165 250 / .14);
+    --orange: #FF9A4D;
+    --orange-bg: rgb(255 111 15 / .16);
+    --border: rgb(255 255 255 / .06);
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+    display: grid;
+    gap: 14px;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 2px 2px;
+  }
+  .app-header > div { min-width: 0; }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -8px 0 0 -2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--quiet);
+    text-decoration: none;
+  }
+  .back-link:hover { color: var(--text); }
+  h1 {
+    margin: 2px 0 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+  }
+  .subtitle {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--quiet);
+    line-height: 1.5;
+  }
+  .theme-btn {
+    appearance: none;
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .theme-btn:active { transform: scale(.97); }
+
+  /* Stats row */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px 6px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .stat-num {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .stat-lbl {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--quiet);
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    padding: 18px;
+    display: grid;
+    gap: 14px;
+    box-shadow: var(--shadow);
+  }
+  .panel {
+    display: grid;
+    gap: 12px;
+  }
+  .list {
+    display: grid;
+    gap: 12px;
+  }
+  .item-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .code-badge {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: var(--fill);
+    color: var(--text);
+    padding: 4px 10px;
+    border-radius: 8px;
+  }
+  .sample-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--orange);
+    background: var(--orange-bg);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .status-pill {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .st-waiting { background: var(--fill); color: var(--quiet); }
+  .st-asking { background: var(--blue-bg); color: var(--blue); }
+  .st-opened { background: var(--green-bg); color: var(--green); }
+  .st-closed { background: var(--red-bg); color: var(--red); }
+
+  .item-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  .ment-box {
+    background: var(--fill);
+    border-radius: var(--r-part);
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .btn-soft {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 44px;
+    border-radius: var(--r-part);
+    padding: 0 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    text-decoration: none;
+    transition: transform .12s ease-out, background-color .15s ease-out;
+  }
+  .btn-soft:active { transform: scale(.97); }
+  .btn-danger {
+    color: var(--red);
+    background: var(--red-bg);
+  }
+  .status-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .st-btn {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 44px;
+    border-radius: 10px;
+    padding: 0 4px;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .st-btn:active { transform: scale(.96); }
+  .st-btn.active {
+    background: var(--key);
+    color: var(--on-key);
+  }
+  .st-btn.del {
+    color: var(--red);
+  }
+  .confirm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--red-bg);
+    border-radius: var(--r-part);
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--red);
+  }
+  .confirm-btns {
+    display: flex;
+    gap: 6px;
+  }
+  .confirm-btns .btn-soft { min-height: 40px; }
+
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chip {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .chip:active { transform: scale(.97); }
+  .chip[aria-pressed="true"] {
+    background: var(--key);
+    color: var(--on-key);
+  }
+  .filter-row .chip {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--quiet);
+    font-size: 14px;
+    padding: 28px 12px;
+  }
+  .list-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--faint);
+    line-height: 1.5;
+  }
+
+  /* Footer */
+  .disclaimer {
+    display: grid;
+    gap: 6px;
+    padding: 6px 4px 0;
+  }
+  .disclaimer p { margin: 0; }
+  .disclaimer .main-line {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--quiet);
+    line-height: 1.55;
+  }
+  .disclaimer .note {
+    font-size: 12px;
+    color: var(--faint);
+    line-height: 1.5;
+  }
+
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(16px);
+    background: var(--key);
+    color: var(--on-key);
+    padding: 11px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+    z-index: 20;
+    transition: opacity .16s ease-out, transform .16s ease-out;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 480px) {
+    .stats { gap: 6px; }
+    .stat { padding: 10px 4px; border-radius: 14px; }
+    .stat-num { font-size: 19px; }
+    .card { padding: 16px; }
+    h1 { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <div>
+      <a class="back-link" href="index.html">← 구매자 요청 페이지</a>
+      <h1>당근 바로구매 대리인 보드</h1>
+      <p class="subtitle">같은 브라우저에서 구매자 페이지로 올린 요청이 여기에 모여요.</p>
+    </div>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
+      <span id="theme-label">다크 모드</span>
+    </button>
+  </header>
+
+  <div class="stats" aria-label="요청 현황">
+    <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-lbl">전체</div></div>
+    <div class="stat"><div class="stat-num" id="stat-waiting">0</div><div class="stat-lbl">대기·문의</div></div>
+    <div class="stat"><div class="stat-num" id="stat-opened">0</div><div class="stat-lbl">열림 성공</div></div>
+    <div class="stat"><div class="stat-num" id="stat-closed">0</div><div class="stat-lbl">거절·종료</div></div>
+  </div>
+
+  <div class="filter-row" role="group" aria-label="상태 필터">
+    <button type="button" class="chip" data-filter="all" aria-pressed="true">전체</button>
+    <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기</button>
+    <button type="button" class="chip" data-filter="asking" aria-pressed="false">문의 중</button>
+    <button type="button" class="chip" data-filter="opened" aria-pressed="false">열림 성공</button>
+    <button type="button" class="chip" data-filter="closed" aria-pressed="false">거절·종료</button>
+  </div>
+
+  <p class="list-hint">새 요청이 안 보이면 이 페이지를 새로고침해 주세요. 변경한 상태는 이 브라우저 저장소에만 남아요.</p>
+
+  <main id="request-list" class="list" aria-live="polite"></main>
+
+  <footer class="disclaimer">
+    <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 같은 브라우저 기준 연동</p>
+    <p class="note">요청 내역은 이 브라우저의 저장소(localStorage)에만 남고 서버로 보내지 않아요. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
+
+<script src="shared.js"></script>
+<script>
+(() => {
+  const Dgr = window.Dgr;
+  const $ = (id) => document.getElementById(id);
+
+  Dgr.initTheme();
+
+  let activeFilter = "all";
+  let confirmDeleteId = null;
+
+  function renderStats(items) {
+    $("stat-total").textContent = String(items.length);
+    $("stat-waiting").textContent = String(items.filter(x => x.status === "waiting" || x.status === "asking").length);
+    $("stat-opened").textContent = String(items.filter(x => x.status === "opened").length);
+    $("stat-closed").textContent = String(items.filter(x => x.status === "closed").length);
+  }
+
+  function renderBoard() {
+    const items = Dgr.loadAllItems();
+    renderStats(items);
+    const list = $("request-list");
+    const filtered = activeFilter === "all" ? items : items.filter(x => x.status === activeFilter);
+
+    if (!filtered.length) {
+      list.innerHTML = `<div class="card"><div class="empty">해당 상태의 요청이 아직 없어요.</div></div>`;
+      return;
+    }
+
+    list.innerHTML = "";
+    for (const item of filtered) {
+      const meta = Dgr.STATUS_META[item.status] || Dgr.STATUS_META.waiting;
+      const ment = Dgr.buildMent(item);
+      const card = document.createElement("article");
+      card.className = "card";
+      card.dataset.code = item.code;
+      card.dataset.id = item.id;
+
+      const top = document.createElement("div");
+      top.className = "item-top";
+      top.innerHTML = `
+        <span class="code-badge">${Dgr.escapeHtml(item.code)}</span>
+        ${item.sample ? `<span class="sample-tag">예시</span>` : ""}
+        <span class="status-pill ${meta.cls}">${meta.label}</span>
+      `;
+      card.appendChild(top);
+
+      const title = document.createElement("h3");
+      title.className = "item-title";
+      title.textContent = item.item || "당근 상품 바로구매 요청";
+      card.appendChild(title);
+
+      const info = document.createElement("div");
+      info.className = "item-meta";
+      const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "기존 가격 그대로";
+      info.textContent = `${item.fromRegion} → ${item.toRegion} · ${tipText} · ${item.createdAt || ""}`;
+      card.appendChild(info);
+
+      const mb = document.createElement("div");
+      mb.className = "ment-box";
+      mb.textContent = ment;
+      card.appendChild(mb);
+
+      const acts = document.createElement("div");
+      acts.className = "actions";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn-soft";
+      copyBtn.textContent = "표준 멘트 복사";
+      copyBtn.addEventListener("click", () => Dgr.copyWithToast(ment, "표준 멘트 복사됨"));
+      acts.appendChild(copyBtn);
+
+      if (item.url) {
+        const link = document.createElement("a");
+        link.className = "btn-soft";
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "상품 링크 열기";
+        acts.appendChild(link);
+      } else {
+        const placeholder = document.createElement("span");
+        placeholder.className = "btn-soft";
+        placeholder.style.opacity = ".5";
+        placeholder.textContent = "링크 없음";
+        acts.appendChild(placeholder);
+      }
+      card.appendChild(acts);
+
+      if (confirmDeleteId === item.id) {
+        const crow = document.createElement("div");
+        crow.className = "confirm-row";
+        crow.innerHTML = `<span>이 요청을 삭제할까요?</span>`;
+        const cbtns = document.createElement("div");
+        cbtns.className = "confirm-btns";
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "btn-soft";
+        no.textContent = "취소";
+        no.addEventListener("click", () => { confirmDeleteId = null; renderBoard(); });
+        const yes = document.createElement("button");
+        yes.type = "button";
+        yes.className = "btn-soft btn-danger";
+        yes.textContent = "삭제";
+        yes.addEventListener("click", () => {
+          Dgr.deleteItem(item.id);
+          confirmDeleteId = null;
+          renderBoard();
+          Dgr.showToast("삭제됨");
+        });
+        cbtns.append(no, yes);
+        crow.appendChild(cbtns);
+        card.appendChild(crow);
+      } else {
+        const srow = document.createElement("div");
+        srow.className = "status-row";
+        [
+          ["asking", "문의 중"],
+          ["opened", "열림!"],
+          ["closed", "거절됨"]
+        ].forEach(([st, lbl]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "st-btn" + (item.status === st ? " active" : "");
+          b.textContent = lbl;
+          b.setAttribute("aria-pressed", String(item.status === st));
+          b.addEventListener("click", () => {
+            item.status = st;
+            Dgr.saveItem(item);
+            confirmDeleteId = null;
+            renderBoard();
+            Dgr.showToast(`상태 변경: ${Dgr.STATUS_META[st].label}`);
+          });
+          srow.appendChild(b);
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "st-btn del";
+        del.textContent = "삭제";
+        del.addEventListener("click", () => { confirmDeleteId = item.id; renderBoard(); });
+        srow.appendChild(del);
+        card.appendChild(srow);
+      }
+
+      list.appendChild(card);
+    }
+  }
+
+  /* ---------- wiring: filter chips ---------- */
+  document.querySelectorAll(".filter-row .chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter || "all";
+      document.querySelectorAll(".filter-row .chip").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      confirmDeleteId = null;
+      renderBoard();
+    });
+  });
+
+  /* 다른 탭에서 구매자 페이지에 요청을 올리면 바로 반영 */
+  window.addEventListener("storage", (e) => {
+    if (!e.key || e.key.startsWith("dgr_")) renderBoard();
+  });
+
+  renderBoard();
+})();
+</script>
+</body>
+</html>
