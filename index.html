@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<title>당근 바로구매 요청 보드</title>
+<meta name="description" content="연락처·카톡·외부 링크 없이, 당근 공식 바로구매 오픈과 구매코드만 안내하는 1페이지 테스트 웹앱. 전국 당근 매물은 구글 검색으로 바로 찾아보세요.">
+<meta property="og:title" content="당근 바로구매 요청 보드">
+<meta property="og:description" content="연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내하는 테스트용 1페이지 웹앱.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6F0F'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E당%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #8C929C;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --green: #15803D;
+    --green-bg: #E8F5EC;
+    --amber: #A16207;
+    --amber-bg: #FEF6E0;
+    --red: #B91C1C;
+    --red-bg: #FDECEC;
+    --blue: #1D4ED8;
+    --blue-bg: #EBF2FF;
+    --orange: #D95E00;
+    --orange-bg: #FFF1E6;
+    --border: rgb(17 18 20 / .07);
+    --r-card: 20px;
+    --r-part: 12px;
+    --shadow: 0 1px 2px rgb(17 18 20 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #787E8A;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .14);
+      --amber: #FBBF24;
+      --amber-bg: rgb(251 191 36 / .14);
+      --red: #F87171;
+      --red-bg: rgb(248 113 113 / .14);
+      --blue: #60A5FA;
+      --blue-bg: rgb(96 165 250 / .14);
+      --orange: #FF9A4D;
+      --orange-bg: rgb(255 111 15 / .16);
+      --border: rgb(255 255 255 / .06);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #787E8A;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --green: #4ADE80;
+    --green-bg: rgb(74 222 128 / .14);
+    --amber: #FBBF24;
+    --amber-bg: rgb(251 191 36 / .14);
+    --red: #F87171;
+    --red-bg: rgb(248 113 113 / .14);
+    --blue: #60A5FA;
+    --blue-bg: rgb(96 165 250 / .14);
+    --orange: #FF9A4D;
+    --orange-bg: rgb(255 111 15 / .16);
+    --border: rgb(255 255 255 / .06);
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+    display: grid;
+    gap: 14px;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 2px 2px;
+  }
+  .app-header > div { min-width: 0; }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--orange);
+    letter-spacing: 0.01em;
+    margin-bottom: 4px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #FF6F0F;
+    flex: 0 0 auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+  }
+  .subtitle {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--quiet);
+    line-height: 1.5;
+  }
+  .theme-btn {
+    appearance: none;
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .theme-btn:active { transform: scale(.97); }
+
+  /* Stats row */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px 6px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .stat-num {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .stat-lbl {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--quiet);
+  }
+
+  /* Segmented tab */
+  .tabs {
+    background: var(--fill);
+    border-radius: 14px;
+    padding: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--quiet);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    min-height: 44px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform .12s ease-out, opacity .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .tab:active { transform: scale(.97); }
+  .tab[aria-selected="true"] {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    padding: 18px;
+    display: grid;
+    gap: 14px;
+    box-shadow: var(--shadow);
+  }
+  .card-head { display: grid; gap: 4px; }
+  .card-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .card-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--quiet);
+    line-height: 1.45;
+  }
+
+  /* Form */
+  .field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+  input[type="text"], input[type="url"], input[type="search"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    color: var(--text);
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 15px;
+    outline: none;
+  }
+  input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+  input::placeholder { color: var(--faint); }
+  input:focus { box-shadow: 0 0 0 2px var(--key); }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .chip:active { transform: scale(.97); }
+  .chip[aria-pressed="true"] {
+    background: var(--key);
+    color: var(--on-key);
+  }
+
+  .preview-box {
+    background: var(--fill);
+    border-radius: var(--r-part);
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text);
+    display: grid;
+    gap: 4px;
+  }
+  .preview-cap {
+    font-size: 12px;
+    color: var(--quiet);
+    font-weight: 600;
+  }
+  .ment-live { white-space: pre-wrap; }
+
+  .btn-primary {
+    appearance: none;
+    border: 0;
+    background: var(--key);
+    color: var(--on-key);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    min-height: 48px;
+    border-radius: var(--r-part);
+    padding: 0 16px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+    transition: transform .12s ease-out, opacity .12s ease-out;
+  }
+  .btn-primary:active { transform: scale(.98); }
+
+  .btn-soft {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 44px;
+    border-radius: var(--r-part);
+    padding: 0 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    text-decoration: none;
+    transition: transform .12s ease-out, background-color .15s ease-out;
+  }
+  .btn-soft:active { transform: scale(.97); }
+
+  .btn-danger {
+    color: var(--red);
+    background: var(--red-bg);
+  }
+
+  /* Quick search */
+  .search-actions {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 8px;
+  }
+  .search-actions .btn-soft,
+  .search-actions .btn-primary { min-height: 48px; }
+  .search-preview {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--quiet);
+    line-height: 1.5;
+  }
+  .search-preview code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: var(--fill);
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--text);
+    word-break: break-all;
+  }
+  .hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--faint);
+    line-height: 1.5;
+  }
+
+  /* Issued banner */
+  .issued {
+    background: var(--green-bg);
+    color: var(--text);
+    border-radius: var(--r-part);
+    padding: 14px;
+    display: grid;
+    gap: 6px;
+  }
+  .issued-code {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 1.1;
+    color: var(--green);
+  }
+  .form-error {
+    color: var(--red);
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  /* Request list */
+  .panel {
+    display: grid;
+    gap: 12px;
+  }
+  .list {
+    display: grid;
+    gap: 12px;
+  }
+  .item-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .code-badge {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: var(--fill);
+    color: var(--text);
+    padding: 4px 10px;
+    border-radius: 8px;
+  }
+  .sample-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--orange);
+    background: var(--orange-bg);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .status-pill {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .st-waiting { background: var(--fill); color: var(--quiet); }
+  .st-asking { background: var(--blue-bg); color: var(--blue); }
+  .st-opened { background: var(--green-bg); color: var(--green); }
+  .st-closed { background: var(--red-bg); color: var(--red); }
+
+  .item-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  .ment-box {
+    background: var(--fill);
+    border-radius: var(--r-part);
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .status-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .st-btn {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 44px;
+    border-radius: 10px;
+    padding: 0 4px;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .st-btn:active { transform: scale(.96); }
+  .st-btn.active {
+    background: var(--key);
+    color: var(--on-key);
+  }
+  .st-btn.del {
+    color: var(--red);
+  }
+  .confirm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--red-bg);
+    border-radius: var(--r-part);
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--red);
+  }
+  .confirm-btns {
+    display: flex;
+    gap: 6px;
+  }
+  .confirm-btns .btn-soft { min-height: 40px; }
+
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .filter-row .chip {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--quiet);
+    font-size: 14px;
+    padding: 28px 12px;
+  }
+
+  /* Footer */
+  .disclaimer {
+    display: grid;
+    gap: 6px;
+    padding: 6px 4px 0;
+  }
+  .disclaimer p { margin: 0; }
+  .disclaimer .main-line {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--quiet);
+    line-height: 1.55;
+  }
+  .disclaimer .note {
+    font-size: 12px;
+    color: var(--faint);
+    line-height: 1.5;
+  }
+
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(16px);
+    background: var(--key);
+    color: var(--on-key);
+    padding: 11px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+    z-index: 20;
+    transition: opacity .16s ease-out, transform .16s ease-out;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 480px) {
+    .row-2 { grid-template-columns: 1fr; }
+    .stats { gap: 6px; }
+    .stat { padding: 10px 4px; border-radius: 14px; }
+    .stat-num { font-size: 19px; }
+    .card { padding: 16px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 350px) {
+    .search-actions { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <div>
+      <div class="eyebrow">당근 바로구매 도우미</div>
+      <h1>당근 바로구매 요청 보드</h1>
+      <p class="subtitle">연락처·카톡·외부 링크 없이, <strong>바로구매 오픈 + 구매코드</strong>만 요청하는 1페이지 웹앱이에요.</p>
+    </div>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
+      <span id="theme-label">다크 모드</span>
+    </button>
+  </header>
+
+  <!-- Quick National Search -->
+  <section class="card" aria-labelledby="search-title">
+    <div class="card-head">
+      <h2 class="card-title" id="search-title">전국 당근 매물 찾기</h2>
+      <p class="card-desc">동네 인증 없이도, 구글로 전국 당근 매물을 한 번에 검색해 보세요.</p>
+    </div>
+    <div class="field">
+      <label for="f-search">찾는 물건 이름</label>
+      <input id="f-search" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="예: 카니발 루프랙, 쏘렌토 루프랙, 쿠쿠 3인용 밥솥">
+    </div>
+    <div class="search-actions">
+      <a id="btn-google-search" class="btn-primary" href="https://www.google.com/search?q=site%3Adaangn.com" target="_blank" rel="noopener noreferrer">구글로 전국 검색</a>
+      <button type="button" id="btn-copy-daangn-url" class="btn-soft">당근 웹 주소 복사</button>
+    </div>
+    <p class="search-preview" id="live-search-hint" aria-live="polite"></p>
+    <p class="hint">모바일에서는 당근 앱이 <strong>daangn.com</strong> 링크를 가로채요. 복사한 주소는 PC 크롬 시크릿 창에 붙여넣어 열어 주세요.</p>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="화면 전환">
+    <button type="button" role="tab" class="tab" id="tab-new" aria-selected="true" aria-controls="panel-new">요청 등록 (구매자)</button>
+    <button type="button" role="tab" class="tab" id="tab-list" aria-selected="false" aria-controls="panel-list">대리인 보드</button>
+  </nav>
+
+  <!-- Tab 1: New Request -->
+  <section id="panel-new" class="card" role="tabpanel" aria-labelledby="tab-new">
+    <h2 class="card-title">새 바로구매 요청 올리기</h2>
+
+    <div class="field">
+      <label for="f-url">당근 상품 링크</label>
+      <input id="f-url" type="url" inputmode="url" autocomplete="off" placeholder="https://www.daangn.com/articles/...">
+    </div>
+
+    <div class="field">
+      <label for="f-item">물건 이름 (선택)</label>
+      <input id="f-item" type="text" autocomplete="off" placeholder="예: 쏘렌토 MQ4 순정 루프랙">
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <label for="f-from">구매자 지역</label>
+        <input id="f-from" type="text" autocomplete="off" placeholder="예: 대구 북구">
+      </div>
+      <div class="field">
+        <label for="f-to">판매자 지역</label>
+        <input id="f-to" type="text" autocomplete="off" placeholder="예: 전북 군산시 수송동">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>판매자에게 제안할 수고비 (택배·포장비)</label>
+      <div class="chips" id="tip-chips" role="group" aria-label="수고비 선택">
+        <button type="button" class="chip" data-tip="0" aria-pressed="true">기존 가격 그대로</button>
+        <button type="button" class="chip" data-tip="3000" aria-pressed="false">+3,000원</button>
+        <button type="button" class="chip" data-tip="5000" aria-pressed="false">+5,000원</button>
+        <button type="button" class="chip" data-tip="10000" aria-pressed="false">+10,000원</button>
+      </div>
+    </div>
+
+    <div class="preview-box">
+      <div class="preview-cap">대리인이 판매자에게 보낼 표준 멘트 미리보기</div>
+      <div id="live-ment" class="ment-live"></div>
+      <div class="preview-cap" style="margin-top:4px;font-weight:400;">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
+    </div>
+
+    <p id="form-error" class="form-error hidden" role="alert"></p>
+
+    <button type="button" class="btn-primary" id="btn-submit">요청 등록하고 구매코드 받기</button>
+
+    <div id="issued-box" class="issued hidden" aria-live="polite">
+      <div class="preview-cap">등록 완료 · 내 구매코드</div>
+      <div class="issued-code" id="issued-code">A72</div>
+      <div style="font-size:13px;line-height:1.5;">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
+      <div class="actions" style="margin-top:6px;">
+        <button type="button" class="btn-soft" id="btn-copy-issued">멘트 복사</button>
+        <button type="button" class="btn-soft" id="btn-go-board">대리인 보드 보기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Helper Board -->
+  <section id="panel-list" class="panel hidden" role="tabpanel" aria-labelledby="tab-list">
+    <div class="stats" aria-label="요청 현황">
+      <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-lbl">전체</div></div>
+      <div class="stat"><div class="stat-num" id="stat-waiting">0</div><div class="stat-lbl">대기·문의</div></div>
+      <div class="stat"><div class="stat-num" id="stat-opened">0</div><div class="stat-lbl">열림 성공</div></div>
+      <div class="stat"><div class="stat-num" id="stat-closed">0</div><div class="stat-lbl">거절·종료</div></div>
+    </div>
+    <div class="filter-row" role="group" aria-label="상태 필터">
+      <button type="button" class="chip" data-filter="all" aria-pressed="true">전체</button>
+      <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기</button>
+      <button type="button" class="chip" data-filter="asking" aria-pressed="false">문의 중</button>
+      <button type="button" class="chip" data-filter="opened" aria-pressed="false">열림 성공</button>
+      <button type="button" class="chip" data-filter="closed" aria-pressed="false">거절·종료</button>
+    </div>
+    <div id="request-list" class="list"></div>
+  </section>
+
+  <footer class="disclaimer">
+    <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내</p>
+    <p class="note">요청 내역은 이 브라우저의 저장소(localStorage)에만 남고 서버로 보내지 않아요. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
+
+<script>
+(() => {
+  const PREFIX = "dgr_item_";
+  const DELETED_PREFIX = "dgr_del_";
+  const THEME_KEY = "dgr_theme";
+  const SAMPLE_ITEMS = [
+    {
+      id: "sample_1",
+      sample: true,
+      code: "K48",
+      item: "쿠쿠 3인용 에그 밥솥 (화이트)",
+      url: "https://www.daangn.com/kr/search/buy-sell/",
+      fromRegion: "대구 북구",
+      toRegion: "전북 군산시 나운동",
+      tip: 3000,
+      status: "waiting",
+      createdAt: "예시 · 대기 중"
+    },
+    {
+      id: "sample_2",
+      sample: true,
+      code: "M27",
+      item: "순정 에어컨 필터·소모품 세트",
+      url: "https://www.daangn.com/kr/search/buy-sell/",
+      fromRegion: "경북 경주시",
+      toRegion: "서울 강남구 역삼동",
+      tip: 5000,
+      status: "opened",
+      createdAt: "예시 · 바로구매 열림"
+    }
+  ];
+
+  const STATUS_META = {
+    waiting: { label: "대기", cls: "st-waiting" },
+    asking:  { label: "문의 중", cls: "st-asking" },
+    opened:  { label: "열림 성공", cls: "st-opened" },
+    closed:  { label: "거절·종료", cls: "st-closed" }
+  };
+
+  let selectedTip = 0;
+  let activeFilter = "all";
+  let lastIssuedMent = "";
+  let confirmDeleteId = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- safe storage ---------- */
+  function storageGet(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch { return false; }
+  }
+  function storageRemove(key) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  function storageKeys() {
+    const keys = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k) keys.push(k);
+      }
+    } catch {}
+    return keys;
+  }
+
+  /* ---------- theme ---------- */
+  const mq = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+  function effectiveTheme() {
+    const explicit = document.documentElement.getAttribute("data-theme");
+    if (explicit === "dark" || explicit === "light") return explicit;
+    return mq && mq.matches ? "dark" : "light";
+  }
+  function syncThemeButton() {
+    const cur = effectiveTheme();
+    $("theme-toggle").setAttribute("aria-label", cur === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환");
+    $("theme-label").textContent = cur === "dark" ? "라이트 모드" : "다크 모드";
+  }
+  (function initTheme() {
+    const saved = storageGet(THEME_KEY);
+    if (saved === "dark" || saved === "light") {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+    syncThemeButton();
+  })();
+  $("theme-toggle").addEventListener("click", () => {
+    const next = effectiveTheme() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    storageSet(THEME_KEY, next);
+    syncThemeButton();
+  });
+  if (mq) {
+    const onChange = () => {
+      if (!document.documentElement.getAttribute("data-theme")) syncThemeButton();
+    };
+    if (typeof mq.addEventListener === "function") mq.addEventListener("change", onChange);
+    else if (typeof mq.addListener === "function") mq.addListener(onChange);
+  }
+
+  /* ---------- toast & clipboard ---------- */
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  async function copyToClipboard(text) {
+    if (!text) return false;
+    // 1) modern async clipboard API (HTTPS / localhost)
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    // 2) legacy execCommand fallback
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch {}
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch {}
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function copyWithToast(text, okMsg) {
+    const ok = await copyToClipboard(text);
+    showToast(ok ? okMsg : "복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요");
+    return ok;
+  }
+
+  /* ---------- national search ---------- */
+  function currentKeyword() {
+    return ($("f-search").value || "").trim();
+  }
+  function buildGoogleUrl(keyword) {
+    const query = keyword ? `site:daangn.com ${keyword}` : "site:daangn.com";
+    return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+  }
+  function buildDaangnWebUrl(keyword) {
+    const base = "https://www.daangn.com/kr/search/buy-sell/";
+    return keyword ? `${base}?search=${encodeURIComponent(keyword)}` : base;
+  }
+  function updateSearchLinks() {
+    const keyword = currentKeyword();
+    const googleUrl = buildGoogleUrl(keyword);
+    const googleLink = $("btn-google-search");
+    googleLink.href = googleUrl;
+    googleLink.setAttribute("href", googleUrl);
+
+    const hint = $("live-search-hint");
+    hint.textContent = "";
+    const queryText = keyword ? `site:daangn.com ${keyword}` : "site:daangn.com";
+    hint.append("새 탭에서 구글 ");
+    const code = document.createElement("code");
+    code.textContent = queryText;
+    hint.append(code, " 검색이 바로 열려요.");
+  }
+
+  $("f-search").addEventListener("input", updateSearchLinks);
+  $("f-search").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (!currentKeyword()) {
+      showToast("찾는 물건 이름을 먼저 입력해 주세요");
+      $("f-search").focus();
+      return;
+    }
+    updateSearchLinks();
+    // real anchor click → opens Google in a new tab, no sandbox limits
+    $("btn-google-search").click();
+  });
+
+  $("btn-copy-daangn-url").addEventListener("click", async () => {
+    const keyword = currentKeyword();
+    if (!keyword) {
+      showToast("물건 이름을 입력하면 당근 웹 주소를 복사해요");
+      $("f-search").focus();
+      return;
+    }
+    await copyWithToast(buildDaangnWebUrl(keyword), "당근 웹 주소 복사됨 · PC 크롬 시크릿 탭에 붙여넣기");
+  });
+
+  updateSearchLinks();
+
+  /* ---------- requests ---------- */
+  function buildMent(item) {
+    const tipPart = item.tip > 0
+      ? ` +${Number(item.tip).toLocaleString("ko-KR")}원(택배·포장 수고비) 추가해서`
+      : "";
+    return `안녕하세요! 타지역 구매자분이${tipPart} 바로구매(택배) 구매를 원하셔요.\n혹시 바로구매 열어 주실 수 있을까요? 결제 후 구매코드 [${item.code}]로 인사드릴 예정입니다.`;
+  }
+
+  function genCode(existingCodes) {
+    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    for (let i = 0; i < 80; i++) {
+      const c = letters[Math.floor(Math.random() * letters.length)] +
+                String(Math.floor(10 + Math.random() * 90));
+      if (!existingCodes.has(c)) return c;
+    }
+    return "P" + String(Date.now()).slice(-3);
+  }
+
+  function safeUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    return "https://" + s;
+  }
+
+  function loadAllItems() {
+    const map = new Map();
+    const deleted = new Set();
+    const keys = storageKeys();
+    for (const k of keys) {
+      if (k.startsWith(DELETED_PREFIX)) deleted.add(k.slice(DELETED_PREFIX.length));
+    }
+    for (const s of SAMPLE_ITEMS) {
+      if (!deleted.has(s.id)) map.set(s.id, s);
+    }
+    for (const k of keys) {
+      if (!k.startsWith(PREFIX)) continue;
+      const id = k.slice(PREFIX.length);
+      if (deleted.has(id)) continue;
+      try {
+        const parsed = JSON.parse(storageGet(k));
+        if (parsed && parsed.id) map.set(parsed.id, parsed);
+      } catch {}
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (!!a.sample !== !!b.sample) return a.sample ? 1 : -1;
+      return (b.ts || 0) - (a.ts || 0);
+    });
+  }
+
+  function saveItem(item) {
+    storageSet(PREFIX + item.id, JSON.stringify(item));
+  }
+
+  function deleteItem(id) {
+    storageRemove(PREFIX + id);
+    storageSet(DELETED_PREFIX + id, "1");
+  }
+
+  function updateLiveMent() {
+    $("live-ment").textContent = buildMent({ code: "A72", tip: selectedTip });
+  }
+
+  function switchTab(which) {
+    const isNew = which === "new";
+    $("tab-new").setAttribute("aria-selected", String(isNew));
+    $("tab-list").setAttribute("aria-selected", String(!isNew));
+    $("panel-new").classList.toggle("hidden", !isNew);
+    $("panel-list").classList.toggle("hidden", isNew);
+    try { sessionStorage.setItem("dgr_tab", which); } catch {}
+    if (!isNew) renderBoard();
+  }
+
+  function renderStats(items) {
+    $("stat-total").textContent = String(items.length);
+    $("stat-waiting").textContent = String(items.filter(x => x.status === "waiting" || x.status === "asking").length);
+    $("stat-opened").textContent = String(items.filter(x => x.status === "opened").length);
+    $("stat-closed").textContent = String(items.filter(x => x.status === "closed").length);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function renderBoard() {
+    const items = loadAllItems();
+    renderStats(items);
+    const list = $("request-list");
+    const filtered = activeFilter === "all" ? items : items.filter(x => x.status === activeFilter);
+
+    if (!filtered.length) {
+      list.innerHTML = `<div class="card"><div class="empty">해당 상태의 요청이 아직 없어요.</div></div>`;
+      return;
+    }
+
+    list.innerHTML = "";
+    for (const item of filtered) {
+      const meta = STATUS_META[item.status] || STATUS_META.waiting;
+      const ment = buildMent(item);
+      const card = document.createElement("article");
+      card.className = "card";
+      card.dataset.code = item.code;
+
+      const top = document.createElement("div");
+      top.className = "item-top";
+      top.innerHTML = `
+        <span class="code-badge">${escapeHtml(item.code)}</span>
+        ${item.sample ? `<span class="sample-tag">예시</span>` : ""}
+        <span class="status-pill ${meta.cls}">${meta.label}</span>
+      `;
+      card.appendChild(top);
+
+      const title = document.createElement("h3");
+      title.className = "item-title";
+      title.textContent = item.item || "당근 상품 바로구매 요청";
+      card.appendChild(title);
+
+      const info = document.createElement("div");
+      info.className = "item-meta";
+      const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "기존 가격 그대로";
+      info.textContent = `${item.fromRegion} → ${item.toRegion} · ${tipText} · ${item.createdAt || ""}`;
+      card.appendChild(info);
+
+      const mb = document.createElement("div");
+      mb.className = "ment-box";
+      mb.textContent = ment;
+      card.appendChild(mb);
+
+      const acts = document.createElement("div");
+      acts.className = "actions";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn-soft";
+      copyBtn.textContent = "표준 멘트 복사";
+      copyBtn.addEventListener("click", () => copyWithToast(ment, "표준 멘트 복사됨"));
+      acts.appendChild(copyBtn);
+
+      if (item.url) {
+        const link = document.createElement("a");
+        link.className = "btn-soft";
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "상품 링크 열기";
+        acts.appendChild(link);
+      }
+      card.appendChild(acts);
+
+      if (confirmDeleteId === item.id) {
+        const crow = document.createElement("div");
+        crow.className = "confirm-row";
+        crow.innerHTML = `<span>이 요청을 삭제할까요?</span>`;
+        const cbtns = document.createElement("div");
+        cbtns.className = "confirm-btns";
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "btn-soft";
+        no.textContent = "취소";
+        no.addEventListener("click", () => { confirmDeleteId = null; renderBoard(); });
+        const yes = document.createElement("button");
+        yes.type = "button";
+        yes.className = "btn-soft btn-danger";
+        yes.textContent = "삭제";
+        yes.addEventListener("click", () => {
+          deleteItem(item.id);
+          confirmDeleteId = null;
+          renderBoard();
+          showToast("삭제됨");
+        });
+        cbtns.append(no, yes);
+        crow.appendChild(cbtns);
+        card.appendChild(crow);
+      } else {
+        const srow = document.createElement("div");
+        srow.className = "status-row";
+        [
+          ["asking", "문의 중"],
+          ["opened", "열림!"],
+          ["closed", "거절됨"]
+        ].forEach(([st, lbl]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "st-btn" + (item.status === st ? " active" : "");
+          b.textContent = lbl;
+          b.setAttribute("aria-pressed", String(item.status === st));
+          b.addEventListener("click", () => {
+            item.status = st;
+            saveItem(item);
+            renderBoard();
+            showToast(`상태 변경: ${STATUS_META[st].label}`);
+          });
+          srow.appendChild(b);
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "st-btn del";
+        del.textContent = "삭제";
+        del.addEventListener("click", () => { confirmDeleteId = item.id; renderBoard(); });
+        srow.appendChild(del);
+        card.appendChild(srow);
+      }
+
+      list.appendChild(card);
+    }
+  }
+
+  /* ---------- wiring: tip chips ---------- */
+  document.querySelectorAll("#tip-chips .chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      selectedTip = Number(btn.dataset.tip || 0);
+      document.querySelectorAll("#tip-chips .chip").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      updateLiveMent();
+    });
+  });
+
+  /* ---------- wiring: filter chips ---------- */
+  document.querySelectorAll(".filter-row .chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter || "all";
+      document.querySelectorAll(".filter-row .chip").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderBoard();
+    });
+  });
+
+  /* ---------- wiring: tabs ---------- */
+  $("tab-new").addEventListener("click", () => switchTab("new"));
+  $("tab-list").addEventListener("click", () => switchTab("list"));
+  $("btn-go-board").addEventListener("click", () => switchTab("list"));
+
+  /* ---------- wiring: submit new request ---------- */
+  $("btn-submit").addEventListener("click", () => {
+    const rawUrl = $("f-url").value.trim();
+    const item = $("f-item").value.trim();
+    const fromRegion = $("f-from").value.trim();
+    const toRegion = $("f-to").value.trim();
+    const err = $("form-error");
+
+    if (!rawUrl) {
+      err.textContent = "당근 상품 링크를 입력해 주세요.";
+      err.classList.remove("hidden");
+      $("f-url").focus();
+      return;
+    }
+    if (!fromRegion || !toRegion) {
+      err.textContent = "구매자 지역과 판매자 지역을 모두 적어 주세요.";
+      err.classList.remove("hidden");
+      (!fromRegion ? $("f-from") : $("f-to")).focus();
+      return;
+    }
+    err.classList.add("hidden");
+
+    const existing = new Set(loadAllItems().map(x => x.code));
+    const code = genCode(existing);
+    const now = new Date();
+    const createdAt = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const entry = {
+      id: "req_" + Date.now(),
+      ts: Date.now(),
+      code,
+      item: item || "당근 상품 바로구매 요청",
+      url: safeUrl(rawUrl),
+      fromRegion,
+      toRegion,
+      tip: selectedTip,
+      status: "waiting",
+      createdAt
+    };
+    saveItem(entry);
+    lastIssuedMent = buildMent(entry);
+    $("issued-code").textContent = code;
+    $("issued-box").classList.remove("hidden");
+    $("f-url").value = "";
+    $("f-item").value = "";
+    renderStats(loadAllItems());
+    showToast(`구매코드 ${code} 발급됨`);
+    try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+  });
+
+  $("btn-copy-issued").addEventListener("click", () => {
+    if (lastIssuedMent) copyWithToast(lastIssuedMent, "표준 멘트 복사됨");
+  });
+
+  /* ---------- init ---------- */
+  updateLiveMent();
+  renderStats(loadAllItems());
+  let startTab = "new";
+  try {
+    const saved = sessionStorage.getItem("dgr_tab");
+    if (saved === "list") startTab = "list";
+  } catch {}
+  switchTab(startTab);
+})();
+</script>
+</body>
+</html>
