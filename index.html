@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <title>당근 바로구매 요청 · 구매코드 발급</title>
-<meta name="description" content="연락처·카톡·외부 링크 없이, 당근 공식 바로구매 오픈과 구매코드만 안내하는 1페이지 요청 웹앱. 전국 당근 매물은 구글 검색으로 바로 찾아보세요.">
+<meta name="description" content="연락처·카톡·외부 링크 없이, 당근 공식 바로구매 오픈과 구매코드만 안내하는 1페이지 요청 웹앱. 시/도·시/군/구·읍/면/동 선택으로 구매자·판매자 지역을 고르고 상품명과 구매코드를 바로 받아 보세요.">
 <meta property="og:title" content="당근 바로구매 요청 · 구매코드 발급">
 <meta property="og:description" content="연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내하는 테스트용 웹앱.">
 <meta property="og:type" content="website">
@@ -207,17 +207,12 @@
     gap: 6px;
     min-width: 0;
   }
-  .row-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
   label {
     font-size: 13px;
     font-weight: 600;
     color: var(--quiet);
   }
-  input[type="text"], input[type="url"], input[type="search"] {
+  input[type="text"], input[type="url"] {
     appearance: none;
     -webkit-appearance: none;
     width: 100%;
@@ -232,9 +227,47 @@
     font-size: 15px;
     outline: none;
   }
-  input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
   input::placeholder { color: var(--faint); }
   input:focus { box-shadow: 0 0 0 2px var(--key); }
+
+  /* Region picker (시/도 → 시/군/구 → 읍/면/동) */
+  .region-selects {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-width: 0;
+  }
+  .region-selects select:first-child { grid-column: 1 / -1; }
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--r-part);
+    background-color: var(--fill);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238C929C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 14px;
+    color: var(--text);
+    padding: 10px 34px 10px 12px;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+    outline: none;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  select option { color: var(--text); background: var(--card); }
+  select.is-placeholder { color: var(--faint); }
+  select:disabled { opacity: .5; cursor: default; }
+  select:focus { box-shadow: 0 0 0 2px var(--key); }
+  @media (min-width: 560px) {
+    .region-selects { grid-template-columns: 1.25fr 1fr 1fr; }
+    .region-selects select:first-child { grid-column: auto; }
+  }
 
   .chips {
     display: flex;
@@ -327,37 +360,7 @@
     gap: 8px;
   }
 
-  /* Quick search */
-  .search-actions {
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    gap: 8px;
-  }
-  .search-actions .btn-soft,
-  .search-actions .btn-primary { min-height: 48px; }
-  .search-preview {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--quiet);
-    line-height: 1.5;
-  }
-  .search-preview code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12px;
-    background: var(--fill);
-    padding: 1px 6px;
-    border-radius: 6px;
-    color: var(--text);
-    word-break: break-all;
-  }
-  .hint {
-    margin: 0;
-    font-size: 12px;
-    color: var(--faint);
-    line-height: 1.5;
-  }
-
-  /* Auto-extract hint under 물건 이름 */
+  /* Auto-extract hint under 상품명 */
   .item-hint {
     margin: 0;
     font-size: 12px;
@@ -457,12 +460,8 @@
   }
 
   @media (max-width: 480px) {
-    .row-2 { grid-template-columns: 1fr; }
     .card { padding: 16px; }
     h1 { font-size: 22px; }
-  }
-  @media (max-width: 350px) {
-    .search-actions { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition-duration: 0.01ms !important; }
@@ -482,29 +481,11 @@
     </button>
   </header>
 
-  <!-- Quick National Search -->
-  <section class="card" aria-labelledby="search-title">
-    <div class="card-head">
-      <h2 class="card-title" id="search-title">전국 당근 매물 찾기</h2>
-      <p class="card-desc">동네 인증 없이도, 구글로 전국 당근 매물을 한 번에 검색해 보세요.</p>
-    </div>
-    <div class="field">
-      <label for="f-search">찾는 물건 이름</label>
-      <input id="f-search" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="예: 카니발 루프랙, 쏘렌토 루프랙, 쿠쿠 3인용 밥솥">
-    </div>
-    <div class="search-actions">
-      <a id="btn-google-search" class="btn-primary" href="https://www.google.com/search?q=site%3Adaangn.com%20" target="_blank" rel="noopener noreferrer">구글로 전국 검색</a>
-      <button type="button" id="btn-copy-daangn-url" class="btn-soft">당근 웹 주소 복사</button>
-    </div>
-    <p class="search-preview" id="live-search-hint" aria-live="polite"></p>
-    <p class="hint">모바일에서는 당근 앱이 <strong>daangn.com</strong> 링크를 가로채요. 복사한 주소는 PC 크롬 시크릿 창에 붙여넣어 열어 주세요.</p>
-  </section>
-
   <!-- New Request -->
   <section class="card" aria-labelledby="req-title">
     <div class="card-head">
       <h2 class="card-title" id="req-title">새 바로구매 요청 올리기</h2>
-      <p class="card-desc">당근 상품 링크를 붙여넣으면 물건 이름을 자동으로 채워 드려요.</p>
+      <p class="card-desc">당근 상품 링크를 붙여넣으면 상품명을 자동으로 채워 드려요.</p>
     </div>
 
     <div class="field">
@@ -513,20 +494,41 @@
     </div>
 
     <div class="field">
-      <label for="f-item">물건 이름</label>
+      <label for="f-item">상품명</label>
       <input id="f-item" type="text" autocomplete="off" placeholder="예: 쏘렌토 MQ4 순정 루프랙">
       <p id="item-hint" class="item-hint hidden" aria-live="polite"></p>
     </div>
 
-    <div class="row-2">
-      <div class="field">
-        <label for="f-from">구매자 지역</label>
-        <input id="f-from" type="text" autocomplete="off" placeholder="예: 대구 북구">
+    <div class="field region-group" role="group" aria-labelledby="from-region-label">
+      <label id="from-region-label" for="f-from-sido">구매자 지역</label>
+      <div class="region-selects">
+        <select id="f-from-sido" aria-label="구매자 지역 시/도" disabled>
+          <option value="">시/도 선택</option>
+        </select>
+        <select id="f-from-sgg" aria-label="구매자 지역 시/군/구" disabled>
+          <option value="">시/군/구 선택</option>
+        </select>
+        <select id="f-from-emd" aria-label="구매자 지역 읍/면/동" disabled>
+          <option value="">읍/면/동 선택</option>
+        </select>
       </div>
-      <div class="field">
-        <label for="f-to">판매자 지역</label>
-        <input id="f-to" type="text" autocomplete="off" placeholder="예: 전북 군산시 수송동">
+      <input id="f-from-custom" class="hidden" type="text" autocomplete="off" aria-label="구매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 침산1동)">
+    </div>
+
+    <div class="field region-group" role="group" aria-labelledby="to-region-label">
+      <label id="to-region-label" for="f-to-sido">판매자 지역</label>
+      <div class="region-selects">
+        <select id="f-to-sido" aria-label="판매자 지역 시/도" disabled>
+          <option value="">시/도 선택</option>
+        </select>
+        <select id="f-to-sgg" aria-label="판매자 지역 시/군/구" disabled>
+          <option value="">시/군/구 선택</option>
+        </select>
+        <select id="f-to-emd" aria-label="판매자 지역 읍/면/동" disabled>
+          <option value="">읍/면/동 선택</option>
+        </select>
       </div>
+      <input id="f-to-custom" class="hidden" type="text" autocomplete="off" aria-label="판매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 수송동)">
     </div>
 
     <div class="field">
@@ -577,56 +579,124 @@
 
   Dgr.initTheme();
 
-  /* ---------- national search ---------- */
-  function currentKeyword() {
-    return ($("f-search").value || "").trim();
-  }
-  function buildGoogleUrl(keyword) {
-    const query = keyword ? `site:daangn.com ${keyword}` : "site:daangn.com";
-    return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
-  }
-  function buildDaangnWebUrl(keyword) {
-    const base = "https://www.daangn.com/kr/search/buy-sell/";
-    return keyword ? `${base}?search=${encodeURIComponent(keyword)}` : base;
-  }
-  function updateSearchLinks() {
-    const keyword = currentKeyword();
-    const googleLink = $("btn-google-search");
-    googleLink.setAttribute("href", buildGoogleUrl(keyword));
+  /* ---------- region picker (시/도 → 시/군/구 → 읍/면/동) ---------- */
+  const CUSTOM = "__custom__";
+  let REGIONS = null;
 
-    const hint = $("live-search-hint");
-    hint.textContent = "";
-    const queryText = keyword ? `site:daangn.com ${keyword}` : "site:daangn.com";
-    hint.append("새 탭에서 구글 ");
-    const code = document.createElement("code");
-    code.textContent = queryText;
-    hint.append(code, " 검색이 바로 열려요.");
+  function fillSelect(sel, items, placeholder) {
+    sel.innerHTML = "";
+    sel.append(new Option(placeholder, ""));
+    for (const name of items) sel.append(new Option(name, name));
+  }
+  function syncPlaceholder(sel) {
+    sel.classList.toggle("is-placeholder", !sel.value);
   }
 
-  $("f-search").addEventListener("input", updateSearchLinks);
-  $("f-search").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    if (!currentKeyword()) {
-      Dgr.showToast("찾는 물건 이름을 먼저 입력해 주세요");
-      $("f-search").focus();
-      return;
+  function makeRegionPicker(prefix) {
+    const sido = $(`f-${prefix}-sido`);
+    const sgg = $(`f-${prefix}-sgg`);
+    const emd = $(`f-${prefix}-emd`);
+    const custom = $(`f-${prefix}-custom`);
+
+    function clearSgg() {
+      fillSelect(sgg, [], "시/군/구 선택");
+      sgg.disabled = true;
+      syncPlaceholder(sgg);
     }
-    updateSearchLinks();
-    $("btn-google-search").click();
-  });
-  $("btn-copy-daangn-url").addEventListener("click", async () => {
-    const keyword = currentKeyword();
-    if (!keyword) {
-      Dgr.showToast("물건 이름을 입력하면 당근 웹 주소를 복사해요");
-      $("f-search").focus();
-      return;
+    function clearEmd() {
+      fillSelect(emd, [], "읍/면/동 선택");
+      emd.disabled = true;
+      syncPlaceholder(emd);
+      custom.value = "";
+      custom.classList.add("hidden");
     }
-    await Dgr.copyWithToast(buildDaangnWebUrl(keyword), "당근 웹 주소 복사됨 · PC 크롬 시크릿 탭에 붙여넣기");
-  });
-  updateSearchLinks();
 
-  /* ---------- auto-extract 물건 이름 from Danggeun URL ---------- */
+    function onSidoChange() {
+      clearEmd();
+      syncPlaceholder(sido);
+      const table = REGIONS && sido.value ? REGIONS[sido.value] : null;
+      if (!table) { clearSgg(); return; }
+      const list = Object.keys(table);
+      fillSelect(sgg, list, "시/군/구 선택");
+      sgg.disabled = false;
+      syncPlaceholder(sgg);
+      // 세종특별자치시처럼 시/군/구가 하나뿐이면 자동 선택
+      if (list.length === 1) {
+        sgg.value = list[0];
+        onSggChange();
+      }
+    }
+
+    function onSggChange() {
+      syncPlaceholder(sgg);
+      custom.value = "";
+      custom.classList.add("hidden");
+      emd.innerHTML = "";
+      emd.append(new Option("읍/면/동 선택", ""));
+      const table = REGIONS && sido.value ? REGIONS[sido.value] : null;
+      const list = table && sgg.value ? table[sgg.value] : null;
+      if (list) {
+        for (const name of list) emd.append(new Option(name, name));
+        emd.append(new Option("직접 입력 (목록에 없는 동네)", CUSTOM));
+        emd.disabled = false;
+      } else {
+        emd.disabled = true;
+      }
+      syncPlaceholder(emd);
+    }
+
+    function onEmdChange() {
+      syncPlaceholder(emd);
+      const isCustom = emd.value === CUSTOM;
+      custom.classList.toggle("hidden", !isCustom);
+      if (isCustom) custom.focus();
+    }
+
+    sido.addEventListener("change", onSidoChange);
+    sgg.addEventListener("change", onSggChange);
+    emd.addEventListener("change", onEmdChange);
+
+    return {
+      enable(regions) {
+        fillSelect(sido, Object.keys(regions), "시/도 선택");
+        sido.disabled = false;
+        syncPlaceholder(sido);
+      },
+      getValue() {
+        if (!sido.value || !sgg.value || !emd.value) return "";
+        const dong = emd.value === CUSTOM ? custom.value.trim() : emd.value;
+        if (!dong) return "";
+        return `${sido.value} ${sgg.value} ${dong}`;
+      },
+      focusFirstMissing() {
+        if (!sido.value) return sido.focus();
+        if (!sgg.value) return sgg.focus();
+        if (!emd.value) return emd.focus();
+        if (emd.value === CUSTOM) return custom.focus();
+      }
+    };
+  }
+
+  const fromPicker = makeRegionPicker("from");
+  const toPicker = makeRegionPicker("to");
+
+  fetch("regions.json")
+    .then((res) => {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    })
+    .then((data) => {
+      REGIONS = data;
+      fromPicker.enable(data);
+      toPicker.enable(data);
+    })
+    .catch(() => {
+      const err = $("form-error");
+      err.textContent = "지역 목록을 불러오지 못했어요. 페이지를 새로고침해 주세요.";
+      err.classList.remove("hidden");
+    });
+
+  /* ---------- auto-extract 상품명 from Danggeun URL ---------- */
   let itemSource = ""; // "" (비어 있음) | "auto" (링크에서 자동 채움) | "manual" (사용자가 직접 수정)
   const itemInput = $("f-item");
   const urlInput = $("f-url");
@@ -692,8 +762,8 @@
   $("btn-submit").addEventListener("click", () => {
     const rawUrl = urlInput.value.trim();
     const item = itemInput.value.trim();
-    const fromRegion = $("f-from").value.trim();
-    const toRegion = $("f-to").value.trim();
+    const fromRegion = fromPicker.getValue();
+    const toRegion = toPicker.getValue();
     const err = $("form-error");
 
     if (!rawUrl) {
@@ -703,9 +773,9 @@
       return;
     }
     if (!fromRegion || !toRegion) {
-      err.textContent = "구매자 지역과 판매자 지역을 모두 적어 주세요.";
+      err.textContent = "구매자 지역과 판매자 지역을 시/도 → 시/군/구 → 읍/면/동까지 모두 선택해 주세요. (목록에 없는 동네는 '직접 입력'에 적어 주세요.)";
       err.classList.remove("hidden");
-      (!fromRegion ? $("f-from") : $("f-to")).focus();
+      (!fromRegion ? fromPicker : toPicker).focusFirstMissing();
       return;
     }
     err.classList.add("hidden");

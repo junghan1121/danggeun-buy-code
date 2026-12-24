@@ -20,8 +20,8 @@
       code: "K48",
       item: "쿠쿠 3인용 에그 밥솥 (화이트)",
       url: "https://www.daangn.com/kr/search/buy-sell/",
-      fromRegion: "대구 북구",
-      toRegion: "전북 군산시 나운동",
+      fromRegion: "대구광역시 북구 침산동",
+      toRegion: "전북특별자치도 군산시 나운동",
       tip: 3000,
       status: "waiting",
       createdAt: "예시 · 대기 중"
@@ -32,8 +32,8 @@
       code: "M27",
       item: "순정 에어컨 필터·소모품 세트",
       url: "https://www.daangn.com/kr/search/buy-sell/",
-      fromRegion: "경북 경주시",
-      toRegion: "서울 강남구 역삼동",
+      fromRegion: "경상북도 경주시 황성동",
+      toRegion: "서울특별시 강남구 역삼동",
       tip: 5000,
       status: "opened",
       createdAt: "예시 · 바로구매 열림"
@@ -212,7 +212,7 @@
     syncThemeButton();
   }
 
-  /* ---------- 당근 상품 URL → 물건 이름 자동 추출 ----------
+  /* ---------- 당근 상품 URL → 상품명 자동 추출 ----------
      GitHub Pages는 정적 호스팅이고 daangn.com은 브라우저 fetch를 403/CORS로 막기 때문에
      HTML을 긁지 않고, URL에 들어 있는 슬러그만으로 상품명을 읽습니다.
      예: /kr/buy-sell/<encoded-slug>-<id>  →  decode → 끝의 짧은 ID 토큰 제거 → '-'를 공백으로 */
