@@ -485,7 +485,7 @@
   <section class="card" aria-labelledby="req-title">
     <div class="card-head">
       <h2 class="card-title" id="req-title">새 바로구매 요청 올리기</h2>
-      <p class="card-desc">당근 상품 링크를 붙여넣으면 상품명을 자동으로 채워 드려요.</p>
+      <p class="card-desc">당근 상품 링크를 붙여넣으면 상품명과 판매자 지역을 자동으로 채워 드려요.</p>
     </div>
 
     <div class="field">
@@ -529,6 +529,7 @@
         </select>
       </div>
       <input id="f-to-custom" class="hidden" type="text" autocomplete="off" aria-label="판매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 수송동)">
+      <p id="to-region-hint" class="item-hint hidden" aria-live="polite"></p>
     </div>
 
     <div class="field">
@@ -597,6 +598,8 @@
     const sgg = $(`f-${prefix}-sgg`);
     const emd = $(`f-${prefix}-emd`);
     const custom = $(`f-${prefix}-custom`);
+    let touched = false; // 사용자가 직접 바꾼 적이 있는지 (자동 채움이 덮어쓰지 않게)
+    let silent = false;  // 코드로 값을 채우는 중인지
 
     function clearSgg() {
       fillSelect(sgg, [], "시/군/구 선택");
@@ -645,22 +648,43 @@
       syncPlaceholder(emd);
     }
 
-    function onEmdChange() {
+    function onEmdChange(autoFocus = true) {
       syncPlaceholder(emd);
       const isCustom = emd.value === CUSTOM;
       custom.classList.toggle("hidden", !isCustom);
-      if (isCustom) custom.focus();
+      if (isCustom && autoFocus && !silent) custom.focus();
     }
 
-    sido.addEventListener("change", onSidoChange);
-    sgg.addEventListener("change", onSggChange);
-    emd.addEventListener("change", onEmdChange);
+    function markTouched() { if (!silent) touched = true; }
+
+    sido.addEventListener("change", () => { markTouched(); onSidoChange(); });
+    sgg.addEventListener("change", () => { markTouched(); onSggChange(); });
+    emd.addEventListener("change", () => { markTouched(); onEmdChange(); });
+    custom.addEventListener("input", markTouched);
 
     return {
       enable(regions) {
         fillSelect(sido, Object.keys(regions), "시/도 선택");
         sido.disabled = false;
         syncPlaceholder(sido);
+      },
+      isTouched() { return touched; },
+      // { sido, sgg, emd, emd === CUSTOM 이면 customText } 로 3단계 선택을 한 번에 채운다.
+      applyRegion(parts, customText) {
+        if (!REGIONS || !parts || !parts.sido || !parts.sgg) return false;
+        silent = true;
+        try {
+          sido.value = parts.sido;
+          onSidoChange();
+          sgg.value = parts.sgg;
+          onSggChange();
+          emd.value = parts.emd;
+          onEmdChange(false);
+          if (parts.emd === CUSTOM) custom.value = customText || "";
+        } finally {
+          silent = false;
+        }
+        return true;
       },
       getValue() {
         if (!sido.value || !sgg.value || !emd.value) return "";
@@ -680,7 +704,7 @@
   const fromPicker = makeRegionPicker("from");
   const toPicker = makeRegionPicker("to");
 
-  fetch("regions.json")
+  const regionsReady = fetch("regions.json")
     .then((res) => {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
@@ -689,6 +713,7 @@
       REGIONS = data;
       fromPicker.enable(data);
       toPicker.enable(data);
+      return data;
     })
     .catch(() => {
       const err = $("form-error");
@@ -724,11 +749,220 @@
         // 사용자가 직접 수정한 이름은 덮어쓰지 않아요.
         hideItemHint();
       }
+      scheduleMetaLookup(urlInput.value);
     } else if (res.status === "short") {
       showItemHint("짧은 링크는 상품명을 자동으로 못 읽어요. 직접 입력해 주세요.", false);
+      scheduleMetaLookup(urlInput.value);
     } else {
       hideItemHint();
+      cancelMetaLookup();
     }
+  }
+
+  /* ---------- 판매자 지역·정확한 상품명: Cloudflare Worker 프록시 호출 ----------
+     bupumfinder·Vultr 서버와 완전히 분리된 별도 Cloudflare Workers(무료 플랜)에서 동작한다.
+     Worker 소스: worker/index.js  |  GitHub Pages는 당근 HTML을 직접 읽을 수 없어 대신 읽어 온다. */
+  const META_WORKER_URL = "https://danggeun-meta-proxy.faction-ami.workers.dev/";
+  const regionHint = $("to-region-hint");
+  const SIDO_ALIASES = {
+    "광주광역시": "전남광주통합특별시", "광주": "전남광주통합특별시",
+    "전라남도": "전남광주통합특별시", "전남": "전남광주통합특별시",
+    "충북": "충청북도", "충남": "충청남도", "경북": "경상북도", "경남": "경상남도",
+    "전북": "전북특별자치도", "경기": "경기도", "강원": "강원특별자치도",
+    "서울": "서울특별시", "부산": "부산광역시", "대구": "대구광역시", "인천": "인천광역시",
+    "대전": "대전광역시", "울산": "울산광역시", "세종": "세종특별자치시", "제주": "제주특별자치도"
+  };
+  let metaSeq = 0;      // 늦게 도착한 이전 요청 응답을 무시하기 위한 번호
+  let metaTimer = null;
+  let metaAbort = null;
+
+  function showRegionHint(text, isAuto) {
+    regionHint.textContent = text;
+    regionHint.classList.toggle("auto", !!isAuto);
+    regionHint.classList.remove("hidden");
+  }
+  function hideRegionHint() {
+    regionHint.textContent = "";
+    regionHint.classList.remove("auto");
+    regionHint.classList.add("hidden");
+  }
+
+  // 시/도·시/군/구·읍/면/동 이름 비교용 정규화 (공백·가운뎃점·숫자 제거)
+  function normRegionName(s) {
+    return String(s == null ? "" : s).replace(/[\s·.]+/g, "").toLowerCase();
+  }
+  function stripDigits(s) {
+    return normRegionName(s).replace(/[0-9]+/g, "");
+  }
+
+  /* Worker가 읽어 온 { sido, sgg, emd } 를 regions.json 의 3단계 선택값으로 바꾼다.
+     반환: { ok, mode: "full" | "custom", sido, sgg, emd, custom } 또는 { ok:false } */
+  function matchRegion(parts) {
+    if (!REGIONS || !parts) return { ok: false };
+    const sidoList = Object.keys(REGIONS);
+    const nSido = normRegionName(parts.sido);
+    const nSgg = normRegionName(parts.sgg);
+    const nEmd = normRegionName(parts.emd);
+
+    function findSido() {
+      if (!nSido) return "";
+      let k = sidoList.find(x => normRegionName(x) === nSido);
+      if (k) return k;
+      const alias = SIDO_ALIASES[nSido];
+      if (alias && REGIONS[alias]) return alias;
+      const pref = sidoList.filter(x => normRegionName(x).startsWith(nSido) || nSido.startsWith(normRegionName(x)));
+      return pref.length === 1 ? pref[0] : "";
+    }
+
+    function tryPick(sk) {
+      const table = REGIONS[sk];
+      if (!table || !nSgg) return null;
+      const sggList = Object.keys(table);
+      let sgg = sggList.find(g => normRegionName(g) === nSgg);
+      if (!sgg) {
+        let cand = sggList.filter(g => {
+          const ng = normRegionName(g);
+          return ng.startsWith(nSgg) || ng.endsWith(nSgg) || nSgg.startsWith(ng);
+        });
+        if (cand.length > 1 && nEmd) {
+          // 예: "수원시" 처럼 구가 여러 개인 이름 → 읍/면/동이 들어 있는 구로 좁힌다
+          const narrowed = cand.filter(g => (table[g] || []).some(e => normRegionName(e) === nEmd));
+          if (narrowed.length === 1) cand = narrowed;
+        }
+        if (cand.length === 1) sgg = cand[0];
+      }
+      if (!sgg) return null;
+      const emdList = table[sgg] || [];
+      let emd = emdList.find(e => normRegionName(e) === nEmd);
+      if (!emd && nEmd) {
+        // 1) 앞뒤가 겹치는 이름이 유일할 때 (예: "나운" ↔ "나운동")
+        let cand = emdList.filter(e => {
+          const ne = normRegionName(e);
+          return ne.startsWith(nEmd) || nEmd.startsWith(ne);
+        });
+        // 2) 숫자만 다른 행정동 이름 (예: "나운2동" ↔ "나운동")
+        if (cand.length === 0) {
+          const sd = stripDigits(nEmd);
+          cand = emdList.filter(e => stripDigits(e) === sd);
+        }
+        if (cand.length === 1) emd = cand[0];
+      }
+      if (emd) return { ok: true, mode: "full", sido: sk, sgg, emd };
+      if (nEmd) {
+        return { ok: true, mode: "custom", sido: sk, sgg, emd: CUSTOM, custom: String(parts.emd || "").trim() };
+      }
+      return null;
+    }
+
+    const sidoKey = findSido();
+    if (sidoKey) {
+      const hit = tryPick(sidoKey);
+      if (hit) return hit;
+    }
+    // 시/도가 안 맞거나 비었으면 시/군/구+읍/면/동 전국 유일 매칭 시도
+    if (nSgg) {
+      const hits = [];
+      for (const sk of sidoList) {
+        if (sk === sidoKey) continue;
+        const r = tryPick(sk);
+        if (r && r.mode === "full") hits.push(r);
+      }
+      if (hits.length === 1) return hits[0];
+    }
+    // 동 이름만 들어왔을 때: 읍/면/동 이름이 전국에서 유일하면 그 지역으로 채운다
+    if (nEmd && !nSgg) {
+      const hits = [];
+      for (const sk of sidoList) {
+        const table = REGIONS[sk];
+        for (const g of Object.keys(table)) {
+          const list = table[g] || [];
+          let emd = list.find(e => normRegionName(e) === nEmd);
+          if (!emd) {
+            const sd = stripDigits(nEmd);
+            const cand = list.filter(e => stripDigits(e) === sd);
+            if (cand.length === 1) emd = cand[0];
+          }
+          if (emd) hits.push({ ok: true, mode: "full", sido: sk, sgg: g, emd });
+        }
+      }
+      if (hits.length === 1) return hits[0];
+    }
+    return { ok: false };
+  }
+
+  function absoluteDanggeunUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s.replace(/^http:\/\//i, "https://");
+    return "https://" + s;
+  }
+
+  function lookupDanggeunMeta(rawUrl) {
+    const target = absoluteDanggeunUrl(rawUrl);
+    if (!target) return;
+    regionsReady.catch(() => {});
+    const seq = ++metaSeq;
+    if (metaAbort) { try { metaAbort.abort(); } catch (_) {} }
+    metaAbort = typeof AbortController === "function" ? new AbortController() : null;
+    showRegionHint("판매자 지역 확인 중…", false);
+
+    fetch(META_WORKER_URL + "?url=" + encodeURIComponent(target), {
+      headers: { Accept: "application/json" },
+      signal: metaAbort ? metaAbort.signal : undefined
+    })
+      .then((res) => res.json().catch(() => null).then((body) => ({ res, body })))
+      .then(({ body }) => {
+        if (seq !== metaSeq) return;
+        if (!body || !body.ok) {
+          showRegionHint("판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.", false);
+          return;
+        }
+        // 상품명을 Worker가 읽은 정확한 제목으로 다듬는다 (사용자가 직접 고친 경우는 그대로 둠)
+        if (body.title && itemSource !== "manual") {
+          itemInput.value = body.title;
+          itemSource = "auto";
+          showItemHint("링크에서 상품명을 자동으로 불러왔어요.", true);
+        }
+        if (toPicker.isTouched()) {
+          showRegionHint("판매자 지역은 직접 선택한 값 그대로 둘게요.", false);
+          return;
+        }
+        const parts = body.regionParts && (body.regionParts.sido || body.regionParts.sgg || body.regionParts.emd)
+          ? body.regionParts
+          : { sido: "", sgg: "", emd: "", raw: body.rawRegion || body.region || "" };
+        const match = matchRegion(parts);
+        if (match && match.ok) {
+          toPicker.applyRegion(match, match.custom || "");
+          if (match.mode === "custom") {
+            showRegionHint(`판매자 동네 '${match.custom}'는 목록에 없어 '직접 입력'으로 채웠어요. 꼭 확인해 주세요.`, true);
+          } else {
+            showRegionHint(`링크에서 판매자 지역을 자동으로 불러왔어요. (${match.sido} ${match.sgg} ${match.emd})`, true);
+          }
+        } else {
+          showRegionHint(
+            body.region
+              ? `판매자 지역을 자동으로 못 맞췄어요(판매자 동네: ${body.region}). 아래에서 직접 선택해 주세요.`
+              : "판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.",
+            false
+          );
+        }
+      })
+      .catch((err) => {
+        if (err && err.name === "AbortError") return;
+        if (seq !== metaSeq) return;
+        showRegionHint("판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.", false);
+      });
+  }
+
+  function scheduleMetaLookup(rawUrl) {
+    if (metaTimer) clearTimeout(metaTimer);
+    metaTimer = setTimeout(() => { metaTimer = null; lookupDanggeunMeta(rawUrl); }, 250);
+  }
+  function cancelMetaLookup() {
+    if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
+    metaSeq++;
+    if (metaAbort) { try { metaAbort.abort(); } catch (_) {} metaAbort = null; }
+    hideRegionHint();
   }
 
   urlInput.addEventListener("input", handleUrlChange);
