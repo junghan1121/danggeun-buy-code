@@ -7,15 +7,21 @@
  * GET  ?action=list[&callback=fn]  → { ok, count, items:[...], serverTime }
  * POST (Content-Type: text/plain, 본문 JSON)
  *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source } }
- *   { action: "status", id, status }   status ∈ waiting | asking | opened | closed
+ *   { action: "status", id, status, reason? }   status ∈ waiting | asking | opened | closed
+ *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
  *   { action: "delete", id }
  *
+ * v21: 새 요청(add 성공, 중복·오류 아님) 등록 직후 faction.ami@gmail.com으로 알림 메일 1통 발송(실패해도 등록은 그대로).
+ *      시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
  */
 var SPREADSHEET_ID = '1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s';
-var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted'];
+var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted', 'reason'];
+var REASONS = ['무응답', '거절', '판매 완료', '기타'];
+var NOTIFY_TO = 'faction.ami@gmail.com';
+var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
 var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
 var MAX_ROWS = 2000;
 var RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -25,8 +31,19 @@ function sheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sh = ss.getSheets()[0];
   if (sh.getLastRow() === 0 || String(sh.getRange(1, 1).getValue()) !== 'id') {
+    if (sh.getMaxColumns() < HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), HEADERS.length - sh.getMaxColumns());
+    }
     sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     sh.setFrozenRows(1);
+  } else {
+    /* v21: 기존 15열(A~O) 시트는 순서를 건드리지 않고 맨 끝 P열에 reason 헤더만 보탠다. */
+    if (sh.getMaxColumns() < HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), HEADERS.length - sh.getMaxColumns());
+    }
+    if (String(sh.getRange(1, HEADERS.length).getValue()) !== 'reason') {
+      sh.getRange(1, HEADERS.length).setValue('reason');
+    }
   }
   return sh;
 }
@@ -60,6 +77,15 @@ function safeStatus_(v) {
   var s = text_(v, 12);
   return STATUSES.indexOf(s) >= 0 ? s : '';
 }
+function safeReason_(v) {
+  var s = text_(v, 12);
+  return REASONS.indexOf(s) >= 0 ? s : '';
+}
+/* 보낸 reason 값 자체가 화이트리스트 밖이면 거절한다. 빈 문자열·누락은 허용(해제). */
+function isValidReason_(v) {
+  var s = text_(v, 12);
+  return s === '' || REASONS.indexOf(s) >= 0;
+}
 
 function readRows_(sh) {
   var last = sh.getLastRow();
@@ -87,7 +113,8 @@ function rowToItem_(r) {
     tip: Number(r[10]) || 0,
     fromRegion: plain_(r[11]),
     source: plain_(r[12]),
-    updatedAt: Number(r[13]) || 0
+    updatedAt: Number(r[13]) || 0,
+    reason: safeReason_(r[15])
   };
 }
 
@@ -195,9 +222,11 @@ function add_(sh, rows, src, now) {
     cell_(text_(src.fromRegion, 60)),
     text_(src.source, 20) || 'buyer',
     now,
+    '',
     ''
   ];
   sh.appendRow(row);
+  notifyNew_(row);
   return json_({ ok: true, id: id, code: code });
 }
 
@@ -205,11 +234,50 @@ function setStatus_(sh, rows, body, now) {
   var id = safeId_(body.id);
   var status = safeStatus_(body.status);
   if (!id || !status) return json_({ ok: false, error: 'invalid_item' });
+  var hasReason = Object.prototype.hasOwnProperty.call(body, 'reason');
+  if (hasReason && !isValidReason_(body.reason)) return json_({ ok: false, error: 'invalid_item' });
   var r = findRow_(rows, id);
   if (r < 0) return json_({ ok: false, error: 'not_found' });
   sh.getRange(r, 5).setValue(status);
+  /* 거절 사유는 'closed'일 때만 저장한다. 다른 상태로 바뀌면 비운다. */
+  var curReason = rows[r - 2] ? safeReason_(rows[r - 2][15]) : '';
+  var reason = '';
+  if (status === 'closed') reason = hasReason ? safeReason_(body.reason) : curReason;
+  sh.getRange(r, 16).setValue(reason);
   sh.getRange(r, 14).setValue(now);
-  return json_({ ok: true, id: id, status: status });
+  return json_({ ok: true, id: id, status: status, reason: reason });
+}
+
+/* 새 요청 알림 메일 — add 성공(중복·오류 아님) 직후 1통. 실패해도 등록은 절대 막지 않는다. */
+function notifyNew_(row) {
+  try {
+    var code = String(row[1] == null ? '' : row[1]);
+    var createdAt = plain_(row[2]);
+    var title = plain_(row[5]) || '당근 상품 바로구매 요청';
+    var price = plain_(row[6]);
+    var link = String(row[8] == null ? '' : row[8]);
+    var toRegion = plain_(row[9]);
+    var tip = Number(row[10]) || 0;
+    var tipText = tip > 0 ? '+' + String(tip).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '없음';
+    var subject = '[당근 바로구매] 새 요청 ' + code + ' · ' + (toRegion || '지역 미상') + ' · ' + title;
+    subject = subject.replace(/\s+/g, ' ').slice(0, 150);
+    var lines = [
+      '새 바로구매 요청이 등록되었어요.',
+      '',
+      '구매코드: ' + code,
+      '상품명: ' + title,
+      '가격: ' + (price || '미입력'),
+      '판매 지역: ' + (toRegion || '미입력'),
+      '수고비: ' + tipText,
+      '요청 시각: ' + createdAt,
+      '당근 링크: ' + (link || '없음'),
+      '',
+      '대리인 보드: ' + HELPER_URL
+    ];
+    MailApp.sendEmail({ to: NOTIFY_TO, subject: subject, body: lines.join('\n') });
+  } catch (e) {
+    /* 메일 권한·쿼터 실패는 요청 등록을 막지 않는다. */
+  }
 }
 
 function remove_(sh, rows, body, now) {

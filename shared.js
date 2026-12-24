@@ -13,6 +13,13 @@
     closed:  { label: "거절·종료", cls: "st-closed" }
   };
 
+  /* 거절 사유 — 거절됨(closed) 상태에서 1탭으로 고르는 화이트리스트. 서버(Code.gs)와 같은 목록. */
+  const REJECT_REASONS = ["무응답", "거절", "판매 완료", "기타"];
+  function normalizeReason(v) {
+    const s = String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+    return REJECT_REASONS.indexOf(s) >= 0 ? s : "";
+  }
+
   const SAMPLE_ITEMS = [
     {
       id: "sample_1",
@@ -342,6 +349,7 @@
       price: s.price || "",
       image: s.image || "",
       source: s.source || "buyer",
+      reason: normalizeReason(s.reason),
       serverUpdatedAt: Number(s.updatedAt) || 0,
       fromSync: true
     };
@@ -375,6 +383,7 @@
       if (remoteUpdated > localUpdated) {
         let changed = false;
         if (remote.status && local.status !== remote.status) { local.status = remote.status; changed = true; }
+        if ((local.reason || "") !== (remote.reason || "")) { local.reason = remote.reason || ""; changed = true; }
         if (remote.item && local.item !== remote.item) { local.item = remote.item; changed = true; }
         if (remote.url && local.url !== remote.url) { local.url = remote.url; changed = true; }
         if (remote.price && local.price !== remote.price) { local.price = remote.price; changed = true; }
@@ -490,14 +499,15 @@
     return res;
   }
 
-  /* 대리인: 상태 변경 */
+  /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) */
   async function pushStatus(item) {
     const cur = getItem(item.id) || item;
     cur.status = item.status;
+    cur.reason = item.status === "closed" ? normalizeReason(item.reason) : "";
     cur.pendingSync = true;
     cur.pendingAction = "status";
     saveItem(cur);
-    const res = await syncPost({ action: "status", id: item.id, status: item.status });
+    const res = await syncPost({ action: "status", id: item.id, status: item.status, reason: cur.reason });
     if (res && res.ok) {
       const after = getItem(item.id) || cur;
       after.pendingSync = false;
@@ -533,7 +543,7 @@
         const res = await syncPost({ action: "add", item: itemToPayload(it) });
         if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
       } else if (it.pendingAction === "status") {
-        const res = await syncPost({ action: "status", id: it.id, status: it.status });
+        const res = await syncPost({ action: "status", id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
         if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
       }
     }
@@ -631,6 +641,8 @@
     THEME_KEY,
     SYNC_CONFIG: dgr_sync_config,
     STATUS_META,
+    REJECT_REASONS,
+    normalizeReason,
     SAMPLE_ITEMS,
     getItem,
     syncPull,

@@ -523,6 +523,65 @@
   }
   .del-link:active { color: var(--red); }
   .del-link:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+  /* 거절 사유 1탭 선택 바 — 상태 버튼 줄 바로 아래 한 줄 (무응답 / 거절 / 판매 완료 / 기타) */
+  .reason-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: -1px;
+  }
+  .reason-label {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--quiet);
+    margin-right: 1px;
+  }
+  .reason-chip {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .reason-chip:active { transform: scale(.96); }
+  .reason-chip.active {
+    background: var(--red-bg);
+    color: var(--red);
+    font-weight: 700;
+  }
+  .reason-chip:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+  /* 구매자 안내 멘트 원탭 복사 — 바로구매 열림·거절됨 카드에만 표시 */
+  .notice-copy {
+    appearance: none;
+    border: 0;
+    background: var(--key);
+    color: var(--on-key);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    min-height: 38px;
+    border-radius: 10px;
+    padding: 0 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform .12s ease-out, opacity .15s ease-out;
+  }
+  .notice-copy:active { transform: scale(.97); }
+  .notice-copy:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
   .confirm-row {
     display: flex;
     align-items: center;
@@ -1066,7 +1125,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-14"></script>
+<script src="shared.js?v=20261224-15"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1110,6 +1169,7 @@
 
   let activeFilter = "all";
   let confirmDeleteId = null;
+  let reasonOpenId = null;   // 거절 사유 선택 바를 펼쳐 둔 카드 id
 
   /* 보드 표시용 상태 이름 — 버튼·배지·필터 칩·토스트를 같은 말로 통일.
      (shared.js의 STATUS_META는 그대로 두고 helper 보드에서만 덮어쓴다 — '열림!'·'열림 성공' → '바로구매 열림') */
@@ -1128,6 +1188,34 @@
     if (!s) return "";
     if (/^\d+$/.test(s)) return `${Number(s).toLocaleString("ko-KR")}원`;
     return s;
+  }
+
+  /* 경과 시간 — 요청 시각(item.ts) 기준. 방금 전 / N분 전 / N시간 전 / N일 전 */
+  function formatElapsed(ts, now) {
+    const t = Number(ts);
+    if (!isFinite(t) || t <= 0) return "";
+    const diff = Math.max(0, (now || Date.now()) - t);
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return "방금 전";
+    if (min < 60) return `${min}분 전`;
+    const hrs = Math.floor(min / 60);
+    if (hrs < 24) return `${hrs}시간 전`;
+    return `${Math.floor(hrs / 24)}일 전`;
+  }
+
+  /* 구매자 안내 멘트 — '바로구매 열림'·'거절됨' 카드에서 원탭으로 복사 */
+  function buildBuyerNotice(item) {
+    item = item || {};
+    const code = String(item.code == null ? "" : item.code).trim() || "0000";
+    const title = String(item.item == null ? "" : item.item).replace(/\s+/g, " ").trim() || "당근 상품 바로구매 요청";
+    if (item.status === "opened") {
+      return `[${code}] 요청하신 "${title}" 바로구매가 열렸어요! 당근 앱에서 결제하신 뒤 채팅에 구매코드 [ ${code} ] 남겨 주세요.`;
+    }
+    if (item.status === "closed") {
+      const reason = Dgr.normalizeReason(item.reason);
+      return `[${code}] "${title}" 건은 ${reason ? reason + " 사유로 " : ""}진행이 어려워 취소되었습니다. 선결제하신 수수료는 안내드린 계좌로 환불 도와드릴게요.`;
+    }
+    return "";
   }
 
   /* 카톡 전달용 문구 — 요청 정보(코드·상품·가격·판매 지역·수고비·링크) + 표준 멘트 */
@@ -1784,7 +1872,8 @@
     for (const item of filtered) {
       const stKey = Dgr.STATUS_META[item.status] ? item.status : "waiting";
       const meta = Dgr.STATUS_META[stKey];
-      const statusLabel = BOARD_STATUS_LABEL[stKey];
+      const closedReason = stKey === "closed" ? Dgr.normalizeReason(item.reason) : "";
+      const statusLabel = closedReason ? `거절됨 · ${closedReason}` : BOARD_STATUS_LABEL[stKey];
       const ment = Dgr.buildMent(item);
       const card = document.createElement("article");
       card.className = "card";
@@ -1858,7 +1947,9 @@
       info.appendChild(buildMatchRow(item, agents));
       const metaLine = document.createElement("div");
       metaLine.className = "item-meta";
-      metaLine.textContent = `${tipText} · ${item.createdAt || ""}`;
+      const elapsed = item.sample ? "" : formatElapsed(item.ts, Date.now());
+      const whenText = `${item.createdAt || ""}${elapsed ? ` (${elapsed})` : ""}`.trim();
+      metaLine.textContent = whenText ? `${tipText} · ${whenText}` : tipText;
       info.appendChild(metaLine);
       body.appendChild(info);
       head.appendChild(body);
@@ -1929,6 +2020,12 @@
         b.setAttribute("aria-pressed", String(item.status === st));
         b.addEventListener("click", () => {
           item.status = st;
+          if (st === "closed") {
+            reasonOpenId = item.id;   // 거절됨 → 바로 아래 사유 선택 바 펼침
+          } else {
+            reasonOpenId = null;
+            item.reason = "";
+          }
           Dgr.saveItem(item);
           confirmDeleteId = null;
           renderBoard();
@@ -1942,6 +2039,52 @@
         srow.appendChild(b);
       });
       card.appendChild(srow);
+
+      /* 거절 사유 1탭 선택 바 — '거절됨'을 누르거나 사유가 저장된 카드에서 상태 버튼 줄 바로 아래에 펼친다.
+         칩을 탭하면 reason 저장(다시 누르면 해제/변경), 선택 없이도 이미 거절됨으로 반영된 상태다. */
+      if (stKey === "closed" && (reasonOpenId === item.id || closedReason)) {
+        const rrow = document.createElement("div");
+        rrow.className = "reason-row";
+        rrow.setAttribute("role", "group");
+        rrow.setAttribute("aria-label", "거절 사유");
+        const rlbl = document.createElement("span");
+        rlbl.className = "reason-label";
+        rlbl.textContent = "사유";
+        rrow.appendChild(rlbl);
+        Dgr.REJECT_REASONS.forEach(r => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "reason-chip" + (closedReason === r ? " active" : "");
+          chip.textContent = r;
+          chip.setAttribute("aria-pressed", String(closedReason === r));
+          chip.addEventListener("click", () => {
+            const next = closedReason === r ? "" : r;
+            item.reason = next;
+            Dgr.saveItem(item);
+            renderBoard();
+            Dgr.showToast(next ? `거절 사유: ${next}` : "거절 사유 해제됨");
+            if (!item.sample) {
+              Dgr.pushStatus(item).then(res => {
+                if (!res || !res.ok) setSyncStatus("거절 사유를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+              });
+            }
+          });
+          rrow.appendChild(chip);
+        });
+        card.appendChild(rrow);
+      }
+
+      /* 구매자 안내 멘트 원탭 복사 — '바로구매 열림'·'거절됨' 상태 카드에만 */
+      const buyerNotice = buildBuyerNotice(item);
+      if (buyerNotice) {
+        const noticeBtn = document.createElement("button");
+        noticeBtn.type = "button";
+        noticeBtn.className = "notice-copy";
+        noticeBtn.textContent = "구매자 안내 복사";
+        noticeBtn.setAttribute("aria-label", `구매자 안내 멘트 복사 (${item.code})`);
+        noticeBtn.addEventListener("click", () => Dgr.copyWithToast(buyerNotice, "구매자 안내 멘트 복사됨"));
+        card.appendChild(noticeBtn);
+      }
 
       /* 삭제 — 카드 우측 하단의 작은 보조 줄. 누르면 확인 줄이 펼쳐진다(취소/삭제). */
       if (confirmDeleteId === item.id) {

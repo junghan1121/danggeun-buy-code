@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 소유 계정: `faction.ami@gmail.com` (Google Workspace 연결 계정과 동일. 이 화면에서만 열립니다 — 나에게만 공개)
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 2)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 3 · v21)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나(faction.ami@gmail.com)** · 액세스 권한 **모든 사용자**
@@ -15,12 +15,13 @@
 
 1행 헤더:
 
-| A | B | C | D | E | F | G | H | I | J | K | L | M | N | O |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| id | code | createdAt | ts | status | title | price | image | link | toRegion | tip | fromRegion | source | updatedAt | deleted |
+| A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | code | createdAt | ts | status | title | price | image | link | toRegion | tip | fromRegion | source | updatedAt | deleted | reason |
 
 - `status` ∈ `waiting`(대기) · `asking`(문의 중) · `opened`(열림 성공) · `closed`(거절·종료)
 - `deleted` 가 `1`이면 삭제된 요청(대리인 보드 삭제 → 행을 지우지 않고 표시만). 목록·조회에서 빠집니다.
+- `reason`(v21, P열) — 거절 사유: `무응답` · `거절` · `판매 완료` · `기타` 또는 빈 문자열. 기존 15열(A~O) 순서·데이터는 그대로 두고 맨 끝에만 붙였으며, `code`가 시트에 처음 열릴 때 P1 헤더가 없으면 스크립트가 자동으로 `reason`을 채웁니다. `status`가 `closed`일 때만 저장되고 다른 상태로 바뀌면 비워집니다.
 - `createdAt`은 시트가 날짜로 인식해 Date 셀이 되므로 서버가 `M/d HH:mm` 문자열로 되돌려 줍니다.
 - `title` 등 문자열이 `= + - @`로 시작하면 시트 수식 주입을 막으려고 앞에 `'`를 붙여 저장하고 읽을 때 뗍니다.
 
@@ -39,11 +40,23 @@
 
 ```json
 { "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 3000, "fromRegion": "", "source": "buyer" } }
-{ "action": "status", "id": "req_…", "status": "asking" }
+{ "action": "status", "id": "req_…", "status": "closed", "reason": "무응답" }
 { "action": "delete", "id": "req_…" }
 ```
 
+- `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
+- 목록 응답의 각 item에는 `reason`(없으면 `""`)이 함께 옵니다.
+
 응답: `{"ok":true,…}` / `{"ok":false,"error":"invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+
+## 새 요청 이메일 알림 (v21)
+
+`action:"add"`가 **새 요청으로 성공**한 직후(중복 `duplicate:true`·각종 오류 시에는 보내지 않음) `faction.ami@gmail.com`으로 알림 메일 1통을 보냅니다.
+
+- 제목: `[당근 바로구매] 새 요청 {code} · {toRegion} · {title}`
+- 본문: 구매코드 · 상품명 · 가격 · 판매 지역 · 수고비 · 요청 시각 · 당근 링크 · 대리인 보드 링크(`https://junghan1121.github.io/danggeun-buy-code/helper.html`)
+- `try { MailApp.sendEmail(...) } catch (e) {}`로 감싸 메일 권한·일일 쿼터 실패가 **요청 등록을 막지 않습니다**.
+- `MailApp` 사용 권한 때문에 스크립트를 새 버전으로 배포할 때 `faction.ami@gmail.com` 계정으로 OAuth 재승인이 한 번 필요합니다. 무료 개인 계정 메일 쿼터는 하루 약 100통입니다.
 
 ## 안전장치 (Code.gs)
 
@@ -72,7 +85,7 @@
 ## 한계 / 주의
 
 - 익명 공개 쓰기입니다. 스크립트 검증·상한은 있지만 계정 인증은 없습니다.
-- Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일 등. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
+- Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `MailApp` 메일 약 100통/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
 - Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
 - 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. 드물게 겹치면 구매자 화면에는 코드가 떴지만 시트 등록만 실패할 수 있습니다(로컬·안내는 정상). 더 확실히 하려면 구매자 페이지가 열릴 때 시트 코드 목록을 받아 `genCode`의 기존 코드에 포함합니다.
 - 시트를 직접 손볼 때는 `시트1`의 헤더 행을 지우거나 열 순서를 바꾸지 마세요. `Code.gs`의 `HEADERS`와 순서가 같아야 합니다.
