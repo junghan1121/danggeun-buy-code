@@ -292,7 +292,7 @@ function remove_(sh, rows, body, now) {
 }
 
 /* 수동 확인용 — 편집기에서 한 번 실행하면 메일 권한 승인과 발송을 바로 점검할 수 있다. */
-function testNotify_() {
+function testNotifyMail() {
   MailApp.sendEmail({
     to: NOTIFY_TO,
     subject: '[당근 바로구매] 알림 메일 테스트',
