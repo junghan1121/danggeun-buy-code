@@ -9,7 +9,7 @@
  *   없어(CORS·403) 이 Worker가 대신 읽는다.
  *
  * 엔드포인트
- *   GET /?url=<당근 상품 URL>   → { ok:true, title, region, rawRegion, regionParts, price, ... }
+ *   GET /?url=<당근 상품 URL>   → { ok:true, title, region, rawRegion, regionParts, price, image, ... }
  *   GET /health                 → { ok:true, service:"danggeun-meta-proxy" }
  *
  * 보안 / 제한
@@ -281,12 +281,50 @@ function extractMeta(html) {
     regionParts: regionInfo
       ? { sido: regionInfo.sido, sgg: regionInfo.sgg, emd: regionInfo.emd }
       : { sido: "", sgg: "", emd: "" },
-    price
+    price,
+    image: pickImageUrl(product, html)
   };
   if (articleId) out.articleId = articleId;
   if (category) out.category = category;
   if (status) out.status = status;
   return out;
+}
+
+/** 대표 상품 사진 1장 — product.images[0] → og:image → twitter:image 순. 비었거나 https가 아니면 null. */
+function pickImageUrl(product, html) {
+  const candidates = [];
+  if (product && Array.isArray(product.images)) {
+    for (const v of product.images) candidates.push(v);
+  }
+  candidates.push(metaContent(html, "og:image"), metaContent(html, "twitter:image"));
+  for (const c of candidates) {
+    const normalized = normalizeImageUrl(c);
+    if (normalized) return normalized;
+  }
+  return null;
+}
+
+function normalizeImageUrl(raw) {
+  let s = String(raw == null ? "" : raw).trim();
+  if (!s) return null;
+  if (s.startsWith("//")) s = "https:" + s;
+  let u;
+  try {
+    u = new URL(s);
+  } catch (_) {
+    return null;
+  }
+  if (u.protocol !== "https:" || !u.hostname) return null;
+  // 당근 이미지 CDN은 `s=1440x1440` 같은 크기 파라미터를 지원한다.
+  // 모바일 요약 카드 썸네일(72px)에 맞게 320x320으로 줄여 트래픽을 아낀다.
+  const host = u.hostname.toLowerCase();
+  if (
+    /(?:karroter\.net|krrt\.io|daangn\.com)$/.test(host) &&
+    /^\d+x\d+$/.test(u.searchParams.get("s") || "")
+  ) {
+    u.searchParams.set("s", "320x320");
+  }
+  return u.href;
 }
 
 function extractArticleIdFromUrl(product) {

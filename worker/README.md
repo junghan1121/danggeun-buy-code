@@ -1,7 +1,7 @@
 # danggeun-meta-proxy (Cloudflare Worker · 무료 플랜)
 
 `danggeun-buy-code` 구매자 페이지가 **당근 상품 링크**를 붙여넣었을 때
-**판매자 지역(시/도·시/군/구·읍/면/동)** 과 **정확한 상품명**을 자동으로 채우도록,
+**판매자 지역(시/도·시/군/구·읍/면/동)** 과 **정확한 상품명·가격·대표 상품 사진(`image`)** 을 자동으로 채우도록,
 당근 상품 HTML에서 메타 정보를 읽어 JSON으로 돌려주는 아주 작은 프록시입니다.
 
 - 배포 주소: `https://danggeun-meta-proxy.faction-ami.workers.dev`
@@ -27,6 +27,7 @@ OPTIONS /                     → CORS preflight (204)
   "rawRegion": "중리동",
   "regionParts": { "sido": "대구광역시", "sgg": "서구", "emd": "중리동" },
   "price": "25,000원",
+  "image": "https://img.kr.gcp-karroter.net/origin/article/202612/....webp?f=webp&q=95&s=320x320&service=webapp&t=inside",
   "articleId": "1314699229",
   "category": "생활가전",
   "status": "Ongoing",
@@ -61,6 +62,7 @@ OPTIONS /                     → CORS preflight (204)
 2. JSON 파싱이 실패하면 `"product":{...}` · `"region":{...}` 정규식으로, 그래도 없으면
    `og:title`·`karrot:embed_view_type:*` 메타 태그로 폴백합니다.
 3. `region` 문자열은 `시/도 시/군/구 읍/면/동` 형태로 조합해 돌려줍니다.
+4. `image` 는 `product.images[0]` → `og:image` → `twitter:image` 순으로 대표 사진 1장을 고릅니다. `https:` 주소가 아니거나 없으면 `null` 입니다. 당근 이미지 CDN(`img.kr.gcp-karroter.net` 등)은 `s=1440x1440` 같은 크기 파라미터를 지원하므로, 모바일 요약 카드 썸네일(72px)에 맞게 `s=320x320`으로 줄여 돌려줍니다. (CDN은 `access-control-allow-origin: *` 이고 hotlink를 막지 않아 브라우저 `<img referrerpolicy="no-referrer">`가 바로 불러올 수 있습니다.)
 
 ## 수정·재배포 방법
 
