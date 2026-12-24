@@ -31,7 +31,7 @@
     --faint: #8C929C;
     --key: #111214;
     --on-key: #FFFFFF;
-    --green: #15803D;
+    --green: #147236;
     --green-bg: #E8F5EC;
     --amber: #A16207;
     --amber-bg: #FEF6E0;
@@ -187,32 +187,6 @@
   }
   .theme-btn:active { transform: scale(.97); }
 
-  /* Stats row */
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .stat {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 7px 6px;
-    text-align: center;
-    box-shadow: var(--shadow);
-  }
-  .stat-num {
-    font-size: 20px;
-    font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-  }
-  .stat-lbl {
-    margin-top: 3px;
-    font-size: 11.5px;
-    color: var(--quiet);
-  }
-
   /* Cards */
   .card {
     background: var(--card);
@@ -265,6 +239,7 @@
   }
   .st-waiting { background: var(--fill); color: var(--quiet); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
+  /* 바로구매 열림 배지 — 라이트 #147236 on #E8F5EC 5.36:1 · 다크 7.2:1 */
   .st-opened { background: var(--green-bg); color: var(--green); }
   .st-closed { background: var(--red-bg); color: var(--red); }
 
@@ -502,7 +477,7 @@
   .btn-kakao:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .status-row {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
   .st-btn {
@@ -516,6 +491,7 @@
     min-height: 40px;
     border-radius: 10px;
     padding: 0 4px;
+    white-space: nowrap;
     cursor: pointer;
     transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
   }
@@ -524,9 +500,29 @@
     background: var(--key);
     color: var(--on-key);
   }
-  .st-btn.del {
-    color: var(--red);
+  /* 삭제 — 상태 버튼 줄에서 떼어 낸 작은 보조 줄 (오터치 방지) */
+  .del-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -1px;
   }
+  .del-link {
+    appearance: none;
+    border: 0;
+    background: none;
+    min-height: 32px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--quiet);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .del-link:active { color: var(--red); }
+  .del-link:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
   .confirm-row {
     display: flex;
     align-items: center;
@@ -576,6 +572,10 @@
     min-height: 40px;
     padding: 0 12px;
     font-size: 13px;
+  }
+  .chip-n {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
   }
 
   .empty {
@@ -681,7 +681,7 @@
   }
   .match-register:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; border-radius: 6px; }
 
-  /* ---------- 대리인 관리 패널 (상단 접기 <details>) ---------- */
+  /* ---------- 대리인 관리 패널 (카드 목록 아래 접기 <details>) ---------- */
   .agents-panel {
     min-width: 0;
     background: var(--card);
@@ -978,9 +978,6 @@
   }
 
   @media (max-width: 480px) {
-    .stats { gap: 6px; }
-    .stat { padding: 5px 4px; border-radius: 14px; }
-    .stat-num { font-size: 18px; }
     .card { padding: 10px; gap: 6px; }
     .card-head { gap: 10px; }
     .item-thumb { width: 60px; height: 60px; border-radius: 12px; }
@@ -1004,14 +1001,22 @@
     </button>
   </header>
 
-  <div class="stats" aria-label="요청 현황">
-    <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-lbl">전체</div></div>
-    <div class="stat"><div class="stat-num" id="stat-waiting">0</div><div class="stat-lbl">대기·문의</div></div>
-    <div class="stat"><div class="stat-num" id="stat-opened">0</div><div class="stat-lbl">열림 성공</div></div>
-    <div class="stat"><div class="stat-num" id="stat-closed">0</div><div class="stat-lbl">거절·종료</div></div>
+  <div class="filter-row" role="group" aria-label="상태 필터">
+    <button type="button" class="chip" data-filter="all" aria-pressed="true">전체 <span class="chip-n">0</span></button>
+    <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기 <span class="chip-n">0</span></button>
+    <button type="button" class="chip" data-filter="asking" aria-pressed="false">문의 중 <span class="chip-n">0</span></button>
+    <button type="button" class="chip" data-filter="opened" aria-pressed="false">바로구매 열림 <span class="chip-n">0</span></button>
+    <button type="button" class="chip" data-filter="closed" aria-pressed="false">거절·종료 <span class="chip-n">0</span></button>
   </div>
 
-  <!-- 대리인 관리 — 시/도 > 시/군/구 담당 지역을 등록해 요청 카드에 자동 매칭 -->
+  <div class="sync-row">
+    <button type="button" class="btn-soft sync-btn" id="btn-sync">새로고침</button>
+    <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
+  </div>
+
+  <main id="request-list" class="list" aria-live="polite"></main>
+
+  <!-- 대리인 관리 — 요청 카드 목록 아래. 시/도 > 시/군/구 담당 지역을 등록해 요청 카드에 자동 매칭 -->
   <details class="agents-panel" id="agents-panel">
     <summary>
       <span aria-hidden="true">👥</span>
@@ -1052,21 +1057,6 @@
       <div class="agents-list" id="agents-list"></div>
     </div>
   </details>
-
-  <div class="filter-row" role="group" aria-label="상태 필터">
-    <button type="button" class="chip" data-filter="all" aria-pressed="true">전체</button>
-    <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기</button>
-    <button type="button" class="chip" data-filter="asking" aria-pressed="false">문의 중</button>
-    <button type="button" class="chip" data-filter="opened" aria-pressed="false">열림 성공</button>
-    <button type="button" class="chip" data-filter="closed" aria-pressed="false">거절·종료</button>
-  </div>
-
-  <div class="sync-row">
-    <button type="button" class="btn-soft sync-btn" id="btn-sync">새로고침</button>
-    <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
-  </div>
-
-  <main id="request-list" class="list" aria-live="polite"></main>
 
   <footer class="disclaimer">
     <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 구글 시트로 기기 간 연동</p>
@@ -1121,6 +1111,15 @@
   let activeFilter = "all";
   let confirmDeleteId = null;
 
+  /* 보드 표시용 상태 이름 — 버튼·배지·필터 칩·토스트를 같은 말로 통일.
+     (shared.js의 STATUS_META는 그대로 두고 helper 보드에서만 덮어쓴다 — '열림!'·'열림 성공' → '바로구매 열림') */
+  const BOARD_STATUS_LABEL = {
+    waiting: "대기",
+    asking: "문의 중",
+    opened: "바로구매 열림",
+    closed: "거절·종료"
+  };
+
   /* 상품 가격 표시 — 숫자(25000)든 문자열("25,000원")이든 안전하게 포맷 */
   function formatPrice(raw) {
     if (raw == null) return "";
@@ -1140,7 +1139,7 @@
     const regionParts = Dgr.parseRegionParts(item.toRegion).parts;
     const regionText = regionParts.length ? regionParts.join(" > ") : "지역 정보 없음";
     const tip = Number(item.tip) || 0;
-    const tipText = tip > 0 ? `+${tip.toLocaleString("ko-KR")}원 제안` : "없음 (기존 가격 그대로)";
+    const tipText = tip > 0 ? `+${tip.toLocaleString("ko-KR")}원 제안` : "없음";
 
     let link = "";
     const rawUrl = String(item.url == null ? "" : item.url).trim();
@@ -1370,10 +1369,12 @@
 
     const matches = matchAgentsForItem(item, agents);
     if (!matches.length) {
+      // 매칭이 없을 때는 '배정 가능' 라벨 대신 '미배정 · 등록' 링크 하나만 보여 준다.
+      label.remove();
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "match-register";
-      btn.textContent = "이 지역 대리인 없음 · 등록";
+      btn.textContent = "미배정 · 등록";
       btn.addEventListener("click", () => openAgentsPanelForItem(item));
       row.appendChild(btn);
       return row;
@@ -1607,7 +1608,7 @@
     Dgr.showToast("대리인을 삭제했어요");
   }
 
-  /* 매칭 없는 카드의 '이 지역 대리인 없음 · 등록' — 패널을 열고 판매 지역을 미리 세팅한다. */
+  /* 매칭 없는 카드의 '미배정 · 등록' — 하단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
   function openAgentsPanelForItem(item) {
     elAgentsPanel.open = true;
     const parts = Dgr.parseRegionParts(item && item.toRegion).parts;
@@ -1748,17 +1749,27 @@
       showAgentError("지역 목록을 불러오지 못했어요. 페이지를 새로고침해 주세요.");
     });
 
-  function renderStats(items) {
-    $("stat-total").textContent = String(items.length);
-    $("stat-waiting").textContent = String(items.filter(x => x.status === "waiting" || x.status === "asking").length);
-    $("stat-opened").textContent = String(items.filter(x => x.status === "opened").length);
-    $("stat-closed").textContent = String(items.filter(x => x.status === "closed").length);
+  /* 필터 칩 건수 — 상단 통계 4칸을 없애고 칩에 숫자만 붙인다. 상태 변경·삭제·시트 동기화 때마다 renderBoard가 다시 센다. */
+  const CHIP_COUNT = {
+    all: () => true,
+    waiting: x => x.status === "waiting",
+    asking: x => x.status === "asking",
+    opened: x => x.status === "opened",
+    closed: x => x.status === "closed"
+  };
+  function renderChipCounts(items) {
+    document.querySelectorAll(".filter-row .chip").forEach(chip => {
+      const key = chip.dataset.filter || "all";
+      const test = CHIP_COUNT[key];
+      const num = chip.querySelector(".chip-n");
+      if (num) num.textContent = String(test ? items.filter(test).length : items.length);
+    });
   }
 
   function renderBoard() {
     const items = Dgr.loadAllItems();
     const agents = loadAgents();
-    renderStats(items);
+    renderChipCounts(items);
     const list = $("request-list");
     const filtered = activeFilter === "all" ? items : items.filter(x => x.status === activeFilter);
 
@@ -1771,7 +1782,9 @@
     // 표시되는 목록이 1건이면 멘트를 기본 열림, 2건 이상이면 기본 접힘으로 둔다.
     const mentOpenByDefault = filtered.length === 1;
     for (const item of filtered) {
-      const meta = Dgr.STATUS_META[item.status] || Dgr.STATUS_META.waiting;
+      const stKey = Dgr.STATUS_META[item.status] ? item.status : "waiting";
+      const meta = Dgr.STATUS_META[stKey];
+      const statusLabel = BOARD_STATUS_LABEL[stKey];
       const ment = Dgr.buildMent(item);
       const card = document.createElement("article");
       card.className = "card";
@@ -1784,7 +1797,7 @@
         <span class="code-badge">${Dgr.escapeHtml(item.code)}</span>
         ${item.sample ? `<span class="sample-tag">예시</span>` : ""}
         ${item.fromSync ? `<span class="remote-tag">다른 기기</span>` : ""}
-        <span class="status-pill ${meta.cls}">${meta.label}</span>
+        <span class="status-pill ${meta.cls}">${statusLabel}</span>
       `;
       card.appendChild(top);
 
@@ -1831,7 +1844,7 @@
 
       const info = document.createElement("div");
       info.className = "item-regions";
-      const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "기존 가격 그대로";
+      const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "수고비 없음";
       // 구매자(내 지역) 줄은 없앴다. 예전 카드에 fromRegion 값이 남아 있어도 읽지 않고 판매 지역만 보여 준다.
       const sellerTags = item.toRegion
         ? Dgr.regionTagsHtml(item.toRegion, "seller")
@@ -1901,6 +1914,36 @@
       }
       card.appendChild(acts);
 
+      /* 상태 버튼 줄 — 3열 (문의 중 | 바로구매 열림 | 거절됨). 삭제는 이 줄에서 뗐다. */
+      const srow = document.createElement("div");
+      srow.className = "status-row";
+      [
+        ["asking", BOARD_STATUS_LABEL.asking],
+        ["opened", BOARD_STATUS_LABEL.opened],
+        ["closed", "거절됨"]
+      ].forEach(([st, lbl]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "st-btn" + (item.status === st ? " active" : "");
+        b.textContent = lbl;
+        b.setAttribute("aria-pressed", String(item.status === st));
+        b.addEventListener("click", () => {
+          item.status = st;
+          Dgr.saveItem(item);
+          confirmDeleteId = null;
+          renderBoard();
+          Dgr.showToast(`상태 변경: ${BOARD_STATUS_LABEL[st] || Dgr.STATUS_META[st].label}`);
+          if (!item.sample) {
+            Dgr.pushStatus(item).then(res => {
+              if (!res || !res.ok) setSyncStatus("상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+            });
+          }
+        });
+        srow.appendChild(b);
+      });
+      card.appendChild(srow);
+
+      /* 삭제 — 카드 우측 하단의 작은 보조 줄. 누르면 확인 줄이 펼쳐진다(취소/삭제). */
       if (confirmDeleteId === item.id) {
         const crow = document.createElement("div");
         crow.className = "confirm-row";
@@ -1931,39 +1974,16 @@
         crow.appendChild(cbtns);
         card.appendChild(crow);
       } else {
-        const srow = document.createElement("div");
-        srow.className = "status-row";
-        [
-          ["asking", "문의 중"],
-          ["opened", "열림!"],
-          ["closed", "거절됨"]
-        ].forEach(([st, lbl]) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "st-btn" + (item.status === st ? " active" : "");
-          b.textContent = lbl;
-          b.setAttribute("aria-pressed", String(item.status === st));
-          b.addEventListener("click", () => {
-            item.status = st;
-            Dgr.saveItem(item);
-            confirmDeleteId = null;
-            renderBoard();
-            Dgr.showToast(`상태 변경: ${Dgr.STATUS_META[st].label}`);
-            if (!item.sample) {
-              Dgr.pushStatus(item).then(res => {
-                if (!res || !res.ok) setSyncStatus("상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
-              });
-            }
-          });
-          srow.appendChild(b);
-        });
+        const drow = document.createElement("div");
+        drow.className = "del-row";
         const del = document.createElement("button");
         del.type = "button";
-        del.className = "st-btn del";
-        del.textContent = "삭제";
+        del.className = "del-link";
+        del.textContent = "이 요청 삭제";
+        del.setAttribute("aria-label", `요청 ${item.code} 삭제`);
         del.addEventListener("click", () => { confirmDeleteId = item.id; renderBoard(); });
-        srow.appendChild(del);
-        card.appendChild(srow);
+        drow.appendChild(del);
+        card.appendChild(drow);
       }
 
       list.appendChild(card);
