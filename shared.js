@@ -140,6 +140,67 @@
     }[c]));
   }
 
+  /* ---------- 지역 태그 (칩) — "대구광역시 북구 침산동" → [대구] > [북구] > [침산동] ---------- */
+  const SIDO_SHORT = {
+    "서울특별시": "서울", "부산광역시": "부산", "대구광역시": "대구", "인천광역시": "인천",
+    "대전광역시": "대전", "울산광역시": "울산", "세종특별자치시": "세종",
+    "경기도": "경기", "강원특별자치도": "강원", "강원도": "강원",
+    "충청북도": "충북", "충청남도": "충남",
+    "전북특별자치도": "전북", "전라북도": "전북",
+    "전남광주통합특별시": "전남광주", "광주광역시": "광주", "전라남도": "전남",
+    "경상북도": "경북", "경상남도": "경남",
+    "제주특별자치도": "제주", "제주도": "제주"
+  };
+  const SIDO_SUFFIX_RE = /(?:특별자치시|특별자치도|특별시|광역시|도)$/;
+  const SIDO_SHORT_VALUES = new Set(Object.keys(SIDO_SHORT).map(k => SIDO_SHORT[k]).concat(["광주전남"]));
+
+  function shortSido(name) {
+    const s = String(name == null ? "" : name).replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    if (Object.prototype.hasOwnProperty.call(SIDO_SHORT, s)) return SIDO_SHORT[s];
+    const m = s.match(/^(.{2,5}?)(?:특별자치시|특별자치도|특별시|광역시|도)$/);
+    if (m && m[1]) return m[1];
+    return s;
+  }
+
+  function looksLikeSido(token) {
+    const t = String(token == null ? "" : token).trim();
+    if (!t) return false;
+    return Object.prototype.hasOwnProperty.call(SIDO_SHORT, t)
+      || SIDO_SHORT_VALUES.has(t)
+      || SIDO_SUFFIX_RE.test(t);
+  }
+
+  /* "대구광역시 북구 침산동" → { parts: ["대구", "북구", "침산동"] }
+     "경기도 수원시 영통구 매탄동" → { parts: ["경기", "수원시 영통구", "매탄동"] }
+     빈 값/미분류 문자열은 있는 그대로 1개 태그로 돌려준다. */
+  function parseRegionParts(regionStr) {
+    const raw = String(regionStr == null ? "" : regionStr).replace(/\s+/g, " ").trim();
+    if (!raw) return { parts: [], raw: "" };
+    const tokens = raw.split(" ");
+    if (tokens.length === 1) return { parts: [shortSido(tokens[0])], raw };
+    if (!looksLikeSido(tokens[0])) return { parts: [raw], raw };
+    const first = shortSido(tokens[0]);
+    const rest = tokens.slice(1);
+    if (rest.length === 1) return { parts: [first, rest[0]], raw };
+    const emd = rest[rest.length - 1];
+    const sgg = rest.slice(0, -1).join(" ");
+    return { parts: [first, sgg, emd], raw };
+  }
+
+  /* variant: "buyer"(차분한 슬레이트·블루) | "seller"(당근 오렌지 강조). 값은 escapeHtml로 안전하게 넣는다. */
+  function regionTagsHtml(regionStr, variant) {
+    const kind = variant === "seller" ? "seller" : "buyer";
+    const parsed = parseRegionParts(regionStr);
+    const list = parsed.parts.length ? parsed.parts : [parsed.raw || "미분류"];
+    let html = "";
+    list.forEach((p, i) => {
+      if (i > 0) html += '<span class="rtag-sep" aria-hidden="true">&gt;</span>';
+      html += `<span class="rtag">${escapeHtml(p)}</span>`;
+    });
+    return `<span class="rtag-group rtag-${kind}">${html}</span>`;
+  }
+
   /* ---------- clipboard (navigator.clipboard → execCommand fallback) ---------- */
   async function copyPlain(text) {
     if (!text) return false;
@@ -327,6 +388,9 @@
     genCode,
     safeUrl,
     escapeHtml,
+    shortSido,
+    parseRegionParts,
+    regionTagsHtml,
     copyPlain,
     copyWithToast,
     showToast,

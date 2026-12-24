@@ -41,6 +41,10 @@
     --blue-bg: #EBF2FF;
     --orange: #D95E00;
     --orange-bg: #FFF1E6;
+    --rtag-buyer-bg: #EDF2F8;
+    --rtag-buyer-fg: #2B4A6F;
+    --rtag-seller-bg: #FFF1E6;
+    --rtag-seller-fg: #A34000;
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -68,6 +72,10 @@
       --blue-bg: rgb(96 165 250 / .14);
       --orange: #FF9A4D;
       --orange-bg: rgb(255 111 15 / .16);
+      --rtag-buyer-bg: #253243;
+      --rtag-buyer-fg: #C9DBF1;
+      --rtag-seller-bg: #3B2A1C;
+      --rtag-seller-fg: #FFB279;
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -93,6 +101,10 @@
     --blue-bg: rgb(96 165 250 / .14);
     --orange: #FF9A4D;
     --orange-bg: rgb(255 111 15 / .16);
+    --rtag-buyer-bg: #253243;
+    --rtag-buyer-fg: #C9DBF1;
+    --rtag-seller-bg: #3B2A1C;
+    --rtag-seller-fg: #FFB279;
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -258,9 +270,64 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--quiet);
   }
+
+  /* 지역 태그 (칩) — shared.js regionTagsHtml() */
+  .item-regions {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .region-tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .region-tag-row .rtag-label {
+    flex: 0 0 auto;
+    min-width: 26px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--quiet);
+  }
+  .region-tag-row.is-seller .rtag-label { color: var(--orange); }
+  .rtag-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  .rtag {
+    display: inline-block;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rtag-sep {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--faint);
+    user-select: none;
+  }
+  .rtag-buyer .rtag { background-color: var(--rtag-buyer-bg); color: var(--rtag-buyer-fg); }
+  .rtag-seller .rtag { background-color: var(--rtag-seller-bg); color: var(--rtag-seller-fg); font-size: 13px; }
   .ment-box {
     background: var(--fill);
     border-radius: var(--r-part);
@@ -545,9 +612,17 @@
       card.appendChild(title);
 
       const info = document.createElement("div");
-      info.className = "item-meta";
+      info.className = "item-regions";
       const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "기존 가격 그대로";
-      info.textContent = `${item.fromRegion} → ${item.toRegion} · ${tipText} · ${item.createdAt || ""}`;
+      info.innerHTML = `
+        <div class="region-tag-row is-buyer">
+          <span class="rtag-label">구매</span>${Dgr.regionTagsHtml(item.fromRegion, "buyer")}
+        </div>
+        <div class="region-tag-row is-seller">
+          <span class="rtag-label">판매</span>${Dgr.regionTagsHtml(item.toRegion, "seller")}
+        </div>
+        <div class="item-meta">${Dgr.escapeHtml(tipText)} · ${Dgr.escapeHtml(item.createdAt || "")}</div>
+      `;
       card.appendChild(info);
 
       const mb = document.createElement("div");

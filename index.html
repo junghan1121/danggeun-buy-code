@@ -43,6 +43,10 @@
     --orange: #B34E00;
     --orange-bg: #FFF1E6;
     --point: #FF6F0F;
+    --rtag-buyer-bg: #EDF2F8;
+    --rtag-buyer-fg: #2B4A6F;
+    --rtag-seller-bg: #FFF1E6;
+    --rtag-seller-fg: #A34000;
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -71,6 +75,10 @@
       --orange: #FF9A4D;
       --orange-bg: rgb(255 111 15 / .16);
       --point: #FF6F0F;
+      --rtag-buyer-bg: #253243;
+      --rtag-buyer-fg: #C9DBF1;
+      --rtag-seller-bg: #3B2A1C;
+      --rtag-seller-fg: #FFB279;
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -97,6 +105,10 @@
     --orange: #FF9A4D;
     --orange-bg: rgb(255 111 15 / .16);
     --point: #FF6F0F;
+    --rtag-buyer-bg: #253243;
+    --rtag-buyer-fg: #C9DBF1;
+    --rtag-seller-bg: #3B2A1C;
+    --rtag-seller-fg: #FFB279;
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -310,19 +322,61 @@
   }
   .summary-region {
     min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
     font-size: 13px;
     font-weight: 700;
     line-height: 1.4;
     color: var(--orange);
+  }
+  .summary-region.is-quiet {
+    display: block;
+    color: var(--quiet);
+    font-weight: 500;
+    font-size: 12.5px;
+  }
+
+  /* 지역 태그 (칩) — shared.js regionTagsHtml() */
+  .rtag-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  .rtag {
+    display: inline-block;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .summary-region.is-quiet {
+  .rtag-sep {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--faint);
+    user-select: none;
+  }
+  .rtag-buyer .rtag { background-color: var(--rtag-buyer-bg); color: var(--rtag-buyer-fg); }
+  .rtag-seller .rtag { background-color: var(--rtag-seller-bg); color: var(--rtag-seller-fg); font-size: 13px; }
+  .rtag-label {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
     color: var(--quiet);
-    font-weight: 500;
-    font-size: 12.5px;
-    white-space: normal;
   }
   .btn-edit {
     appearance: none;
@@ -404,13 +458,12 @@
   .region-line-value {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
   }
+  .region-line { flex-wrap: wrap; row-gap: 4px; }
   .btn-link {
     appearance: none;
     flex: 0 0 auto;
@@ -1036,7 +1089,7 @@
   const myRegionText = $("my-region-text");
 
   function collapseMyRegion(text) {
-    myRegionText.textContent = text;
+    myRegionText.innerHTML = Dgr.regionTagsHtml(text, "buyer");
     myRegionRow.classList.remove("hidden");
     myRegionEditor.classList.add("hidden");
   }
@@ -1168,7 +1221,7 @@
     const regionText = toPicker.getValue() || currentMeta.region || "";
     sumRegion.classList.remove("hidden", "is-quiet");
     if (regionText) {
-      sumRegion.textContent = "📍 " + regionText;
+      sumRegion.innerHTML = `<span class="rtag-label">판매</span>${Dgr.regionTagsHtml(regionText, "seller")}`;
     } else if (currentMeta.loading) {
       sumRegion.textContent = "판매자 정보를 불러오는 중…";
       sumRegion.classList.add("is-quiet");
