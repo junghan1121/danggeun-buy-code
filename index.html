@@ -48,6 +48,8 @@
     --rtag-seller-bg: #FFF1E6;
     --rtag-seller-fg: #A34000;
     --border: rgb(17 18 20 / .07);
+    --ment-line: rgb(17 18 20 / .12);
+    --ment-pill-line: rgb(255 111 15 / .28);
     --r-card: 20px;
     --r-part: 12px;
     --shadow: 0 1px 2px rgb(17 18 20 / .04);
@@ -80,6 +82,8 @@
       --rtag-seller-bg: #3B2A1C;
       --rtag-seller-fg: #FFB279;
       --border: rgb(255 255 255 / .06);
+      --ment-line: rgb(255 255 255 / .16);
+      --ment-pill-line: rgb(255 154 77 / .3);
       --shadow: none;
     }
   }
@@ -110,6 +114,8 @@
     --rtag-seller-bg: #3B2A1C;
     --rtag-seller-fg: #FFB279;
     --border: rgb(255 255 255 / .06);
+    --ment-line: rgb(255 255 255 / .16);
+    --ment-pill-line: rgb(255 154 77 / .3);
     --shadow: none;
   }
 
@@ -518,11 +524,25 @@
     justify-content: space-between;
     gap: 8px;
     padding: 0 6px 0 4px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--quiet);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
     cursor: pointer;
     border-radius: 10px;
+  }
+  .ment-sum-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .ment-sum-icon {
+    flex: 0 0 auto;
+    width: 19px;
+    height: 19px;
+    color: var(--orange);
   }
   .ment-details summary::-webkit-details-marker { display: none; }
   .ment-details summary::after {
@@ -547,13 +567,58 @@
     display: grid;
     gap: 4px;
   }
+  .ment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--ment-line);
+  }
+  .ment-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--rtag-seller-bg);
+    border: 1px solid var(--ment-pill-line);
+    color: var(--rtag-seller-fg);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .ment-head-desc {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--quiet);
+  }
+  .ment-live {
+    white-space: pre-wrap;
+    font-size: 13.5px;
+    line-height: 1.62;
+    padding: 2px 0;
+  }
+  .ment-code { white-space: nowrap; }
+  .ment-foot {
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ment-line);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--quiet);
+  }
   .preview-cap {
     font-size: 12px;
     color: var(--quiet);
     font-weight: 600;
   }
-  .ment-live { white-space: pre-wrap; }
-  .ment-code { white-space: nowrap; }
 
   .btn-primary {
     appearance: none;
@@ -908,11 +973,14 @@
     </div>
 
     <details class="ment-details" id="ment-details" open>
-      <summary>멘트 보기</summary>
+      <summary><span class="ment-sum-title"><svg class="ment-sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>판매자에게 보낼 멘트</span></summary>
       <div class="preview-box">
-        <div class="preview-cap">대리인이 판매자에게 보낼 표준 멘트</div>
+        <div class="ment-head">
+          <span class="ment-pill">대리인 → 판매자</span>
+          <span class="ment-head-desc">판매자에게 대신 이렇게 보내요</span>
+        </div>
         <div id="live-ment" class="ment-live"></div>
-        <div class="preview-cap" style="margin-top:4px;font-weight:400;">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
+        <div class="ment-foot">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
       </div>
     </details>
 
