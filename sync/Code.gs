@@ -276,7 +276,8 @@ function notifyNew_(row) {
     ];
     MailApp.sendEmail({ to: NOTIFY_TO, subject: subject, body: lines.join('\n') });
   } catch (e) {
-    /* 메일 권한·쿼터 실패는 요청 등록을 막지 않는다. */
+    /* 메일 권한·쿼터 실패는 요청 등록을 막지 않는다. 진단용으로만 실행 로그에 남긴다. */
+    try { console.error('mail_notify_failed: ' + String((e && e.message) || e)); } catch (ignore) {}
   }
 }
 
@@ -288,4 +289,13 @@ function remove_(sh, rows, body, now) {
   sh.getRange(r, 15).setValue('1');
   sh.getRange(r, 14).setValue(now);
   return json_({ ok: true, id: id, deleted: true });
+}
+
+/* 수동 확인용 — 편집기에서 한 번 실행하면 메일 권한 승인과 발송을 바로 점검할 수 있다. */
+function testNotify_() {
+  MailApp.sendEmail({
+    to: NOTIFY_TO,
+    subject: '[당근 바로구매] 알림 메일 테스트',
+    body: '새 요청 알림 메일 테스트입니다.\n\n대리인 보드: ' + HELPER_URL
+  });
 }
