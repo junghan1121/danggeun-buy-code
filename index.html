@@ -553,6 +553,7 @@
     font-weight: 600;
   }
   .ment-live { white-space: pre-wrap; }
+  .ment-code { white-space: nowrap; }
 
   .btn-primary {
     appearance: none;
@@ -1624,7 +1625,7 @@
       tip: selectedTip,
       item: itemInput.value.trim()
     };
-    $("live-ment").textContent = Dgr.buildMent(data);
+    $("live-ment").innerHTML = Dgr.buildMentHtml(data);
   }
   document.querySelectorAll("#tip-chips .chip").forEach(btn => {
     btn.addEventListener("click", () => {

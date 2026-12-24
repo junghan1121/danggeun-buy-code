@@ -111,8 +111,16 @@
     const codePart = code
       ? `결제 후 구매코드 [ ${code} ] 로 인사드릴 예정입니다.`
       : "결제 후 구매코드(발급 후 자동 입력)로 인사드릴 예정입니다.";
-    lines.push(`혹시 바로구매 열어 주실 수 있을까요? ${codePart}`);
+    lines.push("혹시 바로구매 열어 주실 수 있을까요?");
+    lines.push(codePart);
     return lines.join("\n");
+  }
+
+  /* 멘트를 화면에 그릴 때는 [ 코드 ] 가 두 줄로 갈라지지 않도록 한 덩어리(nowrap span)로 감싼다.
+     복사는 줄바꿈만 있는 순수 텍스트(buildMent)를 그대로 쓴다. */
+  function buildMentHtml(item) {
+    const html = escapeHtml(buildMent(item));
+    return html.replace(/\[[ \t]*[A-Za-z0-9]{1,12}[ \t]*\]/g, (m) => `<span class="ment-code">${m}</span>`);
   }
 
   function genCode(existingCodes) {
@@ -385,6 +393,7 @@
     saveItem,
     deleteItem,
     buildMent,
+    buildMentHtml,
     genCode,
     safeUrl,
     escapeHtml,
