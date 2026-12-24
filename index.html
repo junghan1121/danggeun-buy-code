@@ -837,7 +837,7 @@
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
-      <div class="issued-code" id="issued-code">A72</div>
+      <div class="issued-code" id="issued-code"></div>
       <div class="issued-desc">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
       <div class="actions" style="margin-top:2px;">
         <button type="button" class="btn-soft" id="btn-copy-code">구매코드 복사</button>
@@ -1193,6 +1193,8 @@
 
   function handleUrlChange() {
     const raw = urlInput.value;
+    // 새 링크를 입력하기 시작하면 직전에 발급된 구매코드를 미리보기에 섞지 않는다.
+    if (raw.trim()) clearLiveIssuedCode();
     const res = Dgr.parseDanggeunUrl(raw);
     const cleanUrl = res.url || "";
 
@@ -1254,6 +1256,7 @@
       cancelMetaLookup();
       renderSummary();
     }
+    updateLiveMent();
   }
 
   /* ---------- 판매자 지역·정확한 상품명·가격: Cloudflare Worker 프록시 호출 ----------
@@ -1439,6 +1442,7 @@
           itemInput.value = body.title;
           itemSource = "auto";
           showItemHint("링크에서 상품명을 자동으로 불러왔어요.", true);
+          updateLiveMent();
         }
         if (toPicker.isTouched()) {
           showRegionHint("판매자 지역은 직접 선택한 값 그대로 둘게요.", false);
@@ -1516,7 +1520,9 @@
   itemInput.addEventListener("input", () => {
     itemSource = itemInput.value.trim() ? "manual" : "";
     if (itemSource === "manual") hideItemHint();
+    clearLiveIssuedCode();
     renderSummary();
+    updateLiveMent();
   });
 
   // 판매자 지역을 직접 바꾸면 요약 카드의 지역 줄도 바로 맞춘다.
@@ -1526,10 +1532,26 @@
   $("f-to-custom").addEventListener("input", renderSummary);
   $("f-to-custom").addEventListener("change", renderSummary);
 
-  /* ---------- tip chips ---------- */
+  /* ---------- tip chips + 멘트 보기 실시간 연동 ---------- */
   let selectedTip = 0;
+  let lastIssuedMent = "";
+  let lastIssuedCode = "";
+  let lastIssuedEntry = null;
+
+  // 링크·상품명·수고비를 새로 손대기 시작하면(새 요청 준비) 직전 발급 코드를 미리보기에서 뺀다.
+  // lastIssuedMent 는 발급 배너의 '멘트 복사'용이라 그대로 둔다.
+  function clearLiveIssuedCode() {
+    lastIssuedCode = "";
+    lastIssuedEntry = null;
+  }
+
   function updateLiveMent() {
-    $("live-ment").textContent = Dgr.buildMent({ code: "A72", tip: selectedTip });
+    const data = lastIssuedEntry || {
+      code: lastIssuedCode,
+      tip: selectedTip,
+      item: itemInput.value.trim()
+    };
+    $("live-ment").textContent = Dgr.buildMent(data);
   }
   document.querySelectorAll("#tip-chips .chip").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -1537,6 +1559,7 @@
       document.querySelectorAll("#tip-chips .chip").forEach(b => {
         b.setAttribute("aria-pressed", String(b === btn));
       });
+      clearLiveIssuedCode();
       updateLiveMent();
     });
   });
@@ -1596,9 +1619,6 @@
   });
 
   /* ---------- submit new request ---------- */
-  let lastIssuedMent = "";
-  let lastIssuedCode = "";
-
   $("btn-submit").addEventListener("click", () => {
     const rawUrl = urlInput.value.trim();
     // 공유 문구가 섞여 있어도 저장·대리인 링크에는 순수 URL만 남긴다.
@@ -1651,6 +1671,7 @@
     Dgr.saveItem(entry);
     lastIssuedMent = Dgr.buildMent(entry);
     lastIssuedCode = code;
+    lastIssuedEntry = entry;
     $("issued-code").textContent = code;
     $("issued-box").classList.remove("hidden");
 
@@ -1669,6 +1690,7 @@
     setEditPanel(false);
     renderSummary();
     renderMyRequests();
+    updateLiveMent();
 
     Dgr.showToast(`구매코드 ${code} 발급됨`);
     try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}

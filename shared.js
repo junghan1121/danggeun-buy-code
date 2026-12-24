@@ -97,10 +97,21 @@
 
   /* ---------- ment / code / url ---------- */
   function buildMent(item) {
-    const tipPart = item.tip > 0
-      ? ` +${Number(item.tip).toLocaleString("ko-KR")}원(택배·포장 수고비) 추가해서`
-      : "";
-    return `안녕하세요! 타지역 구매자분이${tipPart} 바로구매(택배) 구매를 원하셔요.\n혹시 바로구매 열어 주실 수 있을까요? 결제 후 구매코드 [${item.code}]로 인사드릴 예정입니다.`;
+    item = item || {};
+    const name = String(item.item == null ? "" : item.item).trim();
+    const code = String(item.code == null ? "" : item.code).trim();
+    const tip = Number(item.tip) || 0;
+
+    let first = name
+      ? `안녕하세요! [${name}] 바로구매(택배) 구매를 원하는 타지역 구매자분이 계셔서 연락드려요.`
+      : "안녕하세요! 타지역 구매자분이 바로구매(택배) 구매를 원하셔서 연락드려요.";
+    if (tip > 0) {
+      first += ` 택배·포장 수고비로 +${tip.toLocaleString("ko-KR")}원을 추가해 드릴게요.`;
+    }
+    const codePart = code
+      ? `결제 후 구매코드 [${code}]로 인사드릴 예정입니다.`
+      : "결제 후 구매코드(발급 후 자동 입력)로 인사드릴 예정입니다.";
+    return `${first}\n혹시 바로구매 열어 주실 수 있을까요? ${codePart}`;
   }
 
   function genCode(existingCodes) {
