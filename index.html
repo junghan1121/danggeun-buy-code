@@ -210,9 +210,10 @@
     font-weight: 600;
     color: var(--quiet);
   }
-  input[type="text"], input[type="url"] {
+  input[type="text"], input[type="url"], input[type="search"] {
     appearance: none;
     -webkit-appearance: none;
+    -moz-appearance: none;
     width: 100%;
     min-width: 0;
     min-height: 48px;
@@ -224,6 +225,16 @@
     font: inherit;
     font-size: 15px;
     outline: none;
+  }
+  /* type="search"는 안드로이드 크롬 자동완성(비밀번호·카드·주소) 바를 띄우지 않지만,
+     브라우저 기본 검색 아이콘·지우기(X) 버튼이 생기므로 우리 레이아웃에선 숨긴다. */
+  input[type="search"]::-webkit-search-decoration,
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-results-button,
+  input[type="search"]::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
   }
   input::placeholder { color: var(--faint); }
   input:focus { box-shadow: 0 0 0 2px var(--key); }
@@ -748,7 +759,7 @@
     <div class="field">
       <label for="f-url">당근 상품 링크</label>
       <div class="url-row">
-        <input id="f-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.daangn.com/...">
+        <input id="f-url" type="search" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://www.daangn.com/...">
         <button type="button" class="btn-paste" id="btn-paste">붙여넣기</button>
       </div>
       <p id="url-hint" class="item-hint hidden" aria-live="polite"></p>
@@ -1490,7 +1501,16 @@
   }
 
   urlInput.addEventListener("input", handleUrlChange);
-  urlInput.addEventListener("paste", () => setTimeout(handleUrlChange, 0));
+  // 당근 앱 공유 문구를 통째로 붙여넣어도 입력칸에 원문이 남지 않도록,
+  // 붙여넣기 순간 클립보드에서 당근 링크만 뽑아 바로 넣는다. (접근 불가 시 기본 붙여넣기 → input 핸들러가 처리)
+  urlInput.addEventListener("paste", (e) => {
+    const cd = e.clipboardData;
+    const text = cd && typeof cd.getData === "function" ? cd.getData("text/plain") || cd.getData("text") : "";
+    if (!text) return;
+    e.preventDefault();
+    urlInput.value = text.trim();
+    handleUrlChange();
+  });
   urlInput.addEventListener("blur", handleUrlChange);
 
   /* 아이디어 1: 붙여넣기 원탭 버튼 */
