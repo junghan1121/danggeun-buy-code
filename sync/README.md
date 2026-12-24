@@ -1,0 +1,78 @@
+# 구글 시트 + Apps Script 동기화 (기기 간 요청 공유)
+
+구매자 폰에서 올린 바로구매 요청을 **구글 시트**에 저장해, 대리인 폰의 보드(`helper.html`)에서도 보이게 하는 저장소입니다. 무료(카드 등록 없음)로 동작하고, 별도 서버·계정 키가 필요 없습니다.
+
+- 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
+  - 소유 계정: `faction.ami@gmail.com` (Google Workspace 연결 계정과 동일. 이 화면에서만 열립니다 — 나에게만 공개)
+- Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 2)
+- 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
+  - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
+  - 배포 설정: 유형 **웹 앱** · 실행 계정 **나(faction.ami@gmail.com)** · 액세스 권한 **모든 사용자**
+- 프런트 설정 위치: `shared.js`의 `dgr_sync_config` (endpoint·sheetId·enabled·timeoutMs). 이 값만 바꾸면 다른 시트·웹앱으로 갈아탈 수 있습니다.
+
+## 시트 구조 (`시트1`)
+
+1행 헤더:
+
+| A | B | C | D | E | F | G | H | I | J | K | L | M | N | O |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | code | createdAt | ts | status | title | price | image | link | toRegion | tip | fromRegion | source | updatedAt | deleted |
+
+- `status` ∈ `waiting`(대기) · `asking`(문의 중) · `opened`(열림 성공) · `closed`(거절·종료)
+- `deleted` 가 `1`이면 삭제된 요청(대리인 보드 삭제 → 행을 지우지 않고 표시만). 목록·조회에서 빠집니다.
+- `createdAt`은 시트가 날짜로 인식해 Date 셀이 되므로 서버가 `M/d HH:mm` 문자열로 되돌려 줍니다.
+- `title` 등 문자열이 `= + - @`로 시작하면 시트 수식 주입을 막으려고 앞에 `'`를 붙여 저장하고 읽을 때 뗍니다.
+
+## API
+
+**GET** `?action=list[&callback=fn]`
+
+```json
+{ "ok": true, "count": 1, "items": [ { "id": "req_…", "code": "4827", "createdAt": "12/24 18:50", "ts": 1798105600000, "status": "waiting", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "전북특별자치도 군산시 나운동", "tip": 3000, "fromRegion": "", "source": "buyer", "updatedAt": 1798105590538 } ], "serverTime": 1798105581743 }
+```
+
+- `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
+- 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
+
+**POST** — `Content-Type: text/plain;charset=utf-8` + 본문 JSON (preflight를 피하려고 text/plain 사용)
+
+```json
+{ "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 3000, "fromRegion": "", "source": "buyer" } }
+{ "action": "status", "id": "req_…", "status": "asking" }
+{ "action": "delete", "id": "req_…" }
+```
+
+응답: `{"ok":true,…}` / `{"ok":false,"error":"invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+
+## 안전장치 (Code.gs)
+
+- 필드 길이·형식 검증: `id` `^[A-Za-z0-9_-]{4,48}$`, `code` `^[A-Za-z0-9]{2,12}$`, 상태 화이트리스트, `tip` 0~100000, `title` 120자·`toRegion` 60자·URL 500자 제한, URL·이미지는 `https://`만.
+- 중복: 같은 `id` 재전송은 `duplicate:true`로 무시(덮어쓰지 않음), 같은 `code`의 다른 요청은 `duplicate_code`로 거절.
+- 남용: 살아 있는 행 2,000개 상한, 10분당 신규 80건 제한, `LockService`로 쓰기 직렬화.
+- 개인정보(전화번호·카톡 ID·실명)는 받지 않는 현재 설계 그대로. 저장되는 것은 상품·지역·수수료 정보뿐입니다.
+- 공개 엔드포인트이므로 누구나 목록 조회·요청 등록을 할 수 있습니다. 민감 정보를 넣지 말고, 이상 요청이 보이면 시트에서 해당 행의 `deleted`를 `1`로 바꾸면 목록에서 사라집니다.
+
+## 프런트 동작 (`shared.js` · `index.html` · `helper.html`)
+
+- 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다.
+- 대리인: 페이지를 열거나 `새로고침` 버튼·화면 복귀 시 `Dgr.syncPull()`로 시트 목록을 받아 `localStorage`와 합칩니다.
+  - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.
+  - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 시트에도 반영합니다.
+  - 시트에 연결하지 못하면 "시트에 연결하지 못했어요 · 이 기기 저장만 보여요" 안내와 함께 로컬 데이터만으로 동작합니다.
+- 구매자 페이지의 `내 요청`은 이 기기에서 올린 요청만 보여 줍니다(다른 기기/다른 사람 요청의 코드가 새어 보이지 않게 `fromSync` 항목 제외). 상태는 시트에서 갱신됩니다.
+
+## 수정·재배포 방법
+
+1. Apps Script 편집기에서 `Code.gs`를 고치고 **Ctrl+S**(저장).
+2. **배포 → 배포 관리 → 연필(수정) → 버전: `새 버전` → 배포**. (같은 배포이므로 `/exec` URL은 그대로)
+3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
+4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
+
+## 한계 / 주의
+
+- 익명 공개 쓰기입니다. 스크립트 검증·상한은 있지만 계정 인증은 없습니다.
+- Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일 등. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
+- Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
+- 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. 드물게 겹치면 구매자 화면에는 코드가 떴지만 시트 등록만 실패할 수 있습니다(로컬·안내는 정상). 더 확실히 하려면 구매자 페이지가 열릴 때 시트 코드 목록을 받아 `genCode`의 기존 코드에 포함합니다.
+- 시트를 직접 손볼 때는 `시트1`의 헤더 행을 지우거나 열 순서를 바꾸지 마세요. `Code.gs`의 `HEADERS`와 순서가 같아야 합니다.

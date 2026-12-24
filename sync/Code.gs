@@ -1,0 +1,223 @@
+/**
+ * 당근 바로구매 요청 보드 — 구글 시트 저장소 웹앱 (Google Apps Script, 컨테이너 바인딩)
+ *
+ * 스프레드시트: https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
+ * 배포: 웹 앱 · 실행 계정 "나" · 액세스 권한 "모든 사용자"
+ *
+ * GET  ?action=list[&callback=fn]  → { ok, count, items:[...], serverTime }
+ * POST (Content-Type: text/plain, 본문 JSON)
+ *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source } }
+ *   { action: "status", id, status }   status ∈ waiting | asking | opened | closed
+ *   { action: "delete", id }
+ *
+ * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
+ *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
+ * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
+ */
+var SPREADSHEET_ID = '1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s';
+var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted'];
+var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
+var MAX_ROWS = 2000;
+var RATE_WINDOW_MS = 10 * 60 * 1000;
+var RATE_MAX = 80;
+
+function sheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sh = ss.getSheets()[0];
+  if (sh.getLastRow() === 0 || String(sh.getRange(1, 1).getValue()) !== 'id') {
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function text_(v, max) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+/* 시트 수식 주입 방지: = + - @ 로 시작하는 글자는 앞에 ' 를 붙여 저장하고 읽을 때 떼어 낸다. */
+function cell_(s) {
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+function plain_(s) {
+  return String(s == null ? '' : s).replace(/^'/, '');
+}
+
+function url_(v) {
+  var s = text_(v, 500);
+  return /^https:\/\/[^\s]+$/i.test(s) ? s : '';
+}
+function safeCode_(v) {
+  var s = text_(v, 12);
+  return /^[A-Za-z0-9]{2,12}$/.test(s) ? s : '';
+}
+function safeId_(v) {
+  var s = text_(v, 48);
+  return /^[A-Za-z0-9_-]{4,48}$/.test(s) ? s : '';
+}
+function safeStatus_(v) {
+  var s = text_(v, 12);
+  return STATUSES.indexOf(s) >= 0 ? s : '';
+}
+
+function readRows_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+}
+
+function isDeleted_(r) {
+  var d = r[14];
+  return d === 1 || d === true || String(d).toLowerCase() === 'true' || String(d).toUpperCase() === 'Y';
+}
+
+function rowToItem_(r) {
+  return {
+    id: plain_(r[0]),
+    code: String(r[1] == null ? '' : r[1]),
+    createdAt: (r[2] instanceof Date) ? Utilities.formatDate(r[2], 'Asia/Seoul', 'M/d HH:mm') : plain_(r[2]),
+    ts: Number(r[3]) || 0,
+    status: safeStatus_(r[4]) || 'waiting',
+    title: plain_(r[5]),
+    price: plain_(r[6]),
+    image: String(r[7] == null ? '' : r[7]),
+    link: plain_(r[8]),
+    toRegion: plain_(r[9]),
+    tip: Number(r[10]) || 0,
+    fromRegion: plain_(r[11]),
+    source: plain_(r[12]),
+    updatedAt: Number(r[13]) || 0
+  };
+}
+
+function json_(obj, cb) {
+  var body = JSON.stringify(obj);
+  if (cb) {
+    return ContentService.createTextOutput(cb + '(' + body + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.JSON);
+}
+
+function callback_(e) {
+  var cb = e && e.parameter && e.parameter.callback ? String(e.parameter.callback) : '';
+  return /^[A-Za-z_$][A-Za-z0-9_$]{0,40}$/.test(cb) ? cb : '';
+}
+
+function doGet(e) {
+  var cb = callback_(e);
+  try {
+    var action = (e && e.parameter && e.parameter.action) || 'list';
+    if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
+    var sh = sheet_();
+    var rows = readRows_(sh);
+    var items = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (isDeleted_(rows[i])) continue;
+      var it = rowToItem_(rows[i]);
+      if (it.id) items.push(it);
+    }
+    items.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    return json_({ ok: true, count: items.length, items: items, serverTime: Date.now() }, cb);
+  } catch (err) {
+    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) }, cb);
+  }
+}
+
+function doPost(e) {
+  try {
+    var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
+    var body = raw ? JSON.parse(raw) : {};
+    var action = String(body.action || '');
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+    try {
+      var sh = sheet_();
+      var rows = readRows_(sh);
+      var now = Date.now();
+      if (action === 'add') return add_(sh, rows, body.item || {}, now);
+      if (action === 'status') return setStatus_(sh, rows, body, now);
+      if (action === 'delete') return remove_(sh, rows, body, now);
+      return json_({ ok: false, error: 'unknown_action' });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
+  }
+}
+
+/* 살아 있는(삭제 표시 없음) 행 중 id가 같은 시트 행 번호(2부터) */
+function findRow_(rows, id) {
+  for (var i = 0; i < rows.length; i++) {
+    if (!isDeleted_(rows[i]) && plain_(rows[i][0]) === id) return i + 2;
+  }
+  return -1;
+}
+
+function add_(sh, rows, src, now) {
+  var id = safeId_(src.id);
+  var code = safeCode_(src.code);
+  if (!id || !code) return json_({ ok: false, error: 'invalid_item' });
+
+  var live = 0;
+  var recent = 0;
+  var dupCode = false;
+  for (var i = 0; i < rows.length; i++) {
+    if (isDeleted_(rows[i])) continue;
+    live++;
+    if (plain_(rows[i][0]) === id) return json_({ ok: true, duplicate: true, id: id });
+    if (String(rows[i][1]) === code) dupCode = true;
+    if ((Number(rows[i][3]) || 0) > now - RATE_WINDOW_MS) recent++;
+  }
+  if (dupCode) return json_({ ok: false, error: 'duplicate_code' });
+  if (live >= MAX_ROWS) return json_({ ok: false, error: 'full' });
+  if (recent >= RATE_MAX) return json_({ ok: false, error: 'rate_limited' });
+
+  var ts = Number(src.ts);
+  if (!isFinite(ts) || ts <= 0 || ts > now + 60000) ts = now;
+  var tip = Number(src.tip);
+  if (!isFinite(tip) || tip < 0 || tip > 100000) tip = 0;
+  tip = Math.floor(tip);
+
+  var row = [
+    id,
+    code,
+    cell_(text_(src.createdAt, 30)),
+    ts,
+    'waiting',
+    cell_(text_(src.title, 120)) || '당근 상품 바로구매 요청',
+    cell_(text_(src.price, 30)),
+    url_(src.image),
+    url_(src.link),
+    cell_(text_(src.toRegion, 60)),
+    tip,
+    cell_(text_(src.fromRegion, 60)),
+    text_(src.source, 20) || 'buyer',
+    now,
+    ''
+  ];
+  sh.appendRow(row);
+  return json_({ ok: true, id: id, code: code });
+}
+
+function setStatus_(sh, rows, body, now) {
+  var id = safeId_(body.id);
+  var status = safeStatus_(body.status);
+  if (!id || !status) return json_({ ok: false, error: 'invalid_item' });
+  var r = findRow_(rows, id);
+  if (r < 0) return json_({ ok: false, error: 'not_found' });
+  sh.getRange(r, 5).setValue(status);
+  sh.getRange(r, 14).setValue(now);
+  return json_({ ok: true, id: id, status: status });
+}
+
+function remove_(sh, rows, body, now) {
+  var id = safeId_(body.id);
+  if (!id) return json_({ ok: false, error: 'invalid_item' });
+  var r = findRow_(rows, id);
+  if (r < 0) return json_({ ok: true, missing: true });
+  sh.getRange(r, 15).setValue('1');
+  sh.getRange(r, 14).setValue(now);
+  return json_({ ok: true, id: id, deleted: true });
+}

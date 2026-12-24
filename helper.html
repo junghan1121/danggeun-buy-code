@@ -9,7 +9,7 @@
 <title>당근 바로구매 대리인 보드</title>
 <meta name="description" content="구매자 페이지에서 올린 당근 바로구매 요청을 모아 보는 대리인 전용 보드. 카톡 전달, 표준 멘트 복사, 상품 링크 열기, 상태 변경과 삭제를 한 화면에서 처리합니다.">
 <meta property="og:title" content="당근 바로구매 대리인 보드">
-<meta property="og:description" content="같은 브라우저에서 구매자 페이지로 올린 요청이 여기에 모여요.">
+<meta property="og:description" content="구매자 페이지에서 올린 요청을 모아 보는 대리인 보드. 다른 기기에서 올린 요청도 불러와요.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6F0F'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E당%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -590,6 +590,33 @@
     color: var(--faint);
     line-height: 1.4;
   }
+  /* 구글 시트 동기화 줄 (새로고침 버튼 + 상태) */
+  .sync-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sync-btn {
+    flex: 0 0 auto;
+    min-height: 34px;
+    font-size: 12.5px;
+    padding: 0 12px;
+  }
+  .sync-status {
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--faint);
+    line-height: 1.4;
+  }
+  .remote-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue);
+    background: var(--blue-bg);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
 
   /* ---------- 2단계 자동 매칭 (카드 안 '배정 가능' 줄) ---------- */
   .match-row {
@@ -970,7 +997,7 @@
     <div>
       <a class="back-link" href="index.html">← 구매자 요청 페이지</a>
       <h1>당근 바로구매 대리인 보드</h1>
-      <p class="subtitle">같은 브라우저에서 구매자 페이지로 올린 요청이 여기에 모여요.</p>
+      <p class="subtitle">구매자 페이지에서 올린 요청이 여기에 모여요. 다른 기기에서 올린 요청도 구글 시트로 불러와요.</p>
     </div>
     <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
       <span id="theme-label">다크 모드</span>
@@ -1034,25 +1061,62 @@
     <button type="button" class="chip" data-filter="closed" aria-pressed="false">거절·종료</button>
   </div>
 
-  <p class="list-hint">새 요청이 안 보이면 새로고침해 주세요. 상태 변경은 이 브라우저에만 남아요.</p>
+  <div class="sync-row">
+    <button type="button" class="btn-soft sync-btn" id="btn-sync">새로고침</button>
+    <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
+  </div>
 
   <main id="request-list" class="list" aria-live="polite"></main>
 
   <footer class="disclaimer">
-    <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 같은 브라우저 기준 연동</p>
-    <p class="note">요청 내역은 이 브라우저의 저장소(localStorage)에만 남고 서버로 보내지 않아요. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
+    <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 구글 시트로 기기 간 연동</p>
+    <p class="note">요청 내역은 이 브라우저 저장소와 구글 시트에 함께 저장되어, 구매자 폰에서 올린 요청도 이 보드에 보여요. 상태 변경·삭제도 시트에 반영됩니다. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
   </footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-13"></script>
+<script src="shared.js?v=20261224-14"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
   const $ = (id) => document.getElementById(id);
 
   Dgr.initTheme();
+
+  /* ---------- 구글 시트 동기화 (다른 기기에서 올린 요청 불러오기 · 상태/삭제 반영) ---------- */
+  let syncBusy = false;
+  let lastPullAt = 0;
+  function setSyncStatus(text) {
+    const el = $("sync-status");
+    if (el) el.textContent = text;
+  }
+  function timeLabel() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  async function runSync(manual) {
+    if (syncBusy) return;
+    syncBusy = true;
+    const btn = $("btn-sync");
+    if (btn) btn.disabled = true;
+    setSyncStatus("불러오는 중…");
+    try {
+      await Dgr.flushPending();
+      const res = await Dgr.syncPull();
+      lastPullAt = Date.now();
+      renderBoard();
+      if (res && res.ok) {
+        const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
+        setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
+      } else {
+        setSyncStatus("시트에 연결하지 못했어요 · 이 기기 저장만 보여요");
+      }
+    } finally {
+      syncBusy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
 
   let activeFilter = "all";
   let confirmDeleteId = null;
@@ -1719,6 +1783,7 @@
       top.innerHTML = `
         <span class="code-badge">${Dgr.escapeHtml(item.code)}</span>
         ${item.sample ? `<span class="sample-tag">예시</span>` : ""}
+        ${item.fromSync ? `<span class="remote-tag">다른 기기</span>` : ""}
         <span class="status-pill ${meta.cls}">${meta.label}</span>
       `;
       card.appendChild(top);
@@ -1856,6 +1921,11 @@
           confirmDeleteId = null;
           renderBoard();
           Dgr.showToast("삭제됨");
+          if (!item.sample) {
+            Dgr.pushDelete(item.id).then(res => {
+              if (!res || !res.ok) setSyncStatus("삭제를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+            });
+          }
         });
         cbtns.append(no, yes);
         crow.appendChild(cbtns);
@@ -1879,6 +1949,11 @@
             confirmDeleteId = null;
             renderBoard();
             Dgr.showToast(`상태 변경: ${Dgr.STATUS_META[st].label}`);
+            if (!item.sample) {
+              Dgr.pushStatus(item).then(res => {
+                if (!res || !res.ok) setSyncStatus("상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+              });
+            }
           });
           srow.appendChild(b);
         });
@@ -1918,6 +1993,17 @@
   resetAgentForm();
   renderAgents();
   renderBoard();
+
+  /* 새로고침 버튼 · 화면으로 돌아오면 자동 동기화(10초에 한 번까지) */
+  const syncBtn = $("btn-sync");
+  if (syncBtn) syncBtn.addEventListener("click", () => runSync(true));
+  window.addEventListener("focus", () => {
+    if (Date.now() - lastPullAt > 10000) runSync(false);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - lastPullAt > 10000) runSync(false);
+  });
+  runSync(true);
 })();
 </script>
 </body>

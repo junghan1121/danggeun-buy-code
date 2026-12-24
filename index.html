@@ -988,14 +988,14 @@
   </section>
 
   <footer class="disclaimer">
-    <p class="main-line">테스트용 · 연락처 전달 없이 공식 바로구매+구매코드만 · localStorage 저장</p>
+    <p class="main-line">테스트용 · 연락처 전달 없이 공식 바로구매+구매코드만 · 구글 시트로 기기 간 공유</p>
     <p class="footer-link"><a href="helper.html">대리인 전용 페이지 열기 →</a></p>
   </footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-13"></script>
+<script src="shared.js?v=20261224-14"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1669,7 +1669,8 @@
     const list = $("my-req-list");
     let items = [];
     try {
-      items = Dgr.loadAllItems().filter(x => !x.sample && !x.isExample).slice(0, 5);
+      // 다른 기기에서 올린 요청(시트에서 받은 항목)은 '내 요청'에 넣지 않는다.
+      items = Dgr.loadAllItems().filter(x => !x.sample && !x.isExample && !x.fromSync).slice(0, 5);
     } catch (_) {
       items = [];
     }
@@ -1710,10 +1711,28 @@
     }
   }
   window.addEventListener("storage", renderMyRequests);
-  window.addEventListener("focus", renderMyRequests);
+  window.addEventListener("focus", () => { refreshFromSync(); renderMyRequests(); });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) renderMyRequests();
+    if (!document.hidden) { refreshFromSync(); renderMyRequests(); }
   });
+
+  /* 페이지를 열거나 다시 볼 때 시트에서 최신 상태를 받아온다. (실패해도 기존 화면 그대로) */
+  let lastSyncAt = 0;
+  let syncInFlight = false;
+  async function refreshFromSync(force) {
+    const now = Date.now();
+    if (syncInFlight) return;
+    if (!force && now - lastSyncAt < 10000) return;
+    syncInFlight = true;
+    lastSyncAt = now;
+    try {
+      await Dgr.flushPending();
+      await Dgr.syncPull();
+      renderMyRequests();
+    } finally {
+      syncInFlight = false;
+    }
+  }
 
   /* ---------- submit new request ---------- */
   $("btn-submit").addEventListener("click", () => {
@@ -1759,6 +1778,10 @@
     if (currentMeta.price) entry.price = currentMeta.price;
     if (currentMeta.image) entry.image = currentMeta.image;
     Dgr.saveItem(entry);
+    // 대리인 보드(다른 기기)에서도 보이도록 구글 시트로도 보낸다. 실패해도 로컬 발급·안내는 그대로 동작.
+    Dgr.pushAdd(entry).then(res => {
+      if (!res || !res.ok) console.warn("[sync] 요청을 시트로 보내지 못했어요", res && res.error);
+    });
     lastIssuedCode = code;
     lastIssuedEntry = entry;
     $("issued-code").textContent = code;
@@ -1796,6 +1819,7 @@
   updateLiveMent();
   renderSummary();
   renderMyRequests();
+  refreshFromSync(true);
 })();
 </script>
 </body>

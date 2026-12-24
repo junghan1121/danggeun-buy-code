@@ -308,6 +308,238 @@
     syncThemeButton();
   }
 
+  /* ---------- 기기 간 요청 공유 (구글 시트 + Apps Script 웹앱) ----------
+     구매자 폰에서 올린 요청을 구글 시트에 저장해, 대리인 폰 보드에서도 보이게 한다.
+     엔드포인트는 공개 웹앱 주소라 비밀 값이 아니다(검증·중복 방지는 시트 스크립트가 한다). */
+  const dgr_sync_config = {
+    sheetId: "1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s",
+    endpoint: "https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec",
+    enabled: true,
+    timeoutMs: 9000
+  };
+  const PENDING_DEL_PREFIX = "dgr_pend_del_";
+
+  function getItem(id) {
+    try {
+      const raw = storageGet(PREFIX + id);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  /* 시트에서 받은 행(서버 형식) → 화면에서 쓰는 요청 객체 */
+  function fromServerItem(s) {
+    return {
+      id: String(s.id),
+      ts: Number(s.ts) || 0,
+      code: String(s.code || ""),
+      item: s.title || "당근 상품 바로구매 요청",
+      url: s.link || "",
+      fromRegion: s.fromRegion || "",
+      toRegion: s.toRegion || "",
+      tip: Number(s.tip) || 0,
+      status: STATUS_META[s.status] ? s.status : "waiting",
+      createdAt: s.createdAt || "",
+      price: s.price || "",
+      image: s.image || "",
+      source: s.source || "buyer",
+      serverUpdatedAt: Number(s.updatedAt) || 0,
+      fromSync: true
+    };
+  }
+
+  /* 서버 목록을 localStorage와 합친다.
+     - 이 기기에 없던 항목은 fromSync:true 로 저장(대리인 보드에서 '다른 기기' 배지).
+     - 이 기기에 이미 있는 항목은 서버가 더 최신이고 이 기기에 못 보낸 변경(pendingSync)이 없을 때만 갱신한다.
+       (구매자가 자기 폰에서 올린 요청은 fromSync가 없으므로 '내 요청'에 그대로 남는다.)
+     - 서버에서 사라진 항목 중 fromSync 사본만 정리한다. */
+  function mergeServerItems(serverItems) {
+    const list = Array.isArray(serverItems) ? serverItems : [];
+    const seen = new Set();
+    let added = 0, updated = 0;
+    for (const s of list) {
+      if (!s || !s.id) continue;
+      const id = String(s.id);
+      if (!/^[A-Za-z0-9_-]{4,48}$/.test(id)) continue;
+      seen.add(id);
+      const remote = fromServerItem(s);
+      const local = getItem(id);
+      if (!local) {
+        if (storageGet(DELETED_PREFIX + id)) continue; // 이 기기에서 지운 요청은 되살리지 않는다
+        saveItem(remote);
+        added++;
+        continue;
+      }
+      const localUpdated = Number(local.serverUpdatedAt) || 0;
+      const remoteUpdated = remote.serverUpdatedAt || 0;
+      if (local.pendingSync) continue;
+      if (remoteUpdated > localUpdated) {
+        let changed = false;
+        if (remote.status && local.status !== remote.status) { local.status = remote.status; changed = true; }
+        if (remote.item && local.item !== remote.item) { local.item = remote.item; changed = true; }
+        if (remote.url && local.url !== remote.url) { local.url = remote.url; changed = true; }
+        if (remote.price && local.price !== remote.price) { local.price = remote.price; changed = true; }
+        if (remote.image && local.image !== remote.image) { local.image = remote.image; changed = true; }
+        if (remote.toRegion && local.toRegion !== remote.toRegion) { local.toRegion = remote.toRegion; changed = true; }
+        if (local.tip !== remote.tip) { local.tip = remote.tip; changed = true; }
+        local.serverUpdatedAt = remoteUpdated;
+        saveItem(local);
+        if (changed) updated++;
+      } else if (!localUpdated) {
+        local.serverUpdatedAt = remoteUpdated;
+        saveItem(local);
+      }
+    }
+    for (const k of storageKeys()) {
+      if (!k.startsWith(PREFIX)) continue;
+      const id = k.slice(PREFIX.length);
+      if (seen.has(id)) continue;
+      const obj = getItem(id);
+      if (obj && obj.fromSync) storageRemove(k);
+    }
+    return { added, updated, total: list.length };
+  }
+
+  async function syncFetchJson(url, opts) {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), (opts && opts.timeoutMs) || dgr_sync_config.timeoutMs) : null;
+    try {
+      const res = await fetch(url, Object.assign({ signal: ctrl ? ctrl.signal : undefined, cache: "no-store" }, opts || {}));
+      return res;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /* 시트 목록 받아오기 → localStorage에 합침 */
+  async function syncPull() {
+    if (!dgr_sync_config.enabled || !dgr_sync_config.endpoint) return { ok: false, error: "disabled" };
+    try {
+      const base = dgr_sync_config.endpoint;
+      const url = base + (base.indexOf("?") >= 0 ? "&" : "?") + "action=list&_=" + Date.now();
+      const res = await syncFetchJson(url, { method: "GET", credentials: "omit" });
+      if (!res || !res.ok) return { ok: false, error: "http_" + (res ? res.status : 0) };
+      const data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.items)) return { ok: false, error: "bad_payload" };
+      const merged = mergeServerItems(data.items);
+      return { ok: true, added: merged.added, updated: merged.updated, total: merged.total };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
+
+  /* 시트로 쓰기(POST). Apps Script는 preflight를 처리하지 못해 text/plain으로 보낸다.
+     CORS가 막히면 no-cors로 한 번 더 보낸다(응답은 못 읽어도 등록은 된다). */
+  async function syncPost(payload) {
+    if (!dgr_sync_config.enabled || !dgr_sync_config.endpoint) return { ok: false, error: "disabled" };
+    const body = JSON.stringify(payload);
+    async function send(mode) {
+      try {
+        const res = await syncFetchJson(dgr_sync_config.endpoint, {
+          method: "POST",
+          mode,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body,
+          redirect: "follow",
+          credentials: "omit"
+        });
+        if (mode === "no-cors") return { ok: true, opaque: true };
+        if (!res || !res.ok) return { ok: false, error: "http_" + (res ? res.status : 0) };
+        const text = await res.text();
+        try { return JSON.parse(text); } catch { return { ok: true, opaque: true }; }
+      } catch (e) {
+        return { ok: false, error: String((e && e.message) || e) };
+      }
+    }
+    const first = await send("cors");
+    if (first && first.ok) return first;
+    const second = await send("no-cors");
+    return second && second.ok ? second : first;
+  }
+
+  function itemToPayload(item) {
+    return {
+      id: item.id,
+      code: item.code,
+      ts: item.ts,
+      createdAt: item.createdAt || "",
+      title: item.item || "",
+      price: item.price || "",
+      image: item.image || "",
+      link: item.url || "",
+      toRegion: item.toRegion || "",
+      tip: Number(item.tip) || 0,
+      fromRegion: item.fromRegion || "",
+      source: item.source || "buyer"
+    };
+  }
+
+  /* 구매자: 요청 등록. 실패하면 pendingSync로 남겨 두고 다음 방문 때 다시 보낸다. */
+  async function pushAdd(item) {
+    const cur = getItem(item.id) || item;
+    cur.pendingSync = true;
+    cur.pendingAction = "add";
+    saveItem(cur);
+    const res = await syncPost({ action: "add", item: itemToPayload(item) });
+    if (res && res.ok) {
+      const after = getItem(item.id) || cur;
+      after.pendingSync = false;
+      after.pendingAction = "";
+      after.serverUpdatedAt = Date.now();
+      saveItem(after);
+    }
+    return res;
+  }
+
+  /* 대리인: 상태 변경 */
+  async function pushStatus(item) {
+    const cur = getItem(item.id) || item;
+    cur.status = item.status;
+    cur.pendingSync = true;
+    cur.pendingAction = "status";
+    saveItem(cur);
+    const res = await syncPost({ action: "status", id: item.id, status: item.status });
+    if (res && res.ok) {
+      const after = getItem(item.id) || cur;
+      after.pendingSync = false;
+      after.pendingAction = "";
+      after.serverUpdatedAt = Date.now();
+      saveItem(after);
+    }
+    return res;
+  }
+
+  /* 대리인: 삭제 */
+  async function pushDelete(id) {
+    storageSet(PENDING_DEL_PREFIX + id, "1");
+    const res = await syncPost({ action: "delete", id });
+    if (res && res.ok) storageRemove(PENDING_DEL_PREFIX + id);
+    return res;
+  }
+
+  /* 이 기기에 못 보낸 변경을 다시 보낸다 (페이지 열릴 때 한 번). */
+  async function flushPending() {
+    let done = 0;
+    for (const k of storageKeys()) {
+      if (k.startsWith(PENDING_DEL_PREFIX)) {
+        const id = k.slice(PENDING_DEL_PREFIX.length);
+        const res = await syncPost({ action: "delete", id });
+        if (res && res.ok) { storageRemove(k); done++; }
+        continue;
+      }
+      if (!k.startsWith(PREFIX)) continue;
+      const it = getItem(k.slice(PREFIX.length));
+      if (!it || !it.pendingSync) continue;
+      if (it.pendingAction === "add") {
+        const res = await syncPost({ action: "add", item: itemToPayload(it) });
+        if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
+      } else if (it.pendingAction === "status") {
+        const res = await syncPost({ action: "status", id: it.id, status: it.status });
+        if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
+      }
+    }
+    return done;
+  }
+
   /* ---------- 당근 상품 URL → 상품명 자동 추출 ----------
      GitHub Pages는 정적 호스팅이고 daangn.com은 브라우저 fetch를 403/CORS로 막기 때문에
      HTML을 긁지 않고, URL에 들어 있는 슬러그만으로 상품명을 읽습니다.
@@ -395,9 +627,19 @@
   global.Dgr = {
     PREFIX,
     DELETED_PREFIX,
+    PENDING_DEL_PREFIX,
     THEME_KEY,
+    SYNC_CONFIG: dgr_sync_config,
     STATUS_META,
     SAMPLE_ITEMS,
+    getItem,
+    syncPull,
+    syncPost,
+    pushAdd,
+    pushStatus,
+    pushDelete,
+    flushPending,
+    mergeServerItems,
     storageGet,
     storageSet,
     storageRemove,
