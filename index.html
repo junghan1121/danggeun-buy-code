@@ -449,46 +449,6 @@
     .region-selects select:first-child { grid-column: auto; }
   }
 
-  /* 내 지역 1줄 접기 */
-  .my-region { min-width: 0; }
-  .region-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 2px 0 4px;
-  }
-  .region-line-label {
-    flex: 0 0 auto;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--quiet);
-  }
-  .region-line-value {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-  }
-  .region-line { flex-wrap: wrap; row-gap: 4px; }
-  .btn-link {
-    appearance: none;
-    flex: 0 0 auto;
-    min-height: 44px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--orange);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .btn-link:active { background: var(--fill); }
-
   /* 수고비 4열 한 줄 */
   .tip-grid {
     display: grid;
@@ -971,29 +931,6 @@
       </div>
     </div>
 
-    <div class="my-region">
-      <div id="my-region-row" class="region-line hidden">
-        <span class="region-line-label">내 지역</span>
-        <span id="my-region-text" class="region-line-value"></span>
-        <button type="button" class="btn-link" id="btn-change-region">변경</button>
-      </div>
-      <div id="my-region-editor" class="field region-group" role="group" aria-labelledby="from-region-label">
-        <label id="from-region-label" for="f-from-sido">내 지역</label>
-        <div class="region-selects">
-          <select id="f-from-sido" aria-label="내 지역 시/도" disabled>
-            <option value="">시/도 선택</option>
-          </select>
-          <select id="f-from-sgg" aria-label="내 지역 시/군/구" disabled>
-            <option value="">시/군/구 선택</option>
-          </select>
-          <select id="f-from-emd" aria-label="내 지역 읍/면/동" disabled>
-            <option value="">읍/면/동 선택</option>
-          </select>
-        </div>
-        <input id="f-from-custom" class="hidden" type="text" autocomplete="off" aria-label="내 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 침산1동)">
-      </div>
-    </div>
-
     <div class="field">
       <label id="tip-label">수고비 (택배·포장비)</label>
       <div class="tip-grid" id="tip-chips" role="group" aria-labelledby="tip-label">
@@ -1065,8 +1002,6 @@
   const $ = (id) => document.getElementById(id);
 
   Dgr.initTheme();
-
-  const MY_REGION_KEY = "dgr_my_region";
 
   /* ---------- region picker (시/도 → 시/군/구 → 읍/면/동) ---------- */
   const CUSTOM = "__custom__";
@@ -1211,46 +1146,7 @@
     };
   }
 
-  const fromPicker = makeRegionPicker("from");
   const toPicker = makeRegionPicker("to");
-
-  /* ---------- 내 지역 자동 기억 + 1줄 접기 ---------- */
-  const myRegionRow = $("my-region-row");
-  const myRegionEditor = $("my-region-editor");
-  const myRegionText = $("my-region-text");
-
-  function collapseMyRegion(text) {
-    myRegionText.innerHTML = Dgr.regionTagsHtml(text, "buyer");
-    myRegionRow.classList.remove("hidden");
-    myRegionEditor.classList.add("hidden");
-  }
-  function expandMyRegion() {
-    myRegionRow.classList.add("hidden");
-    myRegionEditor.classList.remove("hidden");
-  }
-  function saveMyRegion() {
-    const val = fromPicker.getValue();
-    if (!val) return;
-    const p = fromPicker.getParts();
-    Dgr.storageSet(MY_REGION_KEY, JSON.stringify({ text: val, sido: p.sido, sgg: p.sgg, emd: p.emd, custom: p.custom }));
-    collapseMyRegion(val);
-  }
-  function restoreMyRegion() {
-    const raw = Dgr.storageGet(MY_REGION_KEY);
-    if (!raw) return;
-    let saved = null;
-    try { saved = JSON.parse(raw); } catch { saved = null; }
-    if (!saved || typeof saved !== "object" || !saved.sido || !saved.sgg || !saved.emd) return;
-    fromPicker.applyRegion(saved, saved.custom || "");
-    const val = fromPicker.getValue();
-    if (val) collapseMyRegion(saved.text || val);
-  }
-  $("btn-change-region").addEventListener("click", () => {
-    expandMyRegion();
-    $("f-from-sido").focus();
-  });
-  $("f-from-emd").addEventListener("change", () => { if (fromPicker.getValue()) saveMyRegion(); });
-  $("f-from-custom").addEventListener("change", () => { if (fromPicker.getValue()) saveMyRegion(); });
 
   const regionsReady = fetch("regions.json")
     .then((res) => {
@@ -1259,9 +1155,7 @@
     })
     .then((data) => {
       REGIONS = data;
-      fromPicker.enable(data);
       toPicker.enable(data);
-      restoreMyRegion();
       return data;
     })
     .catch(() => {
@@ -1827,7 +1721,6 @@
     // 공유 문구가 섞여 있어도 저장·대리인 링크에는 순수 URL만 남긴다.
     const pureUrl = Dgr.extractDanggeunUrl(rawUrl) || Dgr.safeUrl(rawUrl);
     const item = itemInput.value.trim();
-    const fromRegion = fromPicker.getValue();
     const toRegion = toPicker.getValue();
     const err = $("form-error");
 
@@ -1837,21 +1730,14 @@
       urlInput.focus();
       return;
     }
-    if (!fromRegion || !toRegion) {
-      err.textContent = "내 지역과 판매자 지역을 시/도 → 시/군/구 → 읍/면/동까지 모두 선택해 주세요. (목록에 없는 동네는 '직접 입력'에 적어 주세요.)";
+    if (!toRegion) {
+      err.textContent = "판매자 지역을 시/도 → 시/군/구 → 읍/면/동까지 모두 선택해 주세요. (목록에 없는 동네는 '직접 입력'에 적어 주세요.)";
       err.classList.remove("hidden");
-      if (!fromRegion) {
-        expandMyRegion();
-        $("f-from-sido").focus();
-      } else {
-        setEditPanel(true);
-        toPicker.focusFirstMissing();
-      }
+      setEditPanel(true);
+      toPicker.focusFirstMissing();
       return;
     }
     err.classList.add("hidden");
-
-    if (fromRegion) saveMyRegion();
 
     const existing = new Set(Dgr.loadAllItems().map(x => x.code));
     const code = Dgr.genCode(existing);
@@ -1863,7 +1749,8 @@
       code,
       item: item || "당근 상품 바로구매 요청",
       url: pureUrl,
-      fromRegion,
+      // 구매자(내 지역) 입력은 없앴지만 기존 저장 스키마·대리인 페이지 호환을 위해 빈 문자열로 남긴다.
+      fromRegion: "",
       toRegion,
       tip: selectedTip,
       status: "waiting",

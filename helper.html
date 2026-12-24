@@ -344,7 +344,22 @@
     line-height: 1.25;
     color: var(--quiet);
   }
-  .region-tag-row.is-seller .rtag-label { color: var(--orange); }
+  /* 판매 지역만 남긴 한 줄 — 크고 선명한 당근 오렌지 강조 */
+  .region-tag-row.is-seller .rtag-label {
+    color: var(--orange);
+    font-size: 13.5px;
+    font-weight: 800;
+  }
+  .region-tag-row.is-seller .rtag-sep {
+    font-size: 13px;
+    color: var(--orange);
+    opacity: .75;
+  }
+  .rtag-none {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+  }
   .rtag-group {
     display: inline-flex;
     flex-wrap: wrap;
@@ -376,7 +391,13 @@
     user-select: none;
   }
   .rtag-buyer .rtag { background-color: var(--rtag-buyer-bg); color: var(--rtag-buyer-fg); }
-  .rtag-seller .rtag { background-color: var(--rtag-seller-bg); color: var(--rtag-seller-fg); font-size: 13px; }
+  .rtag-seller .rtag {
+    background-color: var(--rtag-seller-bg);
+    color: var(--rtag-seller-fg);
+    font-size: 14px;
+    font-weight: 800;
+    padding: 4px 10px;
+  }
   /* 표준 멘트 접기 (1건이면 기본 열림 · 2건 이상이면 기본 접힘) */
   .ment-details { min-width: 0; }
   .ment-details summary {
@@ -743,12 +764,13 @@
       const info = document.createElement("div");
       info.className = "item-regions";
       const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "기존 가격 그대로";
+      // 구매자(내 지역) 줄은 없앴다. 예전 카드에 fromRegion 값이 남아 있어도 읽지 않고 판매 지역만 보여 준다.
+      const sellerTags = item.toRegion
+        ? Dgr.regionTagsHtml(item.toRegion, "seller")
+        : `<span class="rtag-none">지역 정보 없음</span>`;
       info.innerHTML = `
-        <div class="region-tag-row is-buyer">
-          <span class="rtag-label">구매</span>${Dgr.regionTagsHtml(item.fromRegion, "buyer")}
-        </div>
         <div class="region-tag-row is-seller">
-          <span class="rtag-label">판매</span>${Dgr.regionTagsHtml(item.toRegion, "seller")}
+          <span class="rtag-label">판매</span>${sellerTags}
         </div>
         <div class="item-meta">${Dgr.escapeHtml(tipText)} · ${Dgr.escapeHtml(item.createdAt || "")}</div>
       `;
