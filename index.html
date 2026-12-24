@@ -118,6 +118,7 @@
     margin: 0 auto;
     padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
@@ -536,7 +537,7 @@
   }
 
   /* 내 요청 (아이디어 3) */
-  .my-requests { gap: 10px; }
+  .my-requests { gap: 10px; min-width: 0; }
   .my-req-head {
     display: flex;
     align-items: baseline;
@@ -559,11 +560,16 @@
     margin: 0;
     padding: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
+    min-width: 0;
   }
   .req-row {
     appearance: none;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 10px;
