@@ -750,6 +750,9 @@
     urlHint.classList.add("hidden");
   }
 
+  let extractedFromShareText = false;
+  let lastCleanUrl = "";
+
   function handleUrlChange() {
     const raw = urlInput.value;
     const res = Dgr.parseDanggeunUrl(raw);
@@ -759,10 +762,18 @@
     // 당근 링크만 뽑아 입력란을 순수 URL로 정리한다.
     if (cleanUrl && raw.trim() !== cleanUrl) {
       urlInput.value = cleanUrl;
+      extractedFromShareText = true;
+      lastCleanUrl = cleanUrl;
       showUrlHint("공유 문구에서 당근 링크만 뽑았어요.", true);
     } else if (res.status === "other-domain") {
+      extractedFromShareText = false;
+      lastCleanUrl = "";
       showUrlHint("당근(daangn.com) 상품 링크가 아니에요.", false);
+    } else if (extractedFromShareText && cleanUrl === lastCleanUrl) {
+      // 붙여넣기 직후 한 번 더 들어오는 input/paste 이벤트 — 방금 뽑았다는 안내를 유지
     } else {
+      extractedFromShareText = false;
+      lastCleanUrl = "";
       hideUrlHint();
     }
 
@@ -1067,6 +1078,8 @@
     urlInput.value = "";
     itemInput.value = "";
     itemSource = "";
+    extractedFromShareText = false;
+    lastCleanUrl = "";
     hideItemHint();
     hideUrlHint();
 
