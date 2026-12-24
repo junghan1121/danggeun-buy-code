@@ -34,6 +34,7 @@
     --on-key: #FFFFFF;
     --green: #15803D;
     --green-bg: #E8F5EC;
+    --on-green: #FFFFFF;
     --amber: #92400E;
     --amber-bg: #FEF3D7;
     --red: #B91C1C;
@@ -68,6 +69,7 @@
       --on-key: #111214;
       --green: #4ADE80;
       --green-bg: rgb(74 222 128 / .14);
+      --on-green: #111214;
       --amber: #FBBF24;
       --amber-bg: rgb(251 191 36 / .14);
       --red: #F87171;
@@ -100,6 +102,7 @@
     --on-key: #111214;
     --green: #4ADE80;
     --green-bg: rgb(74 222 128 / .14);
+    --on-green: #111214;
     --amber: #FBBF24;
     --amber-bg: rgb(251 191 36 / .14);
     --red: #F87171;
@@ -663,12 +666,6 @@
   }
   .btn-soft:active { transform: scale(.97); }
 
-  .actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
   /* Auto-extract hint */
   .item-hint {
     margin: 0;
@@ -689,7 +686,7 @@
     border-radius: var(--r-part);
     padding: 14px;
     display: grid;
-    gap: 6px;
+    gap: 10px;
   }
   .issued-code {
     font-size: 32px;
@@ -698,19 +695,48 @@
     line-height: 1.1;
     color: var(--green);
   }
-  .issued-desc {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .issued-bank {
+  .issued-steps {
+    list-style: none;
+    margin: 0;
+    padding: 10px 12px;
     background: var(--card);
     border: 1px solid rgb(21 128 61 / .22);
     border-radius: 10px;
-    padding: 8px 10px;
+    display: grid;
+    gap: 9px;
     font-size: 12.5px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.45;
     color: var(--text);
+  }
+  .issued-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .issued-step-num {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    border-radius: 50%;
+    background: var(--green);
+    color: var(--on-green);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 20px;
+    text-align: center;
+  }
+  .issued-step-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .issued-step-text strong { font-weight: 800; }
+  .issued-step-tail { white-space: nowrap; }
+  .issued-step-note {
+    display: block;
+    color: var(--quiet);
+    font-weight: 500;
   }
   .issued-bank-code {
     white-space: nowrap;
@@ -718,10 +744,16 @@
     font-weight: 800;
     letter-spacing: 0.02em;
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .issued-bank { border-color: rgb(74 222 128 / .3); }
+  .issued-copy {
+    width: 100%;
+    min-height: 46px;
+    font-size: 14px;
+    font-weight: 800;
   }
-  :root[data-theme="dark"] .issued-bank { border-color: rgb(74 222 128 / .3); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .issued-steps { border-color: rgb(74 222 128 / .3); }
+  }
+  :root[data-theme="dark"] .issued-steps { border-color: rgb(74 222 128 / .3); }
   .form-error {
     color: var(--red);
     font-size: 13px;
@@ -991,12 +1023,21 @@
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <div class="issued-code" id="issued-code"></div>
-      <div class="issued-bank" id="issued-bank">수수료 입금 시 &#39;받는 분 통장 표시&#39;에 <span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력해 주세요.</div>
-      <div class="issued-desc">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
-      <div class="actions" style="margin-top:2px;">
-        <button type="button" class="btn-soft" id="btn-copy-code">구매코드 복사</button>
-        <button type="button" class="btn-soft" id="btn-copy-issued">멘트 복사</button>
-      </div>
+      <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
+        <li class="issued-step">
+          <span class="issued-step-num" aria-hidden="true">1</span>
+          <span class="issued-step-text">수수료 입금 시 <strong>받는 분 통장 표시</strong>에 <span class="issued-step-tail"><span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력</span></span>
+        </li>
+        <li class="issued-step">
+          <span class="issued-step-num" aria-hidden="true">2</span>
+          <span class="issued-step-text">대리인이 판매자에게 <strong>바로구매 오픈 요청</strong></span>
+        </li>
+        <li class="issued-step">
+          <span class="issued-step-num" aria-hidden="true">3</span>
+          <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(잘못 파는 것 방지)</span></span>
+        </li>
+      </ol>
+      <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
     </div>
   </section>
 
@@ -1697,12 +1738,11 @@
 
   /* ---------- tip chips + 멘트 보기 실시간 연동 ---------- */
   let selectedTip = 0;
-  let lastIssuedMent = "";
   let lastIssuedCode = "";
   let lastIssuedEntry = null;
 
   // 링크·상품명·수고비를 새로 손대기 시작하면(새 요청 준비) 직전 발급 코드를 미리보기에서 뺀다.
-  // lastIssuedMent 는 발급 배너의 '멘트 복사'용이라 그대로 둔다.
+  // 발급 배너에 표시된 코드·복사 버튼은 그대로 둔다.
   function clearLiveIssuedCode() {
     lastIssuedCode = "";
     lastIssuedEntry = null;
@@ -1832,11 +1872,11 @@
     if (currentMeta.price) entry.price = currentMeta.price;
     if (currentMeta.image) entry.image = currentMeta.image;
     Dgr.saveItem(entry);
-    lastIssuedMent = Dgr.buildMent(entry);
     lastIssuedCode = code;
     lastIssuedEntry = entry;
     $("issued-code").textContent = code;
     $("issued-bank-code").textContent = `[ ${code} ]`;
+    $("issued-chat-code").textContent = code;
     $("issued-box").classList.remove("hidden");
 
     urlInput.value = "";
@@ -1861,10 +1901,8 @@
   });
 
   $("btn-copy-code").addEventListener("click", () => {
-    if (lastIssuedCode) Dgr.copyWithToast(lastIssuedCode, `구매코드 ${lastIssuedCode} 복사됨`);
-  });
-  $("btn-copy-issued").addEventListener("click", () => {
-    if (lastIssuedMent) Dgr.copyWithToast(lastIssuedMent, "표준 멘트 복사됨");
+    const code = $("issued-code").textContent.trim();
+    if (code) Dgr.copyWithToast(code, `구매코드 ${code} 복사됨`);
   });
 
   /* ---------- init ---------- */
