@@ -637,6 +637,26 @@
     font-size: 13px;
     line-height: 1.5;
   }
+  .issued-bank {
+    background: var(--card);
+    border: 1px solid rgb(21 128 61 / .22);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--text);
+  }
+  .issued-bank-code {
+    white-space: nowrap;
+    color: var(--green);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .issued-bank { border-color: rgb(74 222 128 / .3); }
+  }
+  :root[data-theme="dark"] .issued-bank { border-color: rgb(74 222 128 / .3); }
   .form-error {
     color: var(--red);
     font-size: 13px;
@@ -903,6 +923,7 @@
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <div class="issued-code" id="issued-code"></div>
+      <div class="issued-bank" id="issued-bank">수수료 입금 시 &#39;받는 분 통장 표시&#39;에 <span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력해 주세요.</div>
       <div class="issued-desc">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
       <div class="actions" style="margin-top:2px;">
         <button type="button" class="btn-soft" id="btn-copy-code">구매코드 복사</button>
@@ -1747,6 +1768,7 @@
     lastIssuedCode = code;
     lastIssuedEntry = entry;
     $("issued-code").textContent = code;
+    $("issued-bank-code").textContent = `[ ${code} ]`;
     $("issued-box").classList.remove("hidden");
 
     urlInput.value = "";

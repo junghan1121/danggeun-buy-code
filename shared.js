@@ -17,7 +17,7 @@
     {
       id: "sample_1",
       sample: true,
-      code: "K48",
+      code: "4827",
       item: "쿠쿠 3인용 에그 밥솥 (화이트)",
       url: "https://www.daangn.com/kr/search/buy-sell/",
       fromRegion: "대구광역시 북구 침산동",
@@ -29,7 +29,7 @@
     {
       id: "sample_2",
       sample: true,
-      code: "M27",
+      code: "6153",
       item: "순정 에어컨 필터·소모품 세트",
       url: "https://www.daangn.com/kr/search/buy-sell/",
       fromRegion: "경상북도 경주시 황성동",
@@ -108,9 +108,8 @@
     if (tip > 0) {
       lines.push(`택배·포장 수고비로 +${tip.toLocaleString("ko-KR")}원을 추가해 드릴게요.`);
     }
-    const codePart = code
-      ? `결제 후 구매코드 [ ${code} ] 로 인사드릴 예정입니다.`
-      : "결제 후 구매코드(발급 후 자동 입력)로 인사드릴 예정입니다.";
+    // 코드가 아직 없을 때는 자리표시 [ 0000 ]을 보여 주고, 발급되면 실제 코드로 바뀐다.
+    const codePart = `결제 후 구매코드 [ ${code || "0000"} ] 로 인사드릴 예정입니다.`;
     lines.push("혹시 바로구매 열어 주실 수 있을까요?");
     lines.push(codePart);
     return lines.join("\n");
@@ -123,14 +122,28 @@
     return html.replace(/\[[ \t]*[A-Za-z0-9]{1,12}[ \t]*\]/g, (m) => `<span class="ment-code">${m}</span>`);
   }
 
+  /* 구매코드: 1000~9999 사이 4자리 숫자.
+     일부 은행 앱이 맨 앞 0을 떼어 버리는 일을 막으려고 1,000 이상만 쓴다.
+     이미 저장된 요청(레거시 영문 코드 포함)과 겹치지 않게 최대 재시도 루프를 돈다. */
   function genCode(existingCodes) {
-    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    for (let i = 0; i < 80; i++) {
-      const c = letters[Math.floor(Math.random() * letters.length)] +
-                String(Math.floor(10 + Math.random() * 90));
-      if (!existingCodes.has(c)) return c;
+    const used = new Set();
+    if (existingCodes instanceof Set) {
+      existingCodes.forEach(c => { if (c != null && c !== "") used.add(String(c)); });
+    } else if (Array.isArray(existingCodes)) {
+      existingCodes.forEach(c => { if (c != null && c !== "") used.add(String(c)); });
     }
-    return "P" + String(Date.now()).slice(-3);
+    const pick = () => String(Math.floor(1000 + Math.random() * 9000));
+    for (let i = 0; i < 200; i++) {
+      const c = pick();
+      if (!used.has(c)) return c;
+    }
+    // 무작위로 빈 번호를 못 찾으면 1000~9999 전체를 한 번씩 훑는다. (최대 9,000개)
+    const start = Math.floor(Math.random() * 9000);
+    for (let i = 0; i < 9000; i++) {
+      const c = String(1000 + ((start + i) % 9000));
+      if (!used.has(c)) return c;
+    }
+    return pick();
   }
 
   function safeUrl(raw) {
