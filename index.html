@@ -995,7 +995,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-15"></script>
+<script src="shared.js?v=20261224-16"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1716,7 +1716,9 @@
     if (!document.hidden) { refreshFromSync(); renderMyRequests(); }
   });
 
-  /* 페이지를 열거나 다시 볼 때 시트에서 최신 상태를 받아온다. (실패해도 기존 화면 그대로) */
+  /* 페이지를 열거나 다시 볼 때, 이 기기에 못 보낸 요청(pending add)을 시트로 다시 보낸다.
+     v22: 구매자 페이지는 관리자 PIN이 없으므로 시트 목록(action=list)은 부르지 않는다.
+     '내 요청'은 이 기기 localStorage에 있는 요청만 보여 준다. (실패해도 기존 화면 그대로) */
   let lastSyncAt = 0;
   let syncInFlight = false;
   async function refreshFromSync(force) {
@@ -1727,7 +1729,6 @@
     lastSyncAt = now;
     try {
       await Dgr.flushPending();
-      await Dgr.syncPull();
       renderMyRequests();
     } finally {
       syncInFlight = false;

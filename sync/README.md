@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 소유 계정: `faction.ami@gmail.com` (Google Workspace 연결 계정과 동일. 이 화면에서만 열립니다 — 나에게만 공개)
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 3 · v21)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 5 · v22)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나(faction.ami@gmail.com)** · 액세스 권한 **모든 사용자**
@@ -27,7 +27,17 @@
 
 ## API
 
-**GET** `?action=list[&callback=fn]`
+> **v22 관리자 PIN 잠금**: `add`(구매자 요청 등록)만 공개이고, `list`·`status`·`delete`는 스크립트 속성 `ADMIN_PIN` 값과 일치하는 `pin`이 있어야 합니다. PIN이 없거나 틀리면 시트를 읽지도 쓰지도 않고 `{"ok":false,"error":"unauthorized"}`를 돌려줍니다.
+
+**POST — 목록 조회 (v22 주 경로, PIN이 URL에 남지 않음)**
+
+```json
+{ "action": "list", "pin": "••••" }
+```
+
+응답은 아래 GET 목록 응답과 같습니다.
+
+**GET** `?action=list&pin=••••[&callback=fn]` (예전 호출 호환·폴백 — `pin` 없으면 `unauthorized`)
 
 ```json
 { "ok": true, "count": 1, "items": [ { "id": "req_…", "code": "4827", "createdAt": "12/24 18:50", "ts": 1798105600000, "status": "waiting", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "전북특별자치도 군산시 나운동", "tip": 3000, "fromRegion": "", "source": "buyer", "updatedAt": 1798105590538 } ], "serverTime": 1798105581743 }
@@ -40,14 +50,25 @@
 
 ```json
 { "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 3000, "fromRegion": "", "source": "buyer" } }
-{ "action": "status", "id": "req_…", "status": "closed", "reason": "무응답" }
-{ "action": "delete", "id": "req_…" }
+{ "action": "status", "pin": "••••", "id": "req_…", "status": "closed", "reason": "무응답" }
+{ "action": "delete", "pin": "••••", "id": "req_…" }
 ```
 
+- `status`·`delete`는 `pin`이 필요합니다. `pin`을 뺀 요청은 `unauthorized`로 거절되고 시트는 바뀌지 않습니다.
 - `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
 - 목록 응답의 각 item에는 `reason`(없으면 `""`)이 함께 옵니다.
 
-응답: `{"ok":true,…}` / `{"ok":false,"error":"invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+
+## 관리자 PIN 잠금 (v22)
+
+- PIN 값은 **이 프로젝트의 스크립트 속성(프로젝트 설정 → 스크립트 속성) `ADMIN_PIN`** 에만 저장합니다. `Code.gs`·`shared.js`·`index.html`·`helper.html`·시트 어디에도 하드코딩하지 않습니다.
+- `ADMIN_PIN`이 비어 있으면 `list`·`status`·`delete`는 모두 `unauthorized`입니다(잠금 실패 = 안전).
+- 비교는 길이와 모든 문자를 끝까지 훑는 OR 누적 상수 시간 비교(`safeEqual_`)입니다.
+- `add`(구매자 요청 등록)는 PIN 없이 공개 유지 — 이메일 알림·중복 방지·상한·레이트 리밋도 그대로입니다.
+- 구매자 페이지(`index.html`)는 더 이상 `action:"list"`를 부르지 않습니다. `내 요청`은 이 기기 `localStorage`에 있는 요청만 표시합니다.
+- 대리인 보드(`helper.html`)는 저장된 PIN이 없으면 **관리자 PIN 잠금 화면**(`🔒 대리인 보드` / `관리자 PIN을 입력해 주세요.` / `잠금 해제` / `이 기기에서 기억`)을 먼저 보여 주고, 해제 전에는 요청 카드·시트 데이터를 그리지 않습니다. 헤더의 `잠금` 버튼은 저장된 PIN을 지우고 잠금 화면으로 돌아갑니다. `이 기기에서 기억`을 켜면 `localStorage`(`dgr_admin_pin`), 끄면 `sessionStorage`(`dgr_admin_pin_session`)에 보관합니다. 시트가 `unauthorized`를 주면 저장된 PIN을 비우고 자동으로 잠금 화면으로 돌아갑니다.
+- PIN은 페이지 주소·DOM·로그·스크린샷에 남기지 않습니다(`<input type="password">`, POST 본문 전송).
 
 ## 새 요청 이메일 알림 (v21)
 
@@ -64,16 +85,16 @@
 - 중복: 같은 `id` 재전송은 `duplicate:true`로 무시(덮어쓰지 않음), 같은 `code`의 다른 요청은 `duplicate_code`로 거절.
 - 남용: 살아 있는 행 2,000개 상한, 10분당 신규 80건 제한, `LockService`로 쓰기 직렬화.
 - 개인정보(전화번호·카톡 ID·실명)는 받지 않는 현재 설계 그대로. 저장되는 것은 상품·지역·수수료 정보뿐입니다.
-- 공개 엔드포인트이므로 누구나 목록 조회·요청 등록을 할 수 있습니다. 민감 정보를 넣지 말고, 이상 요청이 보이면 시트에서 해당 행의 `deleted`를 `1`로 바꾸면 목록에서 사라집니다.
+- 공개 엔드포인트이므로 누구나 `add`로 요청을 등록할 수 있습니다(목록 조회·상태 변경·삭제는 v22 관리자 PIN 필요). 민감 정보를 넣지 말고, 이상 요청이 보이면 시트에서 해당 행의 `deleted`를 `1`로 바꾸면 목록에서 사라집니다.
 
 ## 프런트 동작 (`shared.js` · `index.html` · `helper.html`)
 
-- 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다.
-- 대리인: 페이지를 열거나 `새로고침` 버튼·화면 복귀 시 `Dgr.syncPull()`로 시트 목록을 받아 `localStorage`와 합칩니다.
+- 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다. (v22: 구매자 페이지는 `action:"list"`를 부르지 않습니다.)
+- 대리인: 관리자 PIN을 입력해 잠금을 해제한 뒤 페이지를 열거나 `새로고침` 버튼·화면 복귀 시 `Dgr.syncPull()`이 `{action:"list", pin}` POST로 시트 목록을 받아 `localStorage`와 합칩니다.
   - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.
-  - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 시트에도 반영합니다.
+  - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 `pin`과 함께 시트에도 반영합니다.
   - 시트에 연결하지 못하면 "시트에 연결하지 못했어요 · 이 기기 저장만 보여요" 안내와 함께 로컬 데이터만으로 동작합니다.
-- 구매자 페이지의 `내 요청`은 이 기기에서 올린 요청만 보여 줍니다(다른 기기/다른 사람 요청의 코드가 새어 보이지 않게 `fromSync` 항목 제외). 상태는 시트에서 갱신됩니다.
+- 구매자 페이지의 `내 요청`은 이 기기에서 올린 요청만 보여 줍니다(다른 기기/다른 사람 요청의 코드가 새어 보이지 않게 `fromSync` 항목 제외). v22부터 구매자 페이지는 시트 목록을 받지 않으므로 상태는 이 기기 저장 기준으로 표시됩니다.
 
 ## 수정·재배포 방법
 
@@ -84,7 +105,7 @@
 
 ## 한계 / 주의
 
-- 익명 공개 쓰기입니다. 스크립트 검증·상한은 있지만 계정 인증은 없습니다.
+- 익명 공개 쓰기(`add`)입니다. 스크립트 검증·상한·관리자 PIN(v22: list·status·delete)으로 보호하지만 계정 인증은 없습니다.
 - Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `MailApp` 메일 약 100통/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
 - Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
 - 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. 드물게 겹치면 구매자 화면에는 코드가 떴지만 시트 등록만 실패할 수 있습니다(로컬·안내는 정상). 더 확실히 하려면 구매자 페이지가 열릴 때 시트 코드 목록을 받아 `genCode`의 기존 코드에 포함합니다.

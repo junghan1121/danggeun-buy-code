@@ -186,6 +186,92 @@
     transition: transform .12s ease-out, color .15s ease-out;
   }
   .theme-btn:active { transform: scale(.97); }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .lock-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .lock-btn:hover { color: var(--text); }
+  .lock-btn:active { transform: scale(.97); }
+
+  /* v22: 관리자 PIN 잠금 화면 — 잠금 중에는 보드(app-body)를 숨긴다 */
+  .app-body { display: contents; }
+  .app-body.hidden { display: none !important; }
+  .lock-screen { padding: 26px 0 44px; }
+  .lock-card {
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+    padding: 24px 20px 20px;
+    display: grid;
+    gap: 10px;
+    text-align: center;
+  }
+  .lock-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+  .lock-desc { margin: 0 0 6px; font-size: 13.5px; color: var(--quiet); }
+  .lock-form { display: grid; gap: 10px; text-align: left; }
+  .lock-input {
+    width: 100%;
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid var(--fill-strong);
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.32em;
+    text-align: center;
+    padding: 0 10px;
+    outline: none;
+  }
+  .lock-input:focus { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-bg); }
+  .lock-input::placeholder { letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--faint); }
+  .lock-error { margin: 0; font-size: 13px; font-weight: 700; color: var(--red); }
+  .lock-remember {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+    cursor: pointer;
+  }
+  .lock-remember input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--orange); }
+  .lock-submit {
+    appearance: none;
+    width: 100%;
+    min-height: 50px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--key);
+    color: var(--on-key);
+    font: inherit;
+    font-size: 15.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .12s ease-out;
+  }
+  .lock-submit:active { transform: scale(.98); }
+  .lock-submit:disabled { opacity: .55; cursor: default; }
 
   /* Cards */
   .card {
@@ -1055,11 +1141,33 @@
       <h1>당근 바로구매 대리인 보드</h1>
       <p class="subtitle">구매자 페이지에서 올린 요청이 여기에 모여요. 다른 기기에서 올린 요청도 구글 시트로 불러와요.</p>
     </div>
-    <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
-      <span id="theme-label">다크 모드</span>
-    </button>
+    <div class="header-actions">
+      <button type="button" class="lock-btn hidden" id="btn-lock" aria-label="관리자 잠금">잠금</button>
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
+        <span id="theme-label">다크 모드</span>
+      </button>
+    </div>
   </header>
 
+  <!-- v22: 관리자 PIN 잠금 화면 — 저장된 PIN이 없거나 잠그면 보드 대신 이 화면만 보인다 -->
+  <section class="lock-screen hidden" id="lock-screen" aria-labelledby="lock-title">
+    <div class="lock-card card">
+      <h2 class="lock-title" id="lock-title">🔒 대리인 보드</h2>
+      <p class="lock-desc">관리자 PIN을 입력해 주세요.</p>
+      <form class="lock-form" id="lock-form" novalidate autocomplete="off">
+        <label class="hidden" for="lock-pin">관리자 PIN</label>
+        <input class="lock-input" type="password" id="lock-pin" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="관리자 PIN" aria-describedby="lock-error">
+        <p class="lock-error hidden" id="lock-error" role="alert"></p>
+        <label class="lock-remember" for="lock-remember">
+          <input type="checkbox" id="lock-remember" checked>
+          <span>이 기기에서 기억</span>
+        </label>
+        <button type="submit" class="lock-submit" id="lock-submit">잠금 해제</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="app-body hidden" id="app-body">
   <div class="filter-row" role="group" aria-label="상태 필터">
     <button type="button" class="chip" data-filter="all" aria-pressed="true">전체 <span class="chip-n">0</span></button>
     <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기 <span class="chip-n">0</span></button>
@@ -1121,17 +1229,112 @@
     <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 구글 시트로 기기 간 연동</p>
     <p class="note">요청 내역은 이 브라우저 저장소와 구글 시트에 함께 저장되어, 구매자 폰에서 올린 요청도 이 보드에 보여요. 상태 변경·삭제도 시트에 반영됩니다. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
   </footer>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-15"></script>
+<script src="shared.js?v=20261224-16"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
   const $ = (id) => document.getElementById(id);
 
   Dgr.initTheme();
+
+  /* =====================================================================
+     v22: 관리자 PIN 잠금
+     - 저장된 PIN이 없으면 잠금 화면만 보여 주고, 해제 전에는 요청 카드·시트 데이터를 그리지 않는다.
+     - PIN 검증은 시트(Apps Script)의 action:"list" 응답으로 한다 — 틀리면 { ok:false, error:"unauthorized" }.
+     - '이 기기에서 기억'(기본 체크)을 켜면 localStorage, 끄면 sessionStorage(탭을 닫으면 사라짐).
+     ===================================================================== */
+  let unlocked = false;
+  let unlocking = false;
+  const lockScreenEl = $("lock-screen");
+  const appBodyEl = $("app-body");
+  const lockFormEl = $("lock-form");
+  const lockInputEl = $("lock-pin");
+  const lockRememberEl = $("lock-remember");
+  const lockErrorEl = $("lock-error");
+  const lockSubmitEl = $("lock-submit");
+  const lockBtnEl = $("btn-lock");
+
+  function setLockError(msg) {
+    if (!lockErrorEl) return;
+    lockErrorEl.textContent = msg || "";
+    lockErrorEl.classList.toggle("hidden", !msg);
+  }
+
+  function showLockScreen() {
+    unlocked = false;
+    if (appBodyEl) appBodyEl.classList.add("hidden");
+    if (lockBtnEl) lockBtnEl.classList.add("hidden");
+    if (lockScreenEl) lockScreenEl.classList.remove("hidden");
+    if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
+    if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+  }
+
+  function showBoard() {
+    unlocked = true;
+    if (lockScreenEl) lockScreenEl.classList.add("hidden");
+    if (appBodyEl) appBodyEl.classList.remove("hidden");
+    if (lockBtnEl) lockBtnEl.classList.remove("hidden");
+    setLockError("");
+  }
+
+  /* 저장된 PIN을 지우고 잠금 화면으로. 보드에 그려 둔 카드·건수도 바로 비운다. */
+  function lockNow(message) {
+    Dgr.clearAdminPin();
+    const list = $("request-list");
+    if (list) list.innerHTML = "";
+    document.querySelectorAll(".filter-row .chip-n").forEach(n => { n.textContent = "0"; });
+    confirmDeleteId = null;
+    reasonOpenId = null;
+    setSyncStatus("요청 불러오는 중…");
+    if (lockInputEl) lockInputEl.value = "";
+    showLockScreen();
+    setLockError(message || "");
+  }
+
+  /* 잠금 해제 — 서버 목록(list)이 ok로 돌아오면 PIN이 맞은 것 */
+  async function tryUnlock(pinRaw) {
+    if (unlocking) return;
+    const pin = Dgr.normalizePin(pinRaw);
+    if (!pin) { setLockError("PIN을 입력해 주세요"); return; }
+    unlocking = true;
+    if (lockSubmitEl) { lockSubmitEl.disabled = true; lockSubmitEl.textContent = "확인 중…"; }
+    setLockError("");
+    try {
+      const res = await Dgr.syncPull(pin);
+      if (res && res.ok) {
+        Dgr.setAdminPin(pin, !!(lockRememberEl && lockRememberEl.checked));
+        if (lockInputEl) lockInputEl.value = "";
+        showBoard();
+        renderBoard();
+        const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
+        setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
+        lastPullAt = Date.now();
+        // 밀려 있던 변경(대리인 보드에서 만든 상태·삭제)이 있으면 이어서 보낸다.
+        Dgr.flushPending().catch(() => {});
+        return;
+      }
+      if (res && res.error === "unauthorized") {
+        setLockError("PIN이 맞지 않아요");
+        if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+        return;
+      }
+      setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      unlocking = false;
+      if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
+    }
+  }
+
+  /* 상태·삭제 전송 결과 — unauthorized면 자동 잠금, 그 밖의 실패는 상태 줄 안내 */
+  function onPushResult(res, failMsg) {
+    if (res && res.error === "unauthorized") { lockNow("PIN이 맞지 않아요"); return; }
+    if (!res || !res.ok) setSyncStatus(failMsg);
+  }
 
   /* ---------- 구글 시트 동기화 (다른 기기에서 올린 요청 불러오기 · 상태/삭제 반영) ---------- */
   let syncBusy = false;
@@ -1145,6 +1348,7 @@
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
   async function runSync(manual) {
+    if (!unlocked) return;
     if (syncBusy) return;
     syncBusy = true;
     const btn = $("btn-sync");
@@ -1154,6 +1358,10 @@
       await Dgr.flushPending();
       const res = await Dgr.syncPull();
       lastPullAt = Date.now();
+      if (res && res.error === "unauthorized") {
+        lockNow("PIN이 맞지 않아요");
+        return;
+      }
       renderBoard();
       if (res && res.ok) {
         const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
@@ -2032,7 +2240,7 @@
           Dgr.showToast(`상태 변경: ${BOARD_STATUS_LABEL[st] || Dgr.STATUS_META[st].label}`);
           if (!item.sample) {
             Dgr.pushStatus(item).then(res => {
-              if (!res || !res.ok) setSyncStatus("상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+              onPushResult(res, "상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
             });
           }
         });
@@ -2065,7 +2273,7 @@
             Dgr.showToast(next ? `거절 사유: ${next}` : "거절 사유 해제됨");
             if (!item.sample) {
               Dgr.pushStatus(item).then(res => {
-                if (!res || !res.ok) setSyncStatus("거절 사유를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+                onPushResult(res, "거절 사유를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
               });
             }
           });
@@ -2109,7 +2317,7 @@
           Dgr.showToast("삭제됨");
           if (!item.sample) {
             Dgr.pushDelete(item.id).then(res => {
-              if (!res || !res.ok) setSyncStatus("삭제를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+              onPushResult(res, "삭제를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
             });
           }
         });
@@ -2145,8 +2353,9 @@
     });
   });
 
-  /* 다른 탭에서 구매자 페이지에 요청을 올리거나 대리인 목록이 바뀌면 바로 반영 */
+  /* 다른 탭에서 구매자 페이지에 요청을 올리거나 대리인 목록이 바뀌면 바로 반영 (잠금 중에는 비표시) */
   window.addEventListener("storage", (e) => {
+    if (!unlocked) return;
     if (!e.key || e.key.startsWith("dgr_")) {
       renderAgents();
       renderBoard();
@@ -2155,18 +2364,39 @@
 
   resetAgentForm();
   renderAgents();
-  renderBoard();
+
+  /* ---------- 잠금/해제 wiring ---------- */
+  if (lockFormEl) {
+    lockFormEl.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      tryUnlock(lockInputEl ? lockInputEl.value : "");
+    });
+  }
+  if (lockInputEl) {
+    lockInputEl.addEventListener("input", () => setLockError(""));
+  }
+  if (lockBtnEl) {
+    lockBtnEl.addEventListener("click", () => lockNow(""));
+  }
 
   /* 새로고침 버튼 · 화면으로 돌아오면 자동 동기화(10초에 한 번까지) */
   const syncBtn = $("btn-sync");
   if (syncBtn) syncBtn.addEventListener("click", () => runSync(true));
   window.addEventListener("focus", () => {
-    if (Date.now() - lastPullAt > 10000) runSync(false);
+    if (unlocked && Date.now() - lastPullAt > 10000) runSync(false);
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && Date.now() - lastPullAt > 10000) runSync(false);
+    if (unlocked && !document.hidden && Date.now() - lastPullAt > 10000) runSync(false);
   });
-  runSync(true);
+
+  if (Dgr.getAdminPin()) {
+    /* 이 기기에서 기억한 PIN이 있으면 바로 보드로 — 시트가 unauthorized를 주면 자동으로 다시 잠근다. */
+    showBoard();
+    renderBoard();
+    runSync(true);
+  } else {
+    showLockScreen();
+  }
 })();
 </script>
 </body>

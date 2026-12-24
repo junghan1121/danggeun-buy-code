@@ -4,17 +4,24 @@
  * 스프레드시트: https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
  * 배포: 웹 앱 · 실행 계정 "나" · 액세스 권한 "모든 사용자"
  *
- * GET  ?action=list[&callback=fn]  → { ok, count, items:[...], serverTime }
+ * GET  ?action=list&pin=<ADMIN_PIN>[&callback=fn]  → { ok, count, items:[...], serverTime }
+ *      PIN 없음·불일치 → { ok:false, error:"unauthorized" } (시트 데이터 미노출)
  * POST (Content-Type: text/plain, 본문 JSON)
  *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source } }
- *   { action: "status", id, status, reason? }   status ∈ waiting | asking | opened | closed
+ *                                                              (공개 — 구매자 요청 등록, PIN 불필요)
+ *   { action: "list",   pin }                                  → { ok, count, items:[...], serverTime }
+ *   { action: "status", pin, id, status, reason? }   status ∈ waiting | asking | opened | closed
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
- *   { action: "delete", id }
+ *   { action: "delete", pin, id }
  *
  * v21: 새 요청(add 성공, 중복·오류 아님) 등록 직후 faction.ami@gmail.com으로 알림 메일 1통 발송(실패해도 등록은 그대로).
  *      시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
+ * v22: 관리자 PIN 잠금. ADMIN_PIN은 스크립트 속성(PropertiesService.getScriptProperties())의 ADMIN_PIN 키에만 저장하고
+ *      코드·시트·저장소에 하드코딩하지 않는다. add(구매자 등록)만 공개, list·status·delete는 PIN 검증 필수.
+ *      PIN은 응답·로그에 남기지 않는다(POST 본문으로 받고, GET ?pin= 도 같은 검증으로 보호).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
- *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
+ *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화,
+ *           관리자 PIN 상수 시간 비교(길이 + 모든 문자 OR 누적).
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
  */
 var SPREADSHEET_ID = '1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s';
@@ -26,6 +33,43 @@ var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
 var MAX_ROWS = 2000;
 var RATE_WINDOW_MS = 10 * 60 * 1000;
 var RATE_MAX = 80;
+/* v22: 관리자 PIN은 이 스크립트의 '프로젝트 설정 → 스크립트 속성'에 ADMIN_PIN 키로만 저장한다. */
+var ADMIN_PIN_PROP = 'ADMIN_PIN';
+
+/* 스크립트 속성에서 관리자 PIN 읽기 — 비어 있으면 '' (이때는 모든 관리자 요청을 거부한다). */
+function expectedPin_() {
+  try {
+    var v = PropertiesService.getScriptProperties().getProperty(ADMIN_PIN_PROP);
+    return v == null ? '' : String(v).trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+/* 상수 시간 비교 — 길이 차이와 모든 문자 차이를 OR로 누적해 중간에 빠져나오지 않는다.
+   (XOR로 누적하면 서로 다른 두 자리의 차이가 상쇄될 수 있어 OR를 쓴다.) */
+function safeEqual_(a, b) {
+  var x = String(a == null ? '' : a);
+  var y = String(b == null ? '' : b);
+  var diff = x.length ^ y.length;
+  var n = Math.max(x.length, y.length);
+  for (var i = 0; i < n; i++) {
+    var cx = i < x.length ? x.charCodeAt(i) : 0;
+    var cy = i < y.length ? y.charCodeAt(i) : 0;
+    diff |= (cx ^ cy);
+  }
+  return diff === 0;
+}
+
+/* 관리자 PIN 검증 — ADMIN_PIN이 비어 있으면 누구도 통과하지 못한다. */
+function pinOk_(pin) {
+  var expected = expectedPin_();
+  if (!expected) return false;
+  if (typeof pin !== 'string' && typeof pin !== 'number') return false;
+  var given = String(pin).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+  if (!given || given.length > 32) return false;
+  return safeEqual_(given, expected);
+}
 
 function sheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -131,21 +175,29 @@ function callback_(e) {
   return /^[A-Za-z_$][A-Za-z0-9_$]{0,40}$/.test(cb) ? cb : '';
 }
 
+/* 시트 목록 응답 — 호출 전에 PIN 검증을 마친 경로에서만 부른다. */
+function listResponse_(cb) {
+  var sh = sheet_();
+  var rows = readRows_(sh);
+  var items = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (isDeleted_(rows[i])) continue;
+    var it = rowToItem_(rows[i]);
+    if (it.id) items.push(it);
+  }
+  items.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+  return json_({ ok: true, count: items.length, items: items, serverTime: Date.now() }, cb);
+}
+
 function doGet(e) {
   var cb = callback_(e);
   try {
-    var action = (e && e.parameter && e.parameter.action) || 'list';
+    var p = (e && e.parameter) || {};
+    var action = p.action || 'list';
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
-    var sh = sheet_();
-    var rows = readRows_(sh);
-    var items = [];
-    for (var i = 0; i < rows.length; i++) {
-      if (isDeleted_(rows[i])) continue;
-      var it = rowToItem_(rows[i]);
-      if (it.id) items.push(it);
-    }
-    items.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
-    return json_({ ok: true, count: items.length, items: items, serverTime: Date.now() }, cb);
+    /* v22: GET 목록 조회도 PIN 필수. PIN이 없거나 틀리면 시트를 읽지 않고 unauthorized. */
+    if (!pinOk_(p.pin)) return json_({ ok: false, error: 'unauthorized' }, cb);
+    return listResponse_(cb);
   } catch (err) {
     return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) }, cb);
   }
@@ -156,6 +208,19 @@ function doPost(e) {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
     var body = raw ? JSON.parse(raw) : {};
     var action = String(body.action || '');
+
+    /* v22: 목록 조회는 POST 본문의 pin으로 받는다 — PIN이 URL·쿼리 로그에 남지 않는다. */
+    if (action === 'list') {
+      if (!pinOk_(body.pin)) return json_({ ok: false, error: 'unauthorized' });
+      return listResponse_('');
+    }
+    /* v22: 관리자 동작(status·delete)은 PIN 검증을 통과해야만 잠금을 잡고 시트를 읽는다. */
+    if (action === 'status' || action === 'delete') {
+      if (!pinOk_(body.pin)) return json_({ ok: false, error: 'unauthorized' });
+    } else if (action !== 'add') {
+      return json_({ ok: false, error: 'unknown_action' });
+    }
+
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
     try {
