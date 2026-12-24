@@ -116,6 +116,8 @@
   function safeUrl(raw) {
     const s = String(raw || "").trim();
     if (!s) return "";
+    const extracted = extractDanggeunUrl(s);
+    if (extracted) return extracted;
     if (/^https?:\/\//i.test(s)) return s;
     return "https://" + s;
   }
@@ -216,21 +218,62 @@
      GitHub Pages는 정적 호스팅이고 daangn.com은 브라우저 fetch를 403/CORS로 막기 때문에
      HTML을 긁지 않고, URL에 들어 있는 슬러그만으로 상품명을 읽습니다.
      예: /kr/buy-sell/<encoded-slug>-<id>  →  decode → 끝의 짧은 ID 토큰 제거 → '-'를 공백으로 */
+
+  function isDaangnHost(hostname) {
+    const host = String(hostname || "").toLowerCase().replace(/^www\./, "");
+    return host === "daangn.com" || host.endsWith(".daangn.com");
+  }
+
+  function cleanExtractedUrl(candidate) {
+    let s = String(candidate || "").replace(/[.,;:!?)\]}>'"」』）]+$/u, "");
+    if (!s) return "";
+    if (/^http:\/\//i.test(s)) s = "https://" + s.slice(7);
+    return s;
+  }
+
+  /* 당근 앱의 "링크 복사"는 "당근에서 이 글을 확인해보세요!\nhttps://www.daangn.com/..."
+     처럼 문구가 앞에 붙은 공유 텍스트를 만든다. 그 안에서 당근 URL 하나만 뽑는다. */
+  function extractDanggeunUrl(raw) {
+    const text = String(raw == null ? "" : raw).replace(/\u00a0/g, " ");
+    if (!text.trim()) return "";
+    const urlRe = /https?:\/\/[^\s<>"{}|\\^`]+/gi;
+    let m;
+    while ((m = urlRe.exec(text)) !== null) {
+      const cand = cleanExtractedUrl(m[0]);
+      if (!cand) continue;
+      try {
+        if (isDaangnHost(new URL(cand).hostname)) return cand;
+      } catch {}
+    }
+    // 스킴이 빠진 "www.daangn.com/kr/buy-sell/..." 형태도 허용
+    const bare = text.match(/(?:^|\s)((?:www\.)?daangn\.com\/[^\s<>"{}|\\^`]+)/i);
+    if (bare) {
+      const cand = cleanExtractedUrl("https://" + bare[1]);
+      try {
+        if (isDaangnHost(new URL(cand).hostname)) return cand;
+      } catch {}
+    }
+    return "";
+  }
+
   function parseDanggeunUrl(raw) {
     const s = String(raw == null ? "" : raw).trim();
     if (!s) return { status: "empty" };
 
+    const extracted = extractDanggeunUrl(s);
+    if (!extracted) {
+      if (/https?:\/\/[^\s<>"{}|\\^`]+/i.test(s)) return { status: "other-domain" };
+      return { status: "invalid" };
+    }
+
     let u;
     try {
-      u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : "https://" + s);
+      u = new URL(extracted);
     } catch {
       return { status: "invalid" };
     }
 
-    const host = u.hostname.toLowerCase().replace(/^www\./, "");
-    if (host !== "daangn.com" && !host.endsWith(".daangn.com")) {
-      return { status: "other-domain" };
-    }
+    if (!isDaangnHost(u.hostname)) return { status: "other-domain" };
 
     const path = u.pathname || "";
 
@@ -243,16 +286,16 @@
       const idMatch = slug.match(/^(.*)-([a-z0-9]{8,16})$/);
       if (idMatch && idMatch[1].trim()) slug = idMatch[1];
       const title = slug.replace(/-+/g, " ").replace(/\s+/g, " ").trim();
-      if (title) return { status: "ok", title };
-      return { status: "none" };
+      if (title) return { status: "ok", title, url: extracted };
+      return { status: "none", url: extracted };
     }
 
     // https://www.daangn.com/articles/123456789  (숫자만 있는 짧은 링크 — 상품명 없음)
     if (/^(?:\/[a-zA-Z]{2})?\/articles\/\d+\/?$/i.test(path)) {
-      return { status: "short" };
+      return { status: "short", url: extracted };
     }
 
-    return { status: "none" };
+    return { status: "none", url: extracted };
   }
 
   global.Dgr = {
@@ -276,6 +319,7 @@
     copyWithToast,
     showToast,
     initTheme,
+    extractDanggeunUrl,
     parseDanggeunUrl
   };
 })(window);

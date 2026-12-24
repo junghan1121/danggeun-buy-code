@@ -490,7 +490,8 @@
 
     <div class="field">
       <label for="f-url">당근 상품 링크</label>
-      <input id="f-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.daangn.com/kr/buy-sell/...">
+      <input id="f-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.daangn.com/kr/buy-sell/...">
+      <p id="url-hint" class="item-hint hidden" aria-live="polite"></p>
     </div>
 
     <div class="field">
@@ -726,6 +727,7 @@
   const itemInput = $("f-item");
   const urlInput = $("f-url");
   const itemHint = $("item-hint");
+  const urlHint = $("url-hint");
 
   function showItemHint(text, isAuto) {
     itemHint.textContent = text;
@@ -737,9 +739,33 @@
     itemHint.classList.remove("auto");
     itemHint.classList.add("hidden");
   }
+  function showUrlHint(text, isAuto) {
+    urlHint.textContent = text;
+    urlHint.classList.toggle("auto", !!isAuto);
+    urlHint.classList.remove("hidden");
+  }
+  function hideUrlHint() {
+    urlHint.textContent = "";
+    urlHint.classList.remove("auto");
+    urlHint.classList.add("hidden");
+  }
 
   function handleUrlChange() {
-    const res = Dgr.parseDanggeunUrl(urlInput.value);
+    const raw = urlInput.value;
+    const res = Dgr.parseDanggeunUrl(raw);
+    const cleanUrl = res.url || "";
+
+    // 당근 앱 공유 문구("당근에서 이 글을 확인해보세요! https://...")가 통째로 들어오면
+    // 당근 링크만 뽑아 입력란을 순수 URL로 정리한다.
+    if (cleanUrl && raw.trim() !== cleanUrl) {
+      urlInput.value = cleanUrl;
+      showUrlHint("공유 문구에서 당근 링크만 뽑았어요.", true);
+    } else if (res.status === "other-domain") {
+      showUrlHint("당근(daangn.com) 상품 링크가 아니에요.", false);
+    } else {
+      hideUrlHint();
+    }
+
     if (res.status === "ok") {
       if (itemSource !== "manual") {
         itemInput.value = res.title;
@@ -749,10 +775,10 @@
         // 사용자가 직접 수정한 이름은 덮어쓰지 않아요.
         hideItemHint();
       }
-      scheduleMetaLookup(urlInput.value);
+      scheduleMetaLookup(cleanUrl);
     } else if (res.status === "short") {
-      showItemHint("짧은 링크는 상품명을 자동으로 못 읽어요. 직접 입력해 주세요.", false);
-      scheduleMetaLookup(urlInput.value);
+      showItemHint("짧은 링크예요. 판매자 정보와 함께 상품명을 불러와요.", false);
+      scheduleMetaLookup(cleanUrl);
     } else {
       hideItemHint();
       cancelMetaLookup();
@@ -898,7 +924,7 @@
   }
 
   function lookupDanggeunMeta(rawUrl) {
-    const target = absoluteDanggeunUrl(rawUrl);
+    const target = Dgr.extractDanggeunUrl(rawUrl) || absoluteDanggeunUrl(rawUrl);
     if (!target) return;
     regionsReady.catch(() => {});
     const seq = ++metaSeq;
@@ -995,6 +1021,8 @@
 
   $("btn-submit").addEventListener("click", () => {
     const rawUrl = urlInput.value.trim();
+    // 공유 문구가 섞여 있어도 저장·대리인 링크에는 순수 URL만 남긴다.
+    const pureUrl = Dgr.extractDanggeunUrl(rawUrl) || Dgr.safeUrl(rawUrl);
     const item = itemInput.value.trim();
     const fromRegion = fromPicker.getValue();
     const toRegion = toPicker.getValue();
@@ -1023,7 +1051,7 @@
       ts: Date.now(),
       code,
       item: item || "당근 상품 바로구매 요청",
-      url: Dgr.safeUrl(rawUrl),
+      url: pureUrl,
       fromRegion,
       toRegion,
       tip: selectedTip,
@@ -1040,6 +1068,7 @@
     itemInput.value = "";
     itemSource = "";
     hideItemHint();
+    hideUrlHint();
 
     Dgr.showToast(`구매코드 ${code} 발급됨`);
     try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
