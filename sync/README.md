@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 소유 계정: `faction.ami@gmail.com` (Google Workspace 연결 계정과 동일. 이 화면에서만 열립니다 — 나에게만 공개)
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 5 · v22)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 버전 6 · v23)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나(faction.ami@gmail.com)** · 액세스 권한 **모든 사용자**
@@ -28,6 +28,8 @@
 ## API
 
 > **v22 관리자 PIN 잠금**: `add`(구매자 요청 등록)만 공개이고, `list`·`status`·`delete`는 스크립트 속성 `ADMIN_PIN` 값과 일치하는 `pin`이 있어야 합니다. PIN이 없거나 틀리면 시트를 읽지도 쓰지도 않고 `{"ok":false,"error":"unauthorized"}`를 돌려줍니다.
+>
+> **v23 PIN 시도 제한**: 연속 5회 오답이면 5분 잠금 — `{"ok":false,"error":"too_many_attempts","retryAfterSec":300}`. 잠금 중에는 올바른 PIN도 차단하고, 성공하면 실패 카운터를 즉시 초기화합니다. GET 목록(JSONP 포함)도 같은 검증을 탑니다.
 
 **POST — 목록 조회 (v22 주 경로, PIN이 URL에 남지 않음)**
 
@@ -58,7 +60,7 @@
 - `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
 - 목록 응답의 각 item에는 `reason`(없으면 `""`)이 함께 옵니다.
 
-응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|too_many_attempts|invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
 
 ## 관리자 PIN 잠금 (v22)
 
@@ -69,6 +71,16 @@
 - 구매자 페이지(`index.html`)는 더 이상 `action:"list"`를 부르지 않습니다. `내 요청`은 이 기기 `localStorage`에 있는 요청만 표시합니다.
 - 대리인 보드(`helper.html`)는 저장된 PIN이 없으면 **관리자 PIN 잠금 화면**(`🔒 대리인 보드` / `관리자 PIN을 입력해 주세요.` / `잠금 해제` / `이 기기에서 기억`)을 먼저 보여 주고, 해제 전에는 요청 카드·시트 데이터를 그리지 않습니다. 헤더의 `잠금` 버튼은 저장된 PIN을 지우고 잠금 화면으로 돌아갑니다. `이 기기에서 기억`을 켜면 `localStorage`(`dgr_admin_pin`), 끄면 `sessionStorage`(`dgr_admin_pin_session`)에 보관합니다. 시트가 `unauthorized`를 주면 저장된 PIN을 비우고 자동으로 잠금 화면으로 돌아갑니다.
 - PIN은 페이지 주소·DOM·로그·스크린샷에 남기지 않습니다(`<input type="password">`, POST 본문 전송).
+
+### PIN 오답 시도 제한 · ts 보정 (v23)
+
+- `CacheService.getScriptCache()`에 `pin_fail_count`(실패 횟수, TTL 10분)와 `pin_lock_until`(잠금 만료 epoch ms, TTL 5분)을 둡니다. 스크립트 캐시라 모든 요청·배포 버전이 공유합니다.
+- 연속 **5회** 오답(1~4회째 `unauthorized`, 5회째부터 잠금)이면 **5분 잠금**을 걸고 `{"ok":false,"error":"too_many_attempts","retryAfterSec":300}`를 돌려줍니다. 잠금 중에는 **올바른 PIN이어도** `too_many_attempts`로 차단합니다. 잠금이 끝나면 새로 5회 기회가 생깁니다(실패 카운터 초기화).
+- 올바른 PIN으로 통과하면 실패 카운터·잠금을 즉시 지웁니다.
+- `doPost`의 `list`·`status`·`delete`와 `doGet ?action=list&pin=`(JSONP 포함) 모두 같은 `pinAuth_()` 검증을 탑니다.
+- 테스트·수동 초기화용 `clearPinLock()` 함수 — Apps Script 편집기에서 실행하면 실패 카운터와 잠금을 즉시 지웁니다.
+- `add`의 `item.ts`가 `now - 10분`보다 오래됐거나 `now + 1분`보다 미래면 서버 시각(`now`)으로 강제합니다(오래된 ts로 10분당 80건 레이트 리밋을 우회하지 못하게).
+- 대리인 보드(`helper.html`)는 저장된 PIN이 있어도 서버 확인(`ok:true`)이 끝나기 전에는 보드를 열지 않습니다 — 확인 중에는 잠금 화면에 `확인 중…`만 표시하고, `unauthorized`면 저장 PIN 삭제 + 잠금 화면 유지, `too_many_attempts`면 `시도 횟수를 초과했어요. 잠시 후 다시 입력해 주세요.` 안내, 네트워크·서버 장애로 확인 자체를 못 한 경우에만 이 기기 저장분만 보여 줍니다.
 
 ## 새 요청 이메일 알림 (v21)
 
@@ -90,6 +102,7 @@
 ## 프런트 동작 (`shared.js` · `index.html` · `helper.html`)
 
 - 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다. (v22: 구매자 페이지는 `action:"list"`를 부르지 않습니다.)
+- **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인: 관리자 PIN을 입력해 잠금을 해제한 뒤 페이지를 열거나 `새로고침` 버튼·화면 복귀 시 `Dgr.syncPull()`이 `{action:"list", pin}` POST로 시트 목록을 받아 `localStorage`와 합칩니다.
   - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.
   - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 `pin`과 함께 시트에도 반영합니다.
@@ -108,5 +121,5 @@
 - 익명 공개 쓰기(`add`)입니다. 스크립트 검증·상한·관리자 PIN(v22: list·status·delete)으로 보호하지만 계정 인증은 없습니다.
 - Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `MailApp` 메일 약 100통/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
 - Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
-- 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. 드물게 겹치면 구매자 화면에는 코드가 떴지만 시트 등록만 실패할 수 있습니다(로컬·안내는 정상). 더 확실히 하려면 구매자 페이지가 열릴 때 시트 코드 목록을 받아 `genCode`의 기존 코드에 포함합니다.
+- 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. v23부터 `duplicate_code`면 구매자 화면이 다른 코드로 최대 3회 자동 재발급해 다시 보내고, 그래도 겹치면 자동 재시도를 멈추고 수동 재시도 안내를 보여 줍니다.
 - 시트를 직접 손볼 때는 `시트1`의 헤더 행을 지우거나 열 순서를 바꾸지 마세요. `Code.gs`의 `HEADERS`와 순서가 같아야 합니다.

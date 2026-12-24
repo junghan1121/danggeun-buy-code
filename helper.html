@@ -1153,7 +1153,7 @@
   <section class="lock-screen hidden" id="lock-screen" aria-labelledby="lock-title">
     <div class="lock-card card">
       <h2 class="lock-title" id="lock-title">🔒 대리인 보드</h2>
-      <p class="lock-desc">관리자 PIN을 입력해 주세요.</p>
+      <p class="lock-desc" id="lock-desc">관리자 PIN을 입력해 주세요.</p>
       <form class="lock-form" id="lock-form" novalidate autocomplete="off">
         <label class="hidden" for="lock-pin">관리자 PIN</label>
         <input class="lock-input" type="password" id="lock-pin" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="관리자 PIN" aria-describedby="lock-error">
@@ -1234,7 +1234,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-16"></script>
+<script src="shared.js?v=20261224-17"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1247,7 +1247,10 @@
      - 저장된 PIN이 없으면 잠금 화면만 보여 주고, 해제 전에는 요청 카드·시트 데이터를 그리지 않는다.
      - PIN 검증은 시트(Apps Script)의 action:"list" 응답으로 한다 — 틀리면 { ok:false, error:"unauthorized" }.
      - '이 기기에서 기억'(기본 체크)을 켜면 localStorage, 끄면 sessionStorage(탭을 닫으면 사라짐).
+     v23: 저장된 PIN이 있어도 서버 확인(ok)이 끝난 뒤에만 보드를 연다(확인 중에는 잠금 화면 + '확인 중…').
+     오답 5회면 서버가 { ok:false, error:"too_many_attempts", retryAfterSec }로 5분 잠근다.
      ===================================================================== */
+  const LOCKOUT_MSG = "시도 횟수를 초과했어요. 잠시 후 다시 입력해 주세요.";
   let unlocked = false;
   let unlocking = false;
   const lockScreenEl = $("lock-screen");
@@ -1258,6 +1261,7 @@
   const lockErrorEl = $("lock-error");
   const lockSubmitEl = $("lock-submit");
   const lockBtnEl = $("btn-lock");
+  const lockDescEl = $("lock-desc");
 
   function setLockError(msg) {
     if (!lockErrorEl) return;
@@ -1265,18 +1269,30 @@
     lockErrorEl.classList.toggle("hidden", !msg);
   }
 
-  function showLockScreen() {
+  /* opts.verifying=true면 저장된 PIN을 서버에 확인하는 중 — 잠금 화면을 유지한 채 '확인 중…'만 보여 준다. */
+  function showLockScreen(opts) {
+    const verifying = !!(opts && opts.verifying);
     unlocked = false;
     if (appBodyEl) appBodyEl.classList.add("hidden");
     if (lockBtnEl) lockBtnEl.classList.add("hidden");
-    if (lockScreenEl) lockScreenEl.classList.remove("hidden");
-    if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
-    if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+    if (lockScreenEl) {
+      lockScreenEl.classList.remove("hidden");
+      lockScreenEl.setAttribute("aria-busy", verifying ? "true" : "false");
+    }
+    if (lockSubmitEl) {
+      lockSubmitEl.disabled = verifying;
+      lockSubmitEl.textContent = verifying ? "확인 중…" : "잠금 해제";
+    }
+    if (lockInputEl) {
+      lockInputEl.disabled = verifying;
+      if (!verifying) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+    }
+    if (lockDescEl) lockDescEl.textContent = verifying ? "저장된 PIN을 확인하고 있어요." : "관리자 PIN을 입력해 주세요.";
   }
 
   function showBoard() {
     unlocked = true;
-    if (lockScreenEl) lockScreenEl.classList.add("hidden");
+    if (lockScreenEl) { lockScreenEl.classList.add("hidden"); lockScreenEl.setAttribute("aria-busy", "false"); }
     if (appBodyEl) appBodyEl.classList.remove("hidden");
     if (lockBtnEl) lockBtnEl.classList.remove("hidden");
     setLockError("");
@@ -1296,6 +1312,16 @@
     setLockError(message || "");
   }
 
+  /* 잠금 해제 성공 직후 — 보드 표시 + 동기화 상태 문구 + 밀린 변경 전송 */
+  function finishUnlock(res) {
+    renderBoard();
+    const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
+    setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
+    lastPullAt = Date.now();
+    // 밀려 있던 변경(대리인 보드에서 만든 상태·삭제)이 있으면 이어서 보낸다.
+    Dgr.flushPending().catch(() => {});
+  }
+
   /* 잠금 해제 — 서버 목록(list)이 ok로 돌아오면 PIN이 맞은 것 */
   async function tryUnlock(pinRaw) {
     if (unlocking) return;
@@ -1310,12 +1336,7 @@
         Dgr.setAdminPin(pin, !!(lockRememberEl && lockRememberEl.checked));
         if (lockInputEl) lockInputEl.value = "";
         showBoard();
-        renderBoard();
-        const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
-        setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
-        lastPullAt = Date.now();
-        // 밀려 있던 변경(대리인 보드에서 만든 상태·삭제)이 있으면 이어서 보낸다.
-        Dgr.flushPending().catch(() => {});
+        finishUnlock(res);
         return;
       }
       if (res && res.error === "unauthorized") {
@@ -1323,16 +1344,54 @@
         if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
         return;
       }
+      if (res && res.error === "too_many_attempts") {
+        setLockError(LOCKOUT_MSG);
+        if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+        return;
+      }
       setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
       unlocking = false;
       if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
+      if (lockInputEl) lockInputEl.disabled = false;
     }
   }
 
-  /* 상태·삭제 전송 결과 — unauthorized면 자동 잠금, 그 밖의 실패는 상태 줄 안내 */
+  /* v23: 저장된 PIN으로 자동 입장할 때도 서버 확인(ok)이 끝나기 전에는 보드를 열지 않는다.
+     - 확인 중에는 잠금 화면에 '확인 중…'만 보이고, 캐시된 요청 카드는 그리지 않는다.
+     - unauthorized면 저장 PIN을 지우고 잠금 화면 유지. 잠금 중(too_many_attempts)이면 안내만 표시.
+     - 네트워크·서버 장애로 확인 자체를 못 한 경우에만 이 기기 저장분만 보여 준다. */
+  async function verifySavedPin(pin) {
+    if (unlocking) return;
+    unlocking = true;
+    showLockScreen({ verifying: true });
+    setLockError("");
+    try {
+      const res = await Dgr.syncPull(pin);
+      if (res && res.ok) {
+        showBoard();
+        finishUnlock(res);
+        return;
+      }
+      if (res && res.error === "unauthorized") { lockNow("PIN이 맞지 않아요"); return; }
+      if (res && res.error === "too_many_attempts") { showLockScreen(); setLockError(LOCKOUT_MSG); return; }
+      /* 서버 확인 불가(오프라인·시간 초과·서버 오류): 이 기기에 저장된 데이터만 보여 준다. */
+      showBoard();
+      renderBoard();
+      setSyncStatus("시트에 연결하지 못했어요 · 이 기기 저장만 보여요");
+      lastPullAt = Date.now();
+    } finally {
+      unlocking = false;
+      if (lockScreenEl) lockScreenEl.setAttribute("aria-busy", "false");
+      if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
+      if (lockInputEl) lockInputEl.disabled = false;
+    }
+  }
+
+  /* 상태·삭제 전송 결과 — unauthorized·잠금이면 자동 잠금, 그 밖의 실패는 상태 줄 안내 */
   function onPushResult(res, failMsg) {
     if (res && res.error === "unauthorized") { lockNow("PIN이 맞지 않아요"); return; }
+    if (res && res.error === "too_many_attempts") { lockNow(LOCKOUT_MSG); return; }
     if (!res || !res.ok) setSyncStatus(failMsg);
   }
 
@@ -1360,6 +1419,10 @@
       lastPullAt = Date.now();
       if (res && res.error === "unauthorized") {
         lockNow("PIN이 맞지 않아요");
+        return;
+      }
+      if (res && res.error === "too_many_attempts") {
+        lockNow(LOCKOUT_MSG);
         return;
       }
       renderBoard();
@@ -2390,10 +2453,8 @@
   });
 
   if (Dgr.getAdminPin()) {
-    /* 이 기기에서 기억한 PIN이 있으면 바로 보드로 — 시트가 unauthorized를 주면 자동으로 다시 잠근다. */
-    showBoard();
-    renderBoard();
-    runSync(true);
+    /* v23: 저장된 PIN이 있어도 서버 확인(ok)이 끝나기 전에는 보드를 열지 않는다 — 확인 중에는 잠금 화면 유지. */
+    verifySavedPin(Dgr.getAdminPin());
   } else {
     showLockScreen();
   }

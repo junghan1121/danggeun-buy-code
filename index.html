@@ -710,6 +710,13 @@
     font-size: 14px;
     font-weight: 800;
   }
+  .issued-note {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--red);
+  }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .issued-steps { border-color: rgb(74 222 128 / .3); }
   }
@@ -975,6 +982,7 @@
         </li>
       </ol>
       <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
+      <p class="issued-note hidden" id="issued-note" role="alert"></p>
     </div>
   </section>
 
@@ -995,7 +1003,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-16"></script>
+<script src="shared.js?v=20261224-17"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1779,16 +1787,50 @@
     if (currentMeta.price) entry.price = currentMeta.price;
     if (currentMeta.image) entry.image = currentMeta.image;
     Dgr.saveItem(entry);
-    // 대리인 보드(다른 기기)에서도 보이도록 구글 시트로도 보낸다. 실패해도 로컬 발급·안내는 그대로 동작.
-    Dgr.pushAdd(entry).then(res => {
-      if (!res || !res.ok) console.warn("[sync] 요청을 시트로 보내지 못했어요", res && res.error);
-    });
     lastIssuedCode = code;
     lastIssuedEntry = entry;
     $("issued-code").textContent = code;
     $("issued-bank-code").textContent = `[ ${code} ]`;
     $("issued-chat-code").textContent = code;
+    const issuedNoteEl = $("issued-note");
+    if (issuedNoteEl) { issuedNoteEl.textContent = ""; issuedNoteEl.classList.add("hidden"); }
     $("issued-box").classList.remove("hidden");
+    // 대리인 보드(다른 기기)에서도 보이도록 구글 시트로도 보낸다. 실패해도 로컬 발급·안내는 그대로 동작.
+    // v23: 코드가 겹치면(duplicate_code) 새 코드로 최대 3회 자동 재발급해 배너·멘트·저장 항목을 새 코드로 갱신한다.
+    Dgr.pushAdd(entry, {
+      onCodeChange: (newCode) => {
+        entry.code = newCode;
+        $("issued-code").textContent = newCode;
+        $("issued-bank-code").textContent = `[ ${newCode} ]`;
+        $("issued-chat-code").textContent = newCode;
+        if (lastIssuedEntry && lastIssuedEntry.id === entry.id) {
+          lastIssuedEntry.code = newCode;
+          lastIssuedCode = newCode;
+          updateLiveMent();
+        }
+        renderMyRequests();
+      }
+    }).then(res => {
+      if (res && res.ok) {
+        if (res.reissued > 0) {
+          renderMyRequests();
+          Dgr.showToast("코드 중복으로 새 코드로 발급되었어요");
+        }
+        return;
+      }
+      if (res && res.gaveUp) {
+        /* 3회 재발급까지 모두 코드가 겹침 → 자동 재시도 중단(pendingSync=false) + 수동 재시도 안내 */
+        const note = $("issued-note");
+        if (note) {
+          note.textContent = "코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.";
+          note.classList.remove("hidden");
+        }
+        Dgr.showToast("코드가 계속 겹쳐 등록하지 못했어요");
+        renderMyRequests();
+        return;
+      }
+      console.warn("[sync] 요청을 시트로 보내지 못했어요", res && res.error);
+    });
 
     urlInput.value = "";
     itemInput.value = "";

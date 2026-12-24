@@ -472,7 +472,12 @@
       if (!res || !res.ok) return { ok: false, error: "http_" + (res ? res.status : 0) };
       let data;
       try { data = await res.json(); } catch { return { ok: false, error: "bad_payload" }; }
-      if (data && data.error === "unauthorized") return { ok: false, error: "unauthorized" };
+      /* v23: unauthorized·too_many_attempts 같은 서버 거절을 그대로 돌려준다(retryAfterSec 포함). */
+      if (data && data.ok === false && data.error) {
+        const out = { ok: false, error: String(data.error) };
+        if (data.retryAfterSec != null) out.retryAfterSec = Number(data.retryAfterSec) || 0;
+        return out;
+      }
       if (!data || !data.ok || !Array.isArray(data.items)) return { ok: false, error: "bad_payload" };
       const merged = mergeServerItems(data.items);
       return { ok: true, added: merged.added, updated: merged.updated, total: merged.total };
@@ -508,7 +513,7 @@
     if (first && first.ok) return first;
     /* v22: 서버가 JSON으로 대답한 거절(unauthorized·invalid_item·http_4xx/5xx 등)은 응답을 잃지 않게 그대로 돌려준다.
        no-cors 폴백은 CORS에 막혀 응답을 못 읽은 네트워크 오류일 때만 쓴다. */
-    const SERVER_ERRORS = ["unauthorized", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
+    const SERVER_ERRORS = ["unauthorized", "too_many_attempts", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
     const errText = String((first && first.error) || "");
     if (SERVER_ERRORS.indexOf(errText) >= 0 || /^http_[1-9]/.test(errText)) return first;
     const second = await send("no-cors");
@@ -532,21 +537,68 @@
     };
   }
 
-  /* 구매자: 요청 등록. 실패하면 pendingSync로 남겨 두고 다음 방문 때 다시 보낸다. */
-  async function pushAdd(item) {
+  /* v23: duplicate_code 자동 재발급 — 코드가 겹치면 기존·실패 코드를 뺀 다른 4자리 코드로 최대 3회 다시 보낸다. */
+  const MAX_CODE_REISSUE = 3;
+
+  function reissueCode(tried) {
+    const used = new Set();
+    if (tried) tried.forEach(c => used.add(String(c)));
+    for (const it of loadAllItems()) {
+      if (it && it.code != null && it.code !== "") used.add(String(it.code));
+    }
+    return String(genCode(used));
+  }
+
+  /* add 전송. duplicate_code면 새 코드로 바꿔 최대 MAX_CODE_REISSUE회까지 재전송한다.
+     - 코드가 바뀌면 localStorage 항목도 새 코드로 저장한다.
+     - 재발급까지 모두 duplicate_code면 pendingSync를 내려 멈춘다(영구 헛돌기 방지) + 결과에 gaveUp:true. */
+  async function sendAdd(item, onCodeChange) {
+    const cur = item;
+    const oldCode = String(cur.code == null ? "" : cur.code);
+    const tried = new Set();
+    if (oldCode) tried.add(oldCode);
+    let reissued = 0;
+    let res = await syncPost({ action: "add", item: itemToPayload(cur) });
+    while (res && !res.ok && res.error === "duplicate_code" && reissued < MAX_CODE_REISSUE) {
+      const next = reissueCode(tried);
+      tried.add(next);
+      cur.code = next;
+      cur.pendingSync = true;
+      cur.pendingAction = "add";
+      saveItem(cur);
+      reissued++;
+      res = await syncPost({ action: "add", item: itemToPayload(cur) });
+    }
+    if (reissued > 0 && typeof onCodeChange === "function") {
+      try { onCodeChange(cur.code, oldCode); } catch {}
+    }
+    const out = Object.assign({ ok: false, error: "network" }, res || {});
+    out.code = cur.code;
+    out.oldCode = oldCode;
+    out.reissued = reissued;
+    if (out.ok) {
+      cur.pendingSync = false;
+      cur.pendingAction = "";
+      cur.serverUpdatedAt = Date.now();
+      saveItem(cur);
+    } else if (out.error === "duplicate_code") {
+      cur.pendingSync = false;
+      cur.pendingAction = "";
+      saveItem(cur);
+      out.gaveUp = true;
+    }
+    return out;
+  }
+
+  /* 구매자: 요청 등록. 실패하면 pendingSync로 남겨 두고 다음 방문 때 다시 보낸다.
+     v23: duplicate_code면 새 코드로 최대 3회 자동 재발급·재전송하고, 그래도 겹치면 멈춘다. */
+  async function pushAdd(item, options) {
+    const opts = options || {};
     const cur = getItem(item.id) || item;
     cur.pendingSync = true;
     cur.pendingAction = "add";
     saveItem(cur);
-    const res = await syncPost({ action: "add", item: itemToPayload(item) });
-    if (res && res.ok) {
-      const after = getItem(item.id) || cur;
-      after.pendingSync = false;
-      after.pendingAction = "";
-      after.serverUpdatedAt = Date.now();
-      saveItem(after);
-    }
-    return res;
+    return sendAdd(cur, opts.onCodeChange);
   }
 
   /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) — v22: 관리자 PIN 필요 */
@@ -597,8 +649,8 @@
       const it = getItem(k.slice(PREFIX.length));
       if (!it || !it.pendingSync) continue;
       if (it.pendingAction === "add") {
-        const res = await syncPost({ action: "add", item: itemToPayload(it) });
-        if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
+        const res = await sendAdd(it, null);
+        if (res && res.ok) done++;
       } else if (it.pendingAction === "status") {
         if (!pin) continue;
         const res = await syncPost({ action: "status", pin, id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
@@ -704,6 +756,7 @@
     setAdminPin,
     clearAdminPin,
     SYNC_CONFIG: dgr_sync_config,
+    MAX_CODE_REISSUE,
     STATUS_META,
     REJECT_REASONS,
     normalizeReason,

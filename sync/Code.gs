@@ -19,6 +19,10 @@
  * v22: 관리자 PIN 잠금. ADMIN_PIN은 스크립트 속성(PropertiesService.getScriptProperties())의 ADMIN_PIN 키에만 저장하고
  *      코드·시트·저장소에 하드코딩하지 않는다. add(구매자 등록)만 공개, list·status·delete는 PIN 검증 필수.
  *      PIN은 응답·로그에 남기지 않는다(POST 본문으로 받고, GET ?pin= 도 같은 검증으로 보호).
+ * v23: PIN 오답 시도 제한 — CacheService에 pin_fail_count / pin_lock_until을 두고, 연속 5회 오답이면 5분간 잠근다
+ *      ({ ok:false, error:"too_many_attempts", retryAfterSec }). 잠금 중에는 올바른 PIN이어도 차단하고,
+ *      성공 시 실패 카운터를 즉시 초기화한다. GET 목록(JSONP 포함)도 같은 pinAuth_ 검증을 탄다.
+ *      add의 item.ts가 now-10분보다 오래됐거나 now+1분보다 미래면 서버 시각(now)으로 강제해 레이트 리밋 우회를 막는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화,
  *           관리자 PIN 상수 시간 비교(길이 + 모든 문자 OR 누적).
@@ -35,6 +39,12 @@ var RATE_WINDOW_MS = 10 * 60 * 1000;
 var RATE_MAX = 80;
 /* v22: 관리자 PIN은 이 스크립트의 '프로젝트 설정 → 스크립트 속성'에 ADMIN_PIN 키로만 저장한다. */
 var ADMIN_PIN_PROP = 'ADMIN_PIN';
+/* v23: PIN 오답 시도 제한 (CacheService 스크립트 캐시 — 모든 요청·배포 버전이 공유) */
+var PIN_MAX_FAILS = 5;
+var PIN_LOCK_MS = 5 * 60 * 1000;
+var PIN_FAIL_TTL_SEC = 10 * 60;
+var PIN_CACHE_FAIL_KEY = 'pin_fail_count';
+var PIN_CACHE_LOCK_KEY = 'pin_lock_until';
 
 /* 스크립트 속성에서 관리자 PIN 읽기 — 비어 있으면 '' (이때는 모든 관리자 요청을 거부한다). */
 function expectedPin_() {
@@ -69,6 +79,56 @@ function pinOk_(pin) {
   var given = String(pin).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!given || given.length > 32) return false;
   return safeEqual_(given, expected);
+}
+
+/* v23: PIN 검증 + 오답 시도 제한.
+   - 잠금 중(pin_lock_until > now)이면 올바른 PIN이어도 { ok:false, error:'too_many_attempts', retryAfterSec }로 차단.
+   - 연속 PIN_MAX_FAILS(5)회 오답이면 5분 잠금을 걸고 too_many_attempts를 돌려준다.
+   - 성공하면 실패 카운터·잠금을 즉시 지운다. 실패 카운터는 마지막 오답 후 10분이 지나면 스스로 사라진다.
+   반환: { ok:true } | { ok:false, error:'unauthorized' } | { ok:false, error:'too_many_attempts', retryAfterSec } */
+function pinAuth_(pin) {
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
+  var now = Date.now();
+  if (cache) {
+    var until = 0;
+    try { until = Number(cache.get(PIN_CACHE_LOCK_KEY)) || 0; } catch (e2) { until = 0; }
+    if (until > now) {
+      return { ok: false, error: 'too_many_attempts', retryAfterSec: Math.max(1, Math.ceil((until - now) / 1000)) };
+    }
+  }
+  if (pinOk_(pin)) {
+    if (cache) {
+      try { cache.remove(PIN_CACHE_FAIL_KEY); cache.remove(PIN_CACHE_LOCK_KEY); } catch (e3) {}
+    }
+    return { ok: true };
+  }
+  var fails = 0;
+  if (cache) {
+    try { fails = Number(cache.get(PIN_CACHE_FAIL_KEY)) || 0; } catch (e4) { fails = 0; }
+  }
+  fails += 1;
+  if (fails >= PIN_MAX_FAILS) {
+    if (cache) {
+      try {
+        cache.put(PIN_CACHE_LOCK_KEY, String(now + PIN_LOCK_MS), Math.ceil(PIN_LOCK_MS / 1000));
+        cache.remove(PIN_CACHE_FAIL_KEY);
+      } catch (e5) {}
+    }
+    return { ok: false, error: 'too_many_attempts', retryAfterSec: Math.ceil(PIN_LOCK_MS / 1000) };
+  }
+  if (cache) {
+    try { cache.put(PIN_CACHE_FAIL_KEY, String(fails), PIN_FAIL_TTL_SEC); } catch (e6) {}
+  }
+  return { ok: false, error: 'unauthorized' };
+}
+
+/* 수동 초기화용 — 편집기에서 한 번 실행하면 PIN 실패 카운터와 5분 잠금을 즉시 지운다. */
+function clearPinLock() {
+  var cache = CacheService.getScriptCache();
+  cache.remove(PIN_CACHE_FAIL_KEY);
+  cache.remove(PIN_CACHE_LOCK_KEY);
+  return 'pin_lock_cleared';
 }
 
 function sheet_() {
@@ -195,8 +255,10 @@ function doGet(e) {
     var p = (e && e.parameter) || {};
     var action = p.action || 'list';
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
-    /* v22: GET 목록 조회도 PIN 필수. PIN이 없거나 틀리면 시트를 읽지 않고 unauthorized. */
-    if (!pinOk_(p.pin)) return json_({ ok: false, error: 'unauthorized' }, cb);
+    /* v22: GET 목록 조회도 PIN 필수. PIN이 없거나 틀리면 시트를 읽지 않고 unauthorized.
+       v23: POST 경로와 같은 pinAuth_ 검증(오답 시도 제한)을 탄다. */
+    var authGet = pinAuth_(p.pin);
+    if (!authGet.ok) return json_(authGet, cb);
     return listResponse_(cb);
   } catch (err) {
     return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) }, cb);
@@ -209,14 +271,17 @@ function doPost(e) {
     var body = raw ? JSON.parse(raw) : {};
     var action = String(body.action || '');
 
-    /* v22: 목록 조회는 POST 본문의 pin으로 받는다 — PIN이 URL·쿼리 로그에 남지 않는다. */
+    /* v22: 목록 조회는 POST 본문의 pin으로 받는다 — PIN이 URL·쿼리 로그에 남지 않는다.
+       v23: pinAuth_로 오답 시도 제한 — 잠금 중에는 올바른 PIN도 too_many_attempts. */
     if (action === 'list') {
-      if (!pinOk_(body.pin)) return json_({ ok: false, error: 'unauthorized' });
+      var authList = pinAuth_(body.pin);
+      if (!authList.ok) return json_(authList);
       return listResponse_('');
     }
     /* v22: 관리자 동작(status·delete)은 PIN 검증을 통과해야만 잠금을 잡고 시트를 읽는다. */
     if (action === 'status' || action === 'delete') {
-      if (!pinOk_(body.pin)) return json_({ ok: false, error: 'unauthorized' });
+      var authAdmin = pinAuth_(body.pin);
+      if (!authAdmin.ok) return json_(authAdmin);
     } else if (action !== 'add') {
       return json_({ ok: false, error: 'unknown_action' });
     }
@@ -267,7 +332,8 @@ function add_(sh, rows, src, now) {
   if (recent >= RATE_MAX) return json_({ ok: false, error: 'rate_limited' });
 
   var ts = Number(src.ts);
-  if (!isFinite(ts) || ts <= 0 || ts > now + 60000) ts = now;
+  /* v23: 10분보다 오래됐거나 1분보다 미래인 ts는 서버 시각으로 강제(오래된 ts로 add 레이트 리밋 우회 방지). */
+  if (!isFinite(ts) || ts < now - RATE_WINDOW_MS || ts > now + 60000) ts = now;
   var tip = Number(src.tip);
   if (!isFinite(tip) || tip < 0 || tip > 100000) tip = 0;
   tip = Math.floor(tip);
