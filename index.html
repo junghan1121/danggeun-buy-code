@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <title>당근 바로구매 요청 · 구매코드 발급</title>
-<meta name="description" content="연락처·카톡·외부 링크 없이, 당근 공식 바로구매 오픈과 구매코드만 안내하는 1페이지 요청 웹앱. 시/도·시/군/구·읍/면/동 선택으로 구매자·판매자 지역을 고르고 상품명과 구매코드를 바로 받아 보세요.">
+<meta name="description" content="연락처·카톡·외부 링크 없이, 당근 공식 바로구매 오픈과 구매코드만 안내하는 1페이지 요청 웹앱. 상품 링크만 붙여넣으면 상품명·가격·판매자 지역을 자동으로 채워 구매코드를 바로 받아요.">
 <meta property="og:title" content="당근 바로구매 요청 · 구매코드 발급">
 <meta property="og:description" content="연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내하는 테스트용 웹앱.">
 <meta property="og:type" content="website">
@@ -28,19 +28,20 @@
     --fill-strong: #E6E9EF;
     --text: #111214;
     --quiet: #5C626B;
-    --faint: #8C929C;
+    --faint: #7C828C;
     --key: #111214;
     --on-key: #FFFFFF;
     --green: #15803D;
     --green-bg: #E8F5EC;
-    --amber: #A16207;
-    --amber-bg: #FEF6E0;
+    --amber: #92400E;
+    --amber-bg: #FEF3D7;
     --red: #B91C1C;
     --red-bg: #FDECEC;
     --blue: #1D4ED8;
     --blue-bg: #EBF2FF;
-    --orange: #D95E00;
+    --orange: #B34E00;
     --orange-bg: #FFF1E6;
+    --point: #FF6F0F;
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -55,7 +56,7 @@
       --fill-strong: rgb(255 255 255 / .14);
       --text: #F4F5F7;
       --quiet: #B0B5BF;
-      --faint: #787E8A;
+      --faint: #8F96A1;
       --key: #F4F5F7;
       --on-key: #111214;
       --green: #4ADE80;
@@ -68,6 +69,7 @@
       --blue-bg: rgb(96 165 250 / .14);
       --orange: #FF9A4D;
       --orange-bg: rgb(255 111 15 / .16);
+      --point: #FF6F0F;
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -80,7 +82,7 @@
     --fill-strong: rgb(255 255 255 / .14);
     --text: #F4F5F7;
     --quiet: #B0B5BF;
-    --faint: #787E8A;
+    --faint: #8F96A1;
     --key: #F4F5F7;
     --on-key: #111214;
     --green: #4ADE80;
@@ -93,6 +95,7 @@
     --blue-bg: rgb(96 165 250 / .14);
     --orange: #FF9A4D;
     --orange-bg: rgb(255 111 15 / .16);
+    --point: #FF6F0F;
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -113,92 +116,69 @@
   .wrap {
     max-width: 720px;
     margin: 0 auto;
-    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+    padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
     display: grid;
-    gap: 14px;
+    gap: 12px;
   }
 
-  /* Header */
+  /* Header — 한 줄 */
   .app-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 6px 2px 2px;
-  }
-  .app-header > div { min-width: 0; }
-  .eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--orange);
-    letter-spacing: 0.01em;
-    margin-bottom: 4px;
-  }
-  .eyebrow::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #FF6F0F;
-    flex: 0 0 auto;
+    padding: 2px 4px;
   }
   h1 {
     margin: 0;
-    font-size: 24px;
+    font-size: 21px;
     font-weight: 800;
     letter-spacing: -0.03em;
     line-height: 1.25;
   }
-  .subtitle {
-    margin: 6px 0 0;
-    font-size: 13px;
-    color: var(--quiet);
-    line-height: 1.5;
-  }
-  .subtitle strong { color: var(--text); }
   .theme-btn {
     appearance: none;
     flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: 1px solid var(--border);
     background: var(--card);
     color: var(--quiet);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
     cursor: pointer;
     box-shadow: var(--shadow);
     transition: transform .12s ease-out, color .15s ease-out;
   }
-  .theme-btn:active { transform: scale(.97); }
+  .theme-btn:active { transform: scale(.95); }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
 
   /* Cards */
   .card {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--r-card);
-    padding: 18px;
+    padding: 16px;
     display: grid;
-    gap: 14px;
+    gap: 12px;
     box-shadow: var(--shadow);
   }
-  .card-head { display: grid; gap: 4px; }
   .card-title {
     margin: 0;
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 800;
     letter-spacing: -0.02em;
-  }
-  .card-desc {
-    margin: 0;
-    font-size: 13px;
-    color: var(--quiet);
-    line-height: 1.45;
   }
 
   /* Form */
@@ -230,6 +210,88 @@
   input::placeholder { color: var(--faint); }
   input:focus { box-shadow: 0 0 0 2px var(--key); }
 
+  .url-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+  }
+  .url-row input { flex: 1 1 auto; }
+  .btn-paste {
+    appearance: none;
+    flex: 0 0 auto;
+    border: 0;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: var(--r-part);
+    background: var(--fill-strong);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform .12s ease-out;
+  }
+  .btn-paste:active { transform: scale(.97); }
+
+  /* 요약 카드 (아이디어 2) */
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--fill);
+    border-radius: 14px;
+    padding: 10px 10px 10px 14px;
+    min-width: 0;
+  }
+  .summary-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .summary-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .summary-title.is-quiet { color: var(--quiet); font-weight: 600; }
+  .summary-meta {
+    font-size: 13px;
+    color: var(--quiet);
+    line-height: 1.4;
+    font-weight: 500;
+  }
+  .summary-meta.is-quiet { color: var(--quiet); font-weight: 500; }
+  .btn-edit {
+    appearance: none;
+    flex: 0 0 auto;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--fill-strong);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .12s ease-out;
+  }
+  .btn-edit:active { transform: scale(.97); }
+  .edit-panel {
+    display: grid;
+    gap: 12px;
+    padding-top: 2px;
+  }
+
   /* Region picker (시/도 → 시/군/구 → 읍/면/동) */
   .region-selects {
     display: grid;
@@ -247,7 +309,7 @@
     border: 0;
     border-radius: var(--r-part);
     background-color: var(--fill);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238C929C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237C828C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
     background-size: 14px;
@@ -261,7 +323,7 @@
     cursor: pointer;
   }
   select option { color: var(--text); background: var(--card); }
-  select.is-placeholder { color: var(--faint); }
+  select.is-placeholder { color: var(--quiet); }
   select:disabled { opacity: .5; cursor: default; }
   select:focus { box-shadow: 0 0 0 2px var(--key); }
   @media (min-width: 560px) {
@@ -269,10 +331,53 @@
     .region-selects select:first-child { grid-column: auto; }
   }
 
-  .chips {
+  /* 내 지역 1줄 접기 */
+  .my-region { min-width: 0; }
+  .region-line {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+    min-height: 44px;
+    padding: 0 2px 0 4px;
+  }
+  .region-line-label {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+  .region-line-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .btn-link {
+    appearance: none;
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--orange);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-link:active { background: var(--fill); }
+
+  /* 수고비 4열 한 줄 */
+  .tip-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    min-width: 0;
   }
   .chip {
     appearance: none;
@@ -281,10 +386,11 @@
     color: var(--text);
     font: inherit;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
     min-height: 44px;
-    padding: 0 14px;
-    border-radius: 999px;
+    padding: 0 2px;
+    border-radius: 12px;
+    white-space: nowrap;
     cursor: pointer;
     transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
   }
@@ -294,7 +400,36 @@
     color: var(--on-key);
   }
 
+  /* 표준 멘트 접기 */
+  .ment-details { min-width: 0; }
+  .ment-details summary {
+    list-style: none;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 6px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+    cursor: pointer;
+    border-radius: 10px;
+  }
+  .ment-details summary::-webkit-details-marker { display: none; }
+  .ment-details summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    margin-right: 6px;
+    transition: transform .15s ease-out;
+  }
+  .ment-details[open] summary::after { transform: rotate(-135deg); }
   .preview-box {
+    margin-top: 4px;
     background: var(--fill);
     border-radius: var(--r-part);
     padding: 12px 14px;
@@ -335,11 +470,11 @@
   .btn-soft {
     appearance: none;
     border: 0;
-    background: var(--fill);
+    background: var(--card);
     color: var(--text);
     font: inherit;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
     min-height: 44px;
     border-radius: var(--r-part);
     padding: 0 12px;
@@ -360,11 +495,11 @@
     gap: 8px;
   }
 
-  /* Auto-extract hint under 상품명 */
+  /* Auto-extract hint */
   .item-hint {
     margin: 0;
     font-size: 12px;
-    color: var(--faint);
+    color: var(--quiet);
     line-height: 1.5;
     font-weight: 400;
   }
@@ -389,6 +524,10 @@
     line-height: 1.1;
     color: var(--green);
   }
+  .issued-desc {
+    font-size: 13px;
+    line-height: 1.5;
+  }
   .form-error {
     color: var(--red);
     font-size: 13px;
@@ -396,26 +535,95 @@
     margin: 0;
   }
 
+  /* 내 요청 (아이디어 3) */
+  .my-requests { gap: 10px; }
+  .my-req-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .my-req-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .my-req-count {
+    font-size: 12px;
+    color: var(--quiet);
+    font-weight: 500;
+  }
+  .req-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .req-row {
+    appearance: none;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .15s ease-out;
+  }
+  .req-row:active { transform: scale(.99); background: var(--fill-strong); }
+  .req-code {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--orange);
+    background: var(--orange-bg);
+    border-radius: 8px;
+    padding: 4px 8px;
+    line-height: 1.3;
+  }
+  .req-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .req-status {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 4px 9px;
+    line-height: 1.3;
+  }
+  .st-waiting { background: var(--amber-bg); color: var(--amber); }
+  .st-asking { background: var(--blue-bg); color: var(--blue); }
+  .st-opened { background: var(--green-bg); color: var(--green); }
+  .st-closed { background: var(--red-bg); color: var(--red); }
+
   /* Footer */
   .disclaimer {
     display: grid;
-    gap: 6px;
-    padding: 6px 4px 0;
+    gap: 2px;
+    padding: 2px 4px 0;
   }
   .disclaimer p { margin: 0; }
   .disclaimer .main-line {
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--quiet);
     line-height: 1.55;
-  }
-  .disclaimer .note {
-    font-size: 12px;
-    color: var(--faint);
-    line-height: 1.5;
-  }
-  .footer-link {
-    padding-top: 4px;
   }
   .footer-link a {
     display: inline-flex;
@@ -425,7 +633,6 @@
     font-weight: 600;
     color: var(--quiet);
     text-decoration: none;
-    border-bottom: 1px solid transparent;
   }
   .footer-link a:hover { color: var(--text); }
   .footer-link a:active { color: var(--text); }
@@ -454,14 +661,13 @@
     transform: translateX(-50%) translateY(0);
   }
 
-  button:focus-visible, a:focus-visible {
+  button:focus-visible, a:focus-visible, summary:focus-visible {
     outline: 2px solid var(--key);
     outline-offset: 2px;
   }
 
   @media (max-width: 480px) {
-    .card { padding: 16px; }
-    h1 { font-size: 22px; }
+    h1 { font-size: 20px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition-duration: 0.01ms !important; }
@@ -471,102 +677,130 @@
 <body>
 <div class="wrap">
   <header class="app-header">
-    <div>
-      <div class="eyebrow">당근 바로구매 도우미</div>
-      <h1>당근 바로구매 요청</h1>
-      <p class="subtitle">당근 바로구매 요청 · 구매코드 발급</p>
-    </div>
+    <h1>당근 바로구매 요청</h1>
     <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
-      <span id="theme-label">다크 모드</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/>
+      </svg>
+      <span id="theme-label" class="sr-only">다크 모드</span>
     </button>
   </header>
 
   <!-- New Request -->
   <section class="card" aria-labelledby="req-title">
-    <div class="card-head">
-      <h2 class="card-title" id="req-title">새 바로구매 요청 올리기</h2>
-      <p class="card-desc">당근 상품 링크를 붙여넣으면 상품명과 판매자 지역을 자동으로 채워 드려요.</p>
-    </div>
+    <h2 class="card-title sr-only" id="req-title">새 바로구매 요청 올리기</h2>
 
     <div class="field">
       <label for="f-url">당근 상품 링크</label>
-      <input id="f-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.daangn.com/kr/buy-sell/...">
+      <div class="url-row">
+        <input id="f-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.daangn.com/...">
+        <button type="button" class="btn-paste" id="btn-paste">붙여넣기</button>
+      </div>
       <p id="url-hint" class="item-hint hidden" aria-live="polite"></p>
     </div>
 
+    <div id="summary-card" class="summary hidden" aria-live="polite">
+      <div class="summary-main">
+        <div class="summary-title" id="sum-title"></div>
+        <div class="summary-meta" id="sum-meta"></div>
+      </div>
+      <button type="button" class="btn-edit" id="btn-edit" aria-expanded="false" aria-controls="edit-panel">수정</button>
+    </div>
+
+    <div id="edit-panel" class="edit-panel hidden">
+      <div class="field">
+        <label for="f-item">상품명</label>
+        <input id="f-item" type="text" autocomplete="off" placeholder="예: 쏘렌토 MQ4 순정 루프랙">
+        <p id="item-hint" class="item-hint hidden" aria-live="polite"></p>
+      </div>
+
+      <div class="field region-group" role="group" aria-labelledby="to-region-label">
+        <label id="to-region-label" for="f-to-sido">판매자 지역</label>
+        <div class="region-selects">
+          <select id="f-to-sido" aria-label="판매자 지역 시/도" disabled>
+            <option value="">시/도 선택</option>
+          </select>
+          <select id="f-to-sgg" aria-label="판매자 지역 시/군/구" disabled>
+            <option value="">시/군/구 선택</option>
+          </select>
+          <select id="f-to-emd" aria-label="판매자 지역 읍/면/동" disabled>
+            <option value="">읍/면/동 선택</option>
+          </select>
+        </div>
+        <input id="f-to-custom" class="hidden" type="text" autocomplete="off" aria-label="판매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 수송동)">
+        <p id="to-region-hint" class="item-hint hidden" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="my-region">
+      <div id="my-region-row" class="region-line hidden">
+        <span class="region-line-label">내 지역</span>
+        <span id="my-region-text" class="region-line-value"></span>
+        <button type="button" class="btn-link" id="btn-change-region">변경</button>
+      </div>
+      <div id="my-region-editor" class="field region-group" role="group" aria-labelledby="from-region-label">
+        <label id="from-region-label" for="f-from-sido">내 지역</label>
+        <div class="region-selects">
+          <select id="f-from-sido" aria-label="내 지역 시/도" disabled>
+            <option value="">시/도 선택</option>
+          </select>
+          <select id="f-from-sgg" aria-label="내 지역 시/군/구" disabled>
+            <option value="">시/군/구 선택</option>
+          </select>
+          <select id="f-from-emd" aria-label="내 지역 읍/면/동" disabled>
+            <option value="">읍/면/동 선택</option>
+          </select>
+        </div>
+        <input id="f-from-custom" class="hidden" type="text" autocomplete="off" aria-label="내 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 침산1동)">
+      </div>
+    </div>
+
     <div class="field">
-      <label for="f-item">상품명</label>
-      <input id="f-item" type="text" autocomplete="off" placeholder="예: 쏘렌토 MQ4 순정 루프랙">
-      <p id="item-hint" class="item-hint hidden" aria-live="polite"></p>
-    </div>
-
-    <div class="field region-group" role="group" aria-labelledby="from-region-label">
-      <label id="from-region-label" for="f-from-sido">구매자 지역</label>
-      <div class="region-selects">
-        <select id="f-from-sido" aria-label="구매자 지역 시/도" disabled>
-          <option value="">시/도 선택</option>
-        </select>
-        <select id="f-from-sgg" aria-label="구매자 지역 시/군/구" disabled>
-          <option value="">시/군/구 선택</option>
-        </select>
-        <select id="f-from-emd" aria-label="구매자 지역 읍/면/동" disabled>
-          <option value="">읍/면/동 선택</option>
-        </select>
-      </div>
-      <input id="f-from-custom" class="hidden" type="text" autocomplete="off" aria-label="구매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 침산1동)">
-    </div>
-
-    <div class="field region-group" role="group" aria-labelledby="to-region-label">
-      <label id="to-region-label" for="f-to-sido">판매자 지역</label>
-      <div class="region-selects">
-        <select id="f-to-sido" aria-label="판매자 지역 시/도" disabled>
-          <option value="">시/도 선택</option>
-        </select>
-        <select id="f-to-sgg" aria-label="판매자 지역 시/군/구" disabled>
-          <option value="">시/군/구 선택</option>
-        </select>
-        <select id="f-to-emd" aria-label="판매자 지역 읍/면/동" disabled>
-          <option value="">읍/면/동 선택</option>
-        </select>
-      </div>
-      <input id="f-to-custom" class="hidden" type="text" autocomplete="off" aria-label="판매자 지역 직접 입력" placeholder="동네 이름 직접 입력 (예: 수송동)">
-      <p id="to-region-hint" class="item-hint hidden" aria-live="polite"></p>
-    </div>
-
-    <div class="field">
-      <label>판매자에게 제안할 수고비 (택배·포장비)</label>
-      <div class="chips" id="tip-chips" role="group" aria-label="수고비 선택">
-        <button type="button" class="chip" data-tip="0" aria-pressed="true">기존 가격 그대로</button>
-        <button type="button" class="chip" data-tip="3000" aria-pressed="false">+3,000원</button>
-        <button type="button" class="chip" data-tip="5000" aria-pressed="false">+5,000원</button>
-        <button type="button" class="chip" data-tip="10000" aria-pressed="false">+10,000원</button>
+      <label id="tip-label">수고비 (택배·포장비)</label>
+      <div class="tip-grid" id="tip-chips" role="group" aria-labelledby="tip-label">
+        <button type="button" class="chip" data-tip="0" aria-pressed="true" aria-label="수고비 없음, 기존 가격 그대로">없음</button>
+        <button type="button" class="chip" data-tip="3000" aria-pressed="false" aria-label="수고비 3,000원 추가">+3천</button>
+        <button type="button" class="chip" data-tip="5000" aria-pressed="false" aria-label="수고비 5,000원 추가">+5천</button>
+        <button type="button" class="chip" data-tip="10000" aria-pressed="false" aria-label="수고비 10,000원 추가">+1만</button>
       </div>
     </div>
 
-    <div class="preview-box">
-      <div class="preview-cap">대리인이 판매자에게 보낼 표준 멘트 미리보기</div>
-      <div id="live-ment" class="ment-live"></div>
-      <div class="preview-cap" style="margin-top:4px;font-weight:400;">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
-    </div>
+    <details class="ment-details" id="ment-details">
+      <summary>멘트 보기</summary>
+      <div class="preview-box">
+        <div class="preview-cap">대리인이 판매자에게 보낼 표준 멘트</div>
+        <div id="live-ment" class="ment-live"></div>
+        <div class="preview-cap" style="margin-top:4px;font-weight:400;">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
+      </div>
+    </details>
 
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
-    <button type="button" class="btn-primary" id="btn-submit">요청 등록하고 구매코드 받기</button>
+    <button type="button" class="btn-primary" id="btn-submit">구매코드 받기</button>
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <div class="issued-code" id="issued-code">A72</div>
-      <div style="font-size:13px;line-height:1.5;">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
-      <div class="actions" style="margin-top:6px;">
+      <div class="issued-desc">판매자가 <strong>바로구매</strong>를 열면 결제 후 이 코드를 채팅으로 보내세요. 다른 사람한테 잘못 파는 걸 막아 줍니다.</div>
+      <div class="actions" style="margin-top:2px;">
         <button type="button" class="btn-soft" id="btn-copy-code">구매코드 복사</button>
         <button type="button" class="btn-soft" id="btn-copy-issued">멘트 복사</button>
       </div>
     </div>
   </section>
 
+  <!-- 내 요청 상태 (아이디어 3) -->
+  <section class="card my-requests hidden" id="my-requests" aria-labelledby="my-req-title">
+    <div class="my-req-head">
+      <h2 id="my-req-title">내 요청</h2>
+      <span class="my-req-count" id="my-req-count"></span>
+    </div>
+    <ul class="req-list" id="my-req-list"></ul>
+  </section>
+
   <footer class="disclaimer">
-    <p class="main-line">테스트용 1페이지 웹앱 · 연락처·카톡·외부 링크 없이 당근 공식 바로구매 + 구매코드만 안내 · 같은 브라우저 기준 연동</p>
-    <p class="note">요청 내역은 이 브라우저의 저장소(localStorage)에만 남고 서버로 보내지 않아요. 당근마켓 공식 서비스가 아닌 테스트용 도구입니다.</p>
+    <p class="main-line">테스트용 · 연락처 전달 없이 공식 바로구매+구매코드만 · localStorage 저장</p>
     <p class="footer-link"><a href="helper.html">대리인 전용 페이지 열기 →</a></p>
   </footer>
 </div>
@@ -580,6 +814,8 @@
   const $ = (id) => document.getElementById(id);
 
   Dgr.initTheme();
+
+  const MY_REGION_KEY = "dgr_my_region";
 
   /* ---------- region picker (시/도 → 시/군/구 → 읍/면/동) ---------- */
   const CUSTOM = "__custom__";
@@ -687,11 +923,33 @@
         }
         return true;
       },
+      reset() {
+        silent = true;
+        try {
+          sido.value = "";
+          syncPlaceholder(sido);
+          sgg.innerHTML = "";
+          sgg.append(new Option("시/군/구 선택", ""));
+          sgg.disabled = true;
+          syncPlaceholder(sgg);
+          emd.innerHTML = "";
+          emd.append(new Option("읍/면/동 선택", ""));
+          emd.disabled = true;
+          syncPlaceholder(emd);
+          custom.value = "";
+          custom.classList.add("hidden");
+        } finally {
+          silent = false;
+        }
+      },
       getValue() {
         if (!sido.value || !sgg.value || !emd.value) return "";
         const dong = emd.value === CUSTOM ? custom.value.trim() : emd.value;
         if (!dong) return "";
         return `${sido.value} ${sgg.value} ${dong}`;
+      },
+      getParts() {
+        return { sido: sido.value, sgg: sgg.value, emd: emd.value, custom: custom.value.trim() };
       },
       focusFirstMissing() {
         if (!sido.value) return sido.focus();
@@ -705,6 +963,44 @@
   const fromPicker = makeRegionPicker("from");
   const toPicker = makeRegionPicker("to");
 
+  /* ---------- 내 지역 자동 기억 + 1줄 접기 ---------- */
+  const myRegionRow = $("my-region-row");
+  const myRegionEditor = $("my-region-editor");
+  const myRegionText = $("my-region-text");
+
+  function collapseMyRegion(text) {
+    myRegionText.textContent = text;
+    myRegionRow.classList.remove("hidden");
+    myRegionEditor.classList.add("hidden");
+  }
+  function expandMyRegion() {
+    myRegionRow.classList.add("hidden");
+    myRegionEditor.classList.remove("hidden");
+  }
+  function saveMyRegion() {
+    const val = fromPicker.getValue();
+    if (!val) return;
+    const p = fromPicker.getParts();
+    Dgr.storageSet(MY_REGION_KEY, JSON.stringify({ text: val, sido: p.sido, sgg: p.sgg, emd: p.emd, custom: p.custom }));
+    collapseMyRegion(val);
+  }
+  function restoreMyRegion() {
+    const raw = Dgr.storageGet(MY_REGION_KEY);
+    if (!raw) return;
+    let saved = null;
+    try { saved = JSON.parse(raw); } catch { saved = null; }
+    if (!saved || typeof saved !== "object" || !saved.sido || !saved.sgg || !saved.emd) return;
+    fromPicker.applyRegion(saved, saved.custom || "");
+    const val = fromPicker.getValue();
+    if (val) collapseMyRegion(saved.text || val);
+  }
+  $("btn-change-region").addEventListener("click", () => {
+    expandMyRegion();
+    $("f-from-sido").focus();
+  });
+  $("f-from-emd").addEventListener("change", () => { if (fromPicker.getValue()) saveMyRegion(); });
+  $("f-from-custom").addEventListener("change", () => { if (fromPicker.getValue()) saveMyRegion(); });
+
   const regionsReady = fetch("regions.json")
     .then((res) => {
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -714,6 +1010,7 @@
       REGIONS = data;
       fromPicker.enable(data);
       toPicker.enable(data);
+      restoreMyRegion();
       return data;
     })
     .catch(() => {
@@ -722,12 +1019,61 @@
       err.classList.remove("hidden");
     });
 
-  /* ---------- auto-extract 상품명 from Danggeun URL ---------- */
+  /* ---------- auto-extract 상품명 from Danggeun URL + 요약 카드 ---------- */
   let itemSource = ""; // "" (비어 있음) | "auto" (링크에서 자동 채움) | "manual" (사용자가 직접 수정)
   const itemInput = $("f-item");
   const urlInput = $("f-url");
   const itemHint = $("item-hint");
   const urlHint = $("url-hint");
+  const summaryCard = $("summary-card");
+  const sumTitle = $("sum-title");
+  const sumMeta = $("sum-meta");
+  const editPanel = $("edit-panel");
+  const btnEdit = $("btn-edit");
+
+  function setEditPanel(open) {
+    editPanel.classList.toggle("hidden", !open);
+    btnEdit.setAttribute("aria-expanded", String(open));
+    btnEdit.textContent = open ? "접기" : "수정";
+  }
+  btnEdit.addEventListener("click", () => {
+    const willOpen = editPanel.classList.contains("hidden");
+    setEditPanel(willOpen);
+    if (willOpen) itemInput.focus();
+  });
+
+  let summaryUrl = "";
+  let currentMeta = { url: "", loading: false, ok: false, price: "", region: "" };
+
+  function renderSummary() {
+    if (!summaryUrl) { summaryCard.classList.add("hidden"); return; }
+    summaryCard.classList.remove("hidden");
+
+    const titleText = itemInput.value.trim();
+    if (titleText) {
+      sumTitle.textContent = titleText;
+      sumTitle.classList.remove("is-quiet");
+    } else if (currentMeta.loading) {
+      sumTitle.textContent = "상품 정보를 불러오는 중…";
+      sumTitle.classList.add("is-quiet");
+    } else {
+      sumTitle.textContent = "상품명을 입력해 주세요";
+      sumTitle.classList.add("is-quiet");
+    }
+
+    const regionText = toPicker.getValue() || currentMeta.region || "";
+    const price = currentMeta.price || "";
+    if (price || regionText) {
+      sumMeta.textContent = [price, regionText].filter(Boolean).join(" · ");
+      sumMeta.classList.remove("is-quiet");
+    } else if (currentMeta.loading) {
+      sumMeta.textContent = "판매자 정보를 불러오는 중…";
+      sumMeta.classList.add("is-quiet");
+    } else {
+      sumMeta.textContent = "가격·지역 정보를 불러오지 못했어요. 수정에서 직접 입력해 주세요.";
+      sumMeta.classList.add("is-quiet");
+    }
+  }
 
   function showItemHint(text, isAuto) {
     itemHint.textContent = text;
@@ -777,26 +1123,47 @@
       hideUrlHint();
     }
 
-    if (res.status === "ok") {
-      if (itemSource !== "manual") {
-        itemInput.value = res.title;
-        itemSource = "auto";
-        showItemHint("링크에서 상품명을 자동으로 불러왔어요.", true);
-      } else {
-        // 사용자가 직접 수정한 이름은 덮어쓰지 않아요.
-        hideItemHint();
+    if (res.status === "ok" || res.status === "short") {
+      const isNew = cleanUrl !== summaryUrl;
+      if (isNew) {
+        summaryUrl = cleanUrl;
+        currentMeta = { url: cleanUrl, loading: true, ok: false, price: "", region: "" };
+        if (itemSource === "auto") {
+          itemInput.value = "";
+          itemSource = "";
+          hideItemHint();
+        }
+        if (!toPicker.isTouched()) toPicker.reset();
+        hideRegionHint();
+        setEditPanel(false);
       }
-      scheduleMetaLookup(cleanUrl);
-    } else if (res.status === "short") {
-      showItemHint("짧은 링크예요. 판매자 정보와 함께 상품명을 불러와요.", false);
-      scheduleMetaLookup(cleanUrl);
+
+      if (res.status === "ok") {
+        if (itemSource !== "manual") {
+          itemInput.value = res.title;
+          itemSource = "auto";
+          showItemHint("링크에서 상품명을 자동으로 불러왔어요.", true);
+        } else {
+          // 사용자가 직접 수정한 이름은 덮어쓰지 않아요.
+          hideItemHint();
+        }
+      } else {
+        // short
+        showItemHint("짧은 링크예요. 판매자 정보와 함께 상품명을 불러와요.", false);
+      }
+
+      renderSummary();
+      if (isNew || (!currentMeta.loading && !currentMeta.ok)) scheduleMetaLookup(cleanUrl);
     } else {
+      summaryUrl = "";
+      currentMeta = { url: "", loading: false, ok: false, price: "", region: "" };
       hideItemHint();
       cancelMetaLookup();
+      renderSummary();
     }
   }
 
-  /* ---------- 판매자 지역·정확한 상품명: Cloudflare Worker 프록시 호출 ----------
+  /* ---------- 판매자 지역·정확한 상품명·가격: Cloudflare Worker 프록시 호출 ----------
      bupumfinder·Vultr 서버와 완전히 분리된 별도 Cloudflare Workers(무료 플랜)에서 동작한다.
      Worker 소스: worker/index.js  |  GitHub Pages는 당근 HTML을 직접 읽을 수 없어 대신 읽어 온다. */
   const META_WORKER_URL = "https://danggeun-meta-proxy.faction-ami.workers.dev/";
@@ -934,10 +1301,22 @@
     return "https://" + s;
   }
 
+  function lookupFailed() {
+    currentMeta.loading = false;
+    currentMeta.ok = false;
+    currentMeta.price = "";
+    currentMeta.region = "";
+    showRegionHint("판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.", false);
+    if (!toPicker.isTouched() && !toPicker.getValue()) setEditPanel(true);
+    renderSummary();
+  }
+
   function lookupDanggeunMeta(rawUrl) {
     const target = Dgr.extractDanggeunUrl(rawUrl) || absoluteDanggeunUrl(rawUrl);
     if (!target) return;
-    regionsReady.catch(() => {});
+    currentMeta.loading = true;
+    currentMeta.ok = false;
+    renderSummary();
     const seq = ++metaSeq;
     if (metaAbort) { try { metaAbort.abort(); } catch (_) {} }
     metaAbort = typeof AbortController === "function" ? new AbortController() : null;
@@ -948,12 +1327,18 @@
       signal: metaAbort ? metaAbort.signal : undefined
     })
       .then((res) => res.json().catch(() => null).then((body) => ({ res, body })))
-      .then(({ body }) => {
+      .then(async ({ body }) => {
+        if (seq !== metaSeq) return;
+        await regionsReady.catch(() => {});
         if (seq !== metaSeq) return;
         if (!body || !body.ok) {
-          showRegionHint("판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.", false);
+          lookupFailed();
           return;
         }
+        currentMeta.loading = false;
+        currentMeta.ok = true;
+        currentMeta.price = body.price || "";
+        currentMeta.region = body.region || "";
         // 상품명을 Worker가 읽은 정확한 제목으로 다듬는다 (사용자가 직접 고친 경우는 그대로 둠)
         if (body.title && itemSource !== "manual") {
           itemInput.value = body.title;
@@ -962,6 +1347,7 @@
         }
         if (toPicker.isTouched()) {
           showRegionHint("판매자 지역은 직접 선택한 값 그대로 둘게요.", false);
+          renderSummary();
           return;
         }
         const parts = body.regionParts && (body.regionParts.sido || body.regionParts.sgg || body.regionParts.emd)
@@ -982,12 +1368,14 @@
               : "판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.",
             false
           );
+          setEditPanel(true);
         }
+        renderSummary();
       })
       .catch((err) => {
         if (err && err.name === "AbortError") return;
         if (seq !== metaSeq) return;
-        showRegionHint("판매자 지역을 자동으로 못 읽어왔어요. 아래에서 직접 선택해 주세요.", false);
+        lookupFailed();
       });
   }
 
@@ -1006,10 +1394,42 @@
   urlInput.addEventListener("paste", () => setTimeout(handleUrlChange, 0));
   urlInput.addEventListener("blur", handleUrlChange);
 
+  /* 아이디어 1: 붙여넣기 원탭 버튼 */
+  $("btn-paste").addEventListener("click", async () => {
+    let text = "";
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+        throw new Error("unsupported");
+      }
+      text = await navigator.clipboard.readText();
+    } catch (_) {
+      Dgr.showToast("입력칸을 길게 눌러 붙여넣어 주세요.");
+      urlInput.focus();
+      return;
+    }
+    text = String(text || "").trim();
+    if (!text) {
+      Dgr.showToast("클립보드가 비어 있어요.");
+      urlInput.focus();
+      return;
+    }
+    urlInput.value = text;
+    handleUrlChange();
+    if (!summaryUrl) Dgr.showToast("당근 상품 링크가 아니에요.");
+  });
+
   itemInput.addEventListener("input", () => {
     itemSource = itemInput.value.trim() ? "manual" : "";
     if (itemSource === "manual") hideItemHint();
+    renderSummary();
   });
+
+  // 판매자 지역을 직접 바꾸면 요약 카드의 지역 줄도 바로 맞춘다.
+  ["f-to-sido", "f-to-sgg", "f-to-emd"].forEach((id) => {
+    $(id).addEventListener("change", renderSummary);
+  });
+  $("f-to-custom").addEventListener("input", renderSummary);
+  $("f-to-custom").addEventListener("change", renderSummary);
 
   /* ---------- tip chips ---------- */
   let selectedTip = 0;
@@ -1024,6 +1444,60 @@
       });
       updateLiveMent();
     });
+  });
+
+  /* ---------- 아이디어 3: 내 요청 상태 한눈에 보기 ---------- */
+  const REQ_STATUS_LABEL = { waiting: "대기", asking: "문의 중", opened: "열림!", closed: "거절됨" };
+
+  function renderMyRequests() {
+    const card = $("my-requests");
+    const list = $("my-req-list");
+    let items = [];
+    try {
+      items = Dgr.loadAllItems().filter(x => !x.sample && !x.isExample).slice(0, 5);
+    } catch (_) {
+      items = [];
+    }
+    if (!items.length) {
+      card.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    card.classList.remove("hidden");
+    $("my-req-count").textContent = `${items.length}건 · 탭하면 코드 복사`;
+    list.innerHTML = "";
+    for (const it of items) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "req-row";
+      btn.setAttribute("aria-label", `구매코드 ${it.code || ""} 복사 · ${it.item || "당근 상품 바로구매 요청"}`);
+
+      const code = document.createElement("span");
+      code.className = "req-code";
+      code.textContent = it.code || "---";
+
+      const name = document.createElement("span");
+      name.className = "req-name";
+      name.textContent = it.item || "당근 상품 바로구매 요청";
+
+      const st = document.createElement("span");
+      const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
+      st.className = "req-status st-" + key;
+      st.textContent = REQ_STATUS_LABEL[key];
+
+      btn.append(code, name, st);
+      btn.addEventListener("click", () => {
+        if (it.code) Dgr.copyWithToast(it.code, `구매코드 ${it.code} 복사됨`);
+      });
+      li.append(btn);
+      list.append(li);
+    }
+  }
+  window.addEventListener("storage", renderMyRequests);
+  window.addEventListener("focus", renderMyRequests);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) renderMyRequests();
   });
 
   /* ---------- submit new request ---------- */
@@ -1046,12 +1520,20 @@
       return;
     }
     if (!fromRegion || !toRegion) {
-      err.textContent = "구매자 지역과 판매자 지역을 시/도 → 시/군/구 → 읍/면/동까지 모두 선택해 주세요. (목록에 없는 동네는 '직접 입력'에 적어 주세요.)";
+      err.textContent = "내 지역과 판매자 지역을 시/도 → 시/군/구 → 읍/면/동까지 모두 선택해 주세요. (목록에 없는 동네는 '직접 입력'에 적어 주세요.)";
       err.classList.remove("hidden");
-      (!fromRegion ? fromPicker : toPicker).focusFirstMissing();
+      if (!fromRegion) {
+        expandMyRegion();
+        $("f-from-sido").focus();
+      } else {
+        setEditPanel(true);
+        toPicker.focusFirstMissing();
+      }
       return;
     }
     err.classList.add("hidden");
+
+    if (fromRegion) saveMyRegion();
 
     const existing = new Set(Dgr.loadAllItems().map(x => x.code));
     const code = Dgr.genCode(existing);
@@ -1069,6 +1551,7 @@
       status: "waiting",
       createdAt
     };
+    if (currentMeta.price) entry.price = currentMeta.price;
     Dgr.saveItem(entry);
     lastIssuedMent = Dgr.buildMent(entry);
     lastIssuedCode = code;
@@ -1080,8 +1563,15 @@
     itemSource = "";
     extractedFromShareText = false;
     lastCleanUrl = "";
+    summaryUrl = "";
+    currentMeta = { url: "", loading: false, ok: false, price: "", region: "" };
+    cancelMetaLookup();
     hideItemHint();
     hideUrlHint();
+    hideRegionHint();
+    setEditPanel(false);
+    renderSummary();
+    renderMyRequests();
 
     Dgr.showToast(`구매코드 ${code} 발급됨`);
     try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
@@ -1096,6 +1586,8 @@
 
   /* ---------- init ---------- */
   updateLiveMent();
+  renderSummary();
+  renderMyRequests();
 })();
 </script>
 </body>
