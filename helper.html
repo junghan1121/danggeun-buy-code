@@ -740,11 +740,11 @@
 
   /* 카톡 전달 — 모바일은 공유 시트(navigator.share), PC·미지원은 문구 복사 폴백 */
   async function shareItemToKakao(item) {
-    const code = String(item.code == null ? "" : item.code).trim() || "0000";
     const text = buildHelperShareText(item);
     if (typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: `[바로구매 요청 · ${code}]`, text });
+        // title을 따로 넘기면 안드로이드(카톡)가 "title - text"로 합쳐 제목이 두 번 붙으므로 text만 넘김
+        await navigator.share({ text });
         return;
       } catch (err) {
         if (err && err.name === "AbortError") return; // 사용자가 공유 창을 닫음
