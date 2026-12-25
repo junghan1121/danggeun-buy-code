@@ -65,10 +65,11 @@ function allowedEmails_() {
   return out;
 }
 
-/* v28: 토큰 검증 실패를 실행 로그에만 짧게 남긴다(토큰·이메일 원문은 남기지 않음). */
+/* v28: 토큰 검증 실패를 실행 로그에만 짧게 남긴다(토큰·이메일 원문은 남기지 않음).
+   응답에는 원인 코드(reason)만 붙인다 — 허용 명단·토큰 값은 담지 않는다. */
 function tokenFail_(reason, detail) {
   try { console.error('google_token_check_failed: ' + reason + (detail ? ' · ' + String(detail).slice(0, 160) : '')); } catch (e) {}
-  return { ok: false, error: 'unauthorized' };
+  return { ok: false, error: 'unauthorized', reason: String(reason || '') };
 }
 
 /* v28: Google Sign-In ID 토큰 검증.
