@@ -984,14 +984,14 @@
           <span class="ment-head-desc">판매자에게 대신 이렇게 보내요</span>
         </div>
         <div id="live-ment" class="ment-live"></div>
-        <div class="ment-foot">중개 수수료: 1,000원 선입금 · 실패 시 전액 환불</div>
+        <div class="ment-foot">무료 테스트 중 · 수수료 0원</div>
       </div>
     </details>
 
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
     <button type="button" class="btn-primary" id="btn-submit">바로구매 요청하기</button>
-    <p class="fee-note" id="fee-note">중개 수수료 1,000원 · 실패 시 전액 환불</p>
+    <p class="fee-note" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
@@ -999,7 +999,7 @@
       <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">1</span>
-          <span class="issued-step-text"><span class="issued-step-tail"><strong>중개 수수료 1,000원</strong></span> 입금 시 <span class="issued-step-tail"><strong>받는 분 통장 표시</strong></span>에 <span class="issued-step-tail"><span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력</span><span class="issued-step-note"><strong>실패 시 전액 환불</strong></span></span>
+          <span class="issued-step-text"><span class="issued-step-tail"><strong>무료 테스트 중 (수수료 0원)</strong></span> · <span class="issued-step-tail">확인 코드 <span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span></span></span>
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">2</span>
@@ -1755,7 +1755,7 @@
   });
 
   /* 페이지를 열거나 다시 볼 때, 이 기기에 못 보낸 요청(pending add)을 시트로 다시 보낸다.
-     v22: 구매자 페이지는 관리자 PIN이 없으므로 시트 목록(action=list)은 부르지 않는다.
+     v22: 구매자 페이지는 관리자 잠금이 없으므로 시트 목록(action=list)은 부르지 않는다.
      '내 요청'은 이 기기 localStorage에 있는 요청만 보여 준다. (실패해도 기존 화면 그대로) */
   let lastSyncAt = 0;
   let syncInFlight = false;
