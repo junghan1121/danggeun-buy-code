@@ -727,6 +727,16 @@
     font-weight: 600;
     margin: 0;
   }
+  /* 중개 수수료 한 줄 안내 (요청 버튼 바로 아래) */
+  .fee-note {
+    margin: -5px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--quiet);
+    text-align: center;
+  }
 
   /* 내 요청 (아이디어 3) */
   .my-requests { gap: 10px; min-width: 0; }
@@ -956,13 +966,14 @@
           <span class="ment-head-desc">판매자에게 대신 이렇게 보내요</span>
         </div>
         <div id="live-ment" class="ment-live"></div>
-        <div class="ment-foot">수수료: 테스트 기간 0원 (정식 오픈 시 1,000~3,000원 선결제 · 실패 시 전액 환불)</div>
+        <div class="ment-foot">중개 수수료: 1,000원 선입금 · 실패 시 전액 환불</div>
       </div>
     </details>
 
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
     <button type="button" class="btn-primary" id="btn-submit">바로구매 요청하기</button>
+    <p class="fee-note" id="fee-note">중개 수수료 1,000원 · 실패 시 전액 환불</p>
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
@@ -970,7 +981,7 @@
       <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">1</span>
-          <span class="issued-step-text">수수료 입금 시 <strong>받는 분 통장 표시</strong>에 <span class="issued-step-tail"><span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력</span></span>
+          <span class="issued-step-text"><span class="issued-step-tail"><strong>중개 수수료 1,000원</strong></span> 입금 시 <span class="issued-step-tail"><strong>받는 분 통장 표시</strong></span>에 <span class="issued-step-tail"><span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span> 입력</span><span class="issued-step-note"><strong>실패 시 전액 환불</strong></span></span>
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">2</span>
