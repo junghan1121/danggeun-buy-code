@@ -226,6 +226,39 @@
   }
   .account-btn:hover { color: var(--text); }
   .account-btn:active { transform: scale(.97); }
+  /* v29: 역할 배지(관리자/대리인) + 담당 지역 pill + 로그아웃 — 보드 상단 한 줄 */
+  .identity-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .identity-row .account-btn { margin-left: auto; min-height: 34px; }
+  .role-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .role-badge[data-role="admin"] { background: var(--blue-bg); color: var(--blue); }
+  .role-badge[data-role="agent"] { background: var(--green-bg); color: var(--green); }
+  .region-pill {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
 
   /* v28: Google 로그인 잠금 화면 — 서버 확인 전에는 보드(app-body)를 숨긴다 */
   .app-body { display: contents; }
@@ -1138,7 +1171,6 @@
       <p class="subtitle">구매자 페이지에서 올린 요청이 여기에 모여요. 다른 기기에서 올린 요청도 구글 시트로 불러와요.</p>
     </div>
     <div class="header-actions">
-      <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
       <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
         <span id="theme-label">다크 모드</span>
       </button>
@@ -1159,6 +1191,12 @@
   </section>
 
   <div class="app-body hidden" id="app-body">
+  <!-- v29: 로그인한 계정의 역할 배지 + 담당 지역 + 로그아웃 -->
+  <div class="identity-row" id="identity-row">
+    <span class="role-badge hidden" id="role-badge"></span>
+    <span class="region-pill hidden" id="region-pill"></span>
+    <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
+  </div>
   <div class="filter-row" role="group" aria-label="상태 필터">
     <button type="button" class="chip" data-filter="all" aria-pressed="true">전체 <span class="chip-n">0</span></button>
     <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기 <span class="chip-n">0</span></button>
@@ -1225,7 +1263,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261225-28"></script>
+<script src="shared.js?v=20261225-29"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1249,6 +1287,8 @@
   let googleReady = false;
   let googleButtonRendered = false;
   let signedEmail = "";
+  /* v29: 서버(whoami)가 돌려준 권한 문맥 — 화면 표시용이며 보안 판단은 항상 서버가 한다. */
+  let auth = null;
   const lockScreenEl = $("lock-screen");
   const appBodyEl = $("app-body");
   const googleSlotEl = $("google-signin");
@@ -1259,6 +1299,8 @@
   const googleRetryEl = $("google-retry");
   const logoutBtnEl = $("btn-logout");
   const accountEmailEl = $("account-email");
+  const roleBadgeEl = $("role-badge");
+  const regionPillEl = $("region-pill");
 
   function setLockError(msg) {
     if (!lockErrorEl) return;
@@ -1276,6 +1318,47 @@
     if (accountEmailEl) accountEmailEl.textContent = short;
     logoutBtnEl.title = signedEmail + " · 로그아웃";
     logoutBtnEl.classList.remove("hidden");
+  }
+
+  /* v29: whoami 응답 { email, role, name, regions } → 메모리 권한 문맥. role 이 없으면 최소 권한(agent)으로 본다. */
+  function setAuthFromWho(who, token) {
+    const w = who || {};
+    const email = String(w.email || Dgr.getTokenEmail(token) || "").toLowerCase();
+    const role = w.role === "admin" ? "admin" : "agent";
+    let regions = [];
+    if (role === "admin") regions = ["*"];
+    else if (Array.isArray(w.regions)) regions = w.regions.map(r => String(r)).filter(Boolean);
+    else if (typeof w.regions === "string") regions = w.regions.split(",").map(r => r.trim()).filter(Boolean);
+    auth = { email: email, role: role, name: String(w.name || (role === "admin" ? "관리자" : "대리인")), regions: regions };
+    signedEmail = email;
+    return auth;
+  }
+  function isAdminRole() { return !!(auth && auth.role === "admin"); }
+  function agentRegionsText() {
+    if (!auth || !Array.isArray(auth.regions)) return "";
+    return auth.regions.join(" · ");
+  }
+
+  /* v29: 역할에 따라 역할 배지·담당 지역·대리인 관리 패널을 보이거나 숨긴다. */
+  function applyRoleUi() {
+    const admin = isAdminRole();
+    if (roleBadgeEl) {
+      roleBadgeEl.classList.toggle("hidden", !auth);
+      if (auth) {
+        roleBadgeEl.textContent = admin ? "관리자" : "대리인";
+        roleBadgeEl.dataset.role = admin ? "admin" : "agent";
+        roleBadgeEl.title = auth.name || "";
+      }
+    }
+    if (regionPillEl) {
+      const showRegion = !!auth && !admin;
+      regionPillEl.classList.toggle("hidden", !showRegion);
+      regionPillEl.textContent = showRegion ? ("담당 지역: " + (agentRegionsText() || "없음")) : "";
+    }
+    if (elAgentsPanel) {
+      elAgentsPanel.classList.toggle("hidden", !admin);
+      if (!admin) elAgentsPanel.open = false;
+    }
   }
 
   /* 잠금 화면 표시. opts.busy=true면 계정 확인 중(버튼 숨김 + '확인 중…'), opts.retry/switch면 해당 버튼 표시. */
@@ -1305,6 +1388,7 @@
     if (appBodyEl) appBodyEl.classList.remove("hidden");
     setLockError("");
     setAccountLabel(signedEmail);
+    applyRoleUi();
   }
 
   /* 로그아웃 — 토큰을 지우고 잠금 화면으로. 보드에 그려 둔 카드·건수도 바로 비운다. */
@@ -1318,7 +1402,9 @@
     reasonOpenId = null;
     setSyncStatus("요청 불러오는 중…");
     signedEmail = "";
+    auth = null;
     setAccountLabel("");
+    applyRoleUi();
     showLockScreen();
     setLockError(message || "");
   }
@@ -1333,6 +1419,7 @@
 
   /* 잠금 해제 성공 직후 — 보드 표시 + 동기화 상태 문구 + 밀린 변경 전송 */
   function finishUnlock(res) {
+    renderAgents();
     renderBoard();
     const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
     setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
@@ -1352,7 +1439,7 @@
       const who = await Dgr.whoami(token);
       if (who && who.ok) {
         Dgr.setIdToken(token);
-        signedEmail = String(who.email || Dgr.getTokenEmail(token) || "").toLowerCase();
+        setAuthFromWho(who, token);
         const res = await Dgr.syncPull(token);
         if (res && res.ok) {
           showBoard();
@@ -1406,7 +1493,7 @@
     try {
       const who = await Dgr.whoami(token);
       if (who && who.ok) {
-        signedEmail = String(who.email || Dgr.getTokenEmail(token) || "").toLowerCase();
+        setAuthFromWho(who, token);
         const res = await Dgr.syncPull(token);
         if (res && res.ok) {
           showBoard();
@@ -1448,11 +1535,31 @@
     }
   }
 
-  /* 상태·삭제 전송 결과 — unauthorized·forbidden_email 이면 자동 로그아웃, 그 밖의 실패는 상태 줄 안내 */
-  function onPushResult(res, failMsg) {
+  /* 상태·삭제 전송 결과 — unauthorized·forbidden_email 이면 자동 로그아웃, 권한·지역 거절은 안내 + 되돌림 */
+  function onPushResult(res, failMsg, itemId) {
     if (res && res.error === "unauthorized") { lockNow(EXPIRED_MSG); return; }
     if (res && res.error === "forbidden_email") { lockNow(FORBIDDEN_MSG); return; }
+    if (res && res.error === "forbidden_role") {
+      Dgr.showToast("관리자만 할 수 있는 작업이에요");
+      setSyncStatus("관리자만 삭제할 수 있어요.");
+      revertFromServer(itemId);
+      return;
+    }
+    if (res && res.error === "forbidden_region") {
+      Dgr.showToast("담당 지역의 요청만 처리할 수 있어요");
+      setSyncStatus("담당 지역 밖의 요청은 바꿀 수 없어요.");
+      revertFromServer(itemId);
+      return;
+    }
     if (!res || !res.ok) setSyncStatus(failMsg);
+  }
+
+  /* v29: 서버가 권한·지역 거절을 돌려주면 이 기기에 먼저 바꾼 값을 서버 값으로 되돌린다. */
+  function revertFromServer(itemId) {
+    if (!itemId) return;
+    Dgr.storageRemove(Dgr.PREFIX + itemId);
+    Dgr.storageRemove(Dgr.DELETED_PREFIX + itemId);
+    Dgr.syncPull().then(r => { if (r && r.ok) renderBoard(); }).catch(() => {});
   }
 
   /* ---------- Google Identity Services ---------- */
@@ -2115,6 +2222,8 @@
   }
 
   function renderAgents() {
+    /* v29: 대리인 관리 패널은 관리자 화면 전용 — 대리인에게는 다른 대리인의 오픈카톡 링크·관리 UI 를 보이지 않는다. */
+    if (!isAdminRole()) { if (elAgentsList) elAgentsList.innerHTML = ""; return; }
     const agents = loadAgents();
     if (confirmDeleteAgentId && !agents.some(a => a.id === confirmDeleteAgentId)) confirmDeleteAgentId = null;
     if (editingAgentId && !agents.some(a => a.id === editingAgentId)) resetAgentForm();
@@ -2255,14 +2364,25 @@
   }
 
   function renderBoard() {
-    const items = Dgr.loadAllItems();
-    const agents = loadAgents();
+    let items = Dgr.loadAllItems();
+    /* v29: 대리인은 담당 지역과 일치하는 요청만 보여 준다(서버가 이미 거르지만, 이 기기 저장소에 남은
+       다른 지역 요청이 화면에 보이지 않도록 같은 규칙으로 한 번 더 거른다). */
+    if (!isAdminRole()) {
+      const allowedRegions = auth && Array.isArray(auth.regions) ? auth.regions : [];
+      items = items.filter(x => Dgr.matchesRegions(x && x.toRegion, allowedRegions));
+    }
+    const agents = isAdminRole() ? loadAgents() : [];
     renderChipCounts(items);
     const list = $("request-list");
     const filtered = activeFilter === "all" ? items : items.filter(x => x.status === activeFilter);
 
     if (!filtered.length) {
-      list.innerHTML = `<div class="card"><div class="empty">해당 상태의 요청이 아직 없어요.</div></div>`;
+      if (!isAdminRole() && activeFilter === "all") {
+        const regionText = agentRegionsText() || "담당 지역";
+        list.innerHTML = `<div class="card"><div class="empty">아직 <strong>${Dgr.escapeHtml(regionText)}</strong>에 들어온 요청이 없어요.<br>담당 지역의 새 요청이 들어오면 여기에 보여요.</div></div>`;
+      } else {
+        list.innerHTML = `<div class="card"><div class="empty">해당 상태의 요청이 아직 없어요.</div></div>`;
+      }
       return;
     }
 
@@ -2344,7 +2464,8 @@
         </div>
       `;
       // 판매 지역 바로 아래 — 시/도 > 시/군/구 2단계 자동 매칭(대리인 관리에서 등록한 담당 지역 기준)
-      info.appendChild(buildMatchRow(item, agents));
+      // v29: 대리인 화면에는 다른 대리인 배정 칩(오픈카톡 링크)을 보이지 않는다.
+      if (isAdminRole()) info.appendChild(buildMatchRow(item, agents));
       const metaLine = document.createElement("div");
       metaLine.className = "item-meta";
       const elapsed = item.sample ? "" : formatElapsed(item.ts, Date.now());
@@ -2432,7 +2553,7 @@
           Dgr.showToast(`상태 변경: ${BOARD_STATUS_LABEL[st] || Dgr.STATUS_META[st].label}`);
           if (!item.sample) {
             Dgr.pushStatus(item).then(res => {
-              onPushResult(res, "상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+              onPushResult(res, "상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도", item.id);
             });
           }
         });
@@ -2465,7 +2586,7 @@
             Dgr.showToast(next ? `거절 사유: ${next}` : "거절 사유 해제됨");
             if (!item.sample) {
               Dgr.pushStatus(item).then(res => {
-                onPushResult(res, "거절 사유를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+                onPushResult(res, "거절 사유를 시트로 보내지 못했어요 · 새로고침 때 다시 시도", item.id);
               });
             }
           });
@@ -2486,47 +2607,50 @@
         card.appendChild(noticeBtn);
       }
 
-      /* 삭제 — 카드 우측 하단의 작은 보조 줄. 누르면 확인 줄이 펼쳐진다(취소/삭제). */
-      if (confirmDeleteId === item.id) {
-        const crow = document.createElement("div");
-        crow.className = "confirm-row";
-        crow.innerHTML = `<span>이 요청을 삭제할까요?</span>`;
-        const cbtns = document.createElement("div");
-        cbtns.className = "confirm-btns";
-        const no = document.createElement("button");
-        no.type = "button";
-        no.className = "btn-soft";
-        no.textContent = "취소";
-        no.addEventListener("click", () => { confirmDeleteId = null; renderBoard(); });
-        const yes = document.createElement("button");
-        yes.type = "button";
-        yes.className = "btn-soft btn-danger";
-        yes.textContent = "삭제";
-        yes.addEventListener("click", () => {
-          Dgr.deleteItem(item.id);
-          confirmDeleteId = null;
-          renderBoard();
-          Dgr.showToast("삭제됨");
-          if (!item.sample) {
-            Dgr.pushDelete(item.id).then(res => {
-              onPushResult(res, "삭제를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
-            });
-          }
-        });
-        cbtns.append(no, yes);
-        crow.appendChild(cbtns);
-        card.appendChild(crow);
-      } else {
-        const drow = document.createElement("div");
-        drow.className = "del-row";
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "del-link";
-        del.textContent = "이 요청 삭제";
-        del.setAttribute("aria-label", `요청 ${item.code} 삭제`);
-        del.addEventListener("click", () => { confirmDeleteId = item.id; renderBoard(); });
-        drow.appendChild(del);
-        card.appendChild(drow);
+      /* 삭제 — 카드 우측 하단의 작은 보조 줄. 누르면 확인 줄이 펼쳐진다(취소/삭제).
+         v29: 삭제는 관리자 전용이므로 대리인 화면에서는 이 영역 자체를 그리지 않는다. */
+      if (isAdminRole()) {
+        if (confirmDeleteId === item.id) {
+          const crow = document.createElement("div");
+          crow.className = "confirm-row";
+          crow.innerHTML = `<span>이 요청을 삭제할까요?</span>`;
+          const cbtns = document.createElement("div");
+          cbtns.className = "confirm-btns";
+          const no = document.createElement("button");
+          no.type = "button";
+          no.className = "btn-soft";
+          no.textContent = "취소";
+          no.addEventListener("click", () => { confirmDeleteId = null; renderBoard(); });
+          const yes = document.createElement("button");
+          yes.type = "button";
+          yes.className = "btn-soft btn-danger";
+          yes.textContent = "삭제";
+          yes.addEventListener("click", () => {
+            Dgr.deleteItem(item.id);
+            confirmDeleteId = null;
+            renderBoard();
+            Dgr.showToast("삭제됨");
+            if (!item.sample) {
+              Dgr.pushDelete(item.id).then(res => {
+                onPushResult(res, "삭제를 시트로 보내지 못했어요 · 새로고침 때 다시 시도", item.id);
+              });
+            }
+          });
+          cbtns.append(no, yes);
+          crow.appendChild(cbtns);
+          card.appendChild(crow);
+        } else {
+          const drow = document.createElement("div");
+          drow.className = "del-row";
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "del-link";
+          del.textContent = "이 요청 삭제";
+          del.setAttribute("aria-label", `요청 ${item.code} 삭제`);
+          del.addEventListener("click", () => { confirmDeleteId = item.id; renderBoard(); });
+          drow.appendChild(del);
+          card.appendChild(drow);
+        }
       }
 
       list.appendChild(card);

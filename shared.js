@@ -276,8 +276,7 @@
     return { parts: [first, sgg, emd], raw };
   }
 
-  /* variant: "buyer"(차분한 슬레이트·블루) | "seller"(당근 오렌지 강조). 값은 escapeHtml로 안전하게 넣는다. */
-  function regionTagsHtml(regionStr, variant) {
+  /* variant: "buyer"(차분한 슬레이트·블루) | "seller"(당근 오렌지 강조). 값은 escapeHtml로 안전하게 넣는다. */  function regionTagsHtml(regionStr, variant) {
     const kind = variant === "seller" ? "seller" : "buyer";
     const parsed = parseRegionParts(regionStr);
     const list = parsed.parts.length ? parsed.parts : [parsed.raw || "미분류"];
@@ -287,6 +286,89 @@
       html += `<span class="rtag">${escapeHtml(p)}</span>`;
     });
     return `<span class="rtag-group rtag-${kind}">${html}</span>`;
+  }
+
+  /* ---------- v29: 담당 지역 매칭 (서버 Code.gs matchesAgentRegions 와 같은 규칙의 화면용 사본) ----------
+     보안 경계는 서버(list·status)다. 여기는 이 기기 localStorage 에 남아 있는 다른 지역 요청까지
+     대리인 화면에서 한 번 더 걸러 보여 주기 위한 표시용 필터다. */
+  const SIDO_CANON = {
+    "서울특별시": "서울", "서울": "서울", "서울시": "서울",
+    "부산광역시": "부산", "부산": "부산", "부산시": "부산",
+    "대구광역시": "대구", "대구": "대구", "대구시": "대구",
+    "인천광역시": "인천", "인천": "인천", "인천시": "인천",
+    "대전광역시": "대전", "대전": "대전", "대전시": "대전",
+    "울산광역시": "울산", "울산": "울산", "울산시": "울산",
+    "세종특별자치시": "세종", "세종시": "세종", "세종": "세종",
+    "경기도": "경기", "경기": "경기",
+    "강원특별자치도": "강원", "강원도": "강원", "강원": "강원",
+    "충청북도": "충북", "충북": "충북",
+    "충청남도": "충남", "충남": "충남",
+    "전북특별자치도": "전북", "전라북도": "전북", "전북": "전북",
+    "전남광주통합특별시": "전남광주", "전남광주": "전남광주", "광주전남": "전남광주",
+    "광주광역시": "전남광주", "광주": "전남광주", "전라남도": "전남광주", "전남": "전남광주",
+    "경상북도": "경북", "경북": "경북",
+    "경상남도": "경남", "경남": "경남",
+    "제주특별자치도": "제주", "제주도": "제주", "제주": "제주"
+  };
+  function normRegionText(s) {
+    let t = String(s == null ? "" : s);
+    try { t = t.normalize("NFC"); } catch {}
+    return t.replace(/[>\u203A\u3009\uFF1E\/\\|·•,]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function sidoCanon(token) {
+    const t = normRegionText(token);
+    return t && Object.prototype.hasOwnProperty.call(SIDO_CANON, t) ? SIDO_CANON[t] : "";
+  }
+  function parseRegionList(agentRegions) {
+    const out = [];
+    const push = (raw) => {
+      const s = String(raw == null ? "" : raw).trim();
+      if (!s) return;
+      if (s === "*") { if (out.indexOf("*") < 0) out.push("*"); return; }
+      const t = normRegionText(s);
+      if (t && out.indexOf(t) < 0) out.push(t);
+    };
+    if (Array.isArray(agentRegions)) agentRegions.forEach(push);
+    else String(agentRegions == null ? "" : agentRegions).split(/[,;\n\r]+/).forEach(push);
+    return out;
+  }
+  function parseItemRegion(regionStr) {
+    const text = normRegionText(regionStr);
+    if (!text) return null;
+    const tokens = text.split(" ");
+    const sido = sidoCanon(tokens[0]);
+    return sido ? { sido, rest: tokens.slice(1) } : { sido: "", rest: tokens };
+  }
+  function parseAgentRegion(text) {
+    const tokens = normRegionText(text).split(" ");
+    if (!tokens.length || !tokens[0]) return null;
+    const sido = sidoCanon(tokens[0]);
+    return sido ? { sido, rest: tokens.slice(1) } : { sido: "", rest: tokens };
+  }
+  function isTokenPrefix(prefix, tokens) {
+    if (prefix.length > tokens.length) return false;
+    for (let i = 0; i < prefix.length; i++) if (prefix[i] !== tokens[i]) return false;
+    return true;
+  }
+  /* 판매 지역이 담당 지역 목록(문자열 "대구 수성구, 경북 경주시" 또는 배열)에 들어가는지. '*' 는 전체. */
+  function matchesRegions(regionStr, agentRegions) {
+    const regions = parseRegionList(agentRegions);
+    if (!regions.length) return false;
+    if (regions.indexOf("*") >= 0) return true;
+    const item = parseItemRegion(regionStr);
+    if (!item) return false;
+    for (const r of regions) {
+      const entry = parseAgentRegion(r);
+      if (!entry) continue;
+      if (entry.sido) {
+        if (item.sido !== entry.sido) continue;
+        if (!entry.rest.length) return true;
+        if (isTokenPrefix(entry.rest, item.rest)) return true;
+      } else if (entry.rest.length >= 2) {
+        if (isTokenPrefix(entry.rest, item.rest)) return true;
+      }
+    }
+    return false;
   }
 
   /* ---------- clipboard (navigator.clipboard → execCommand fallback) ---------- */
@@ -539,12 +621,15 @@
     if (first && first.ok) return first;
     /* v22: 서버가 JSON으로 대답한 거절(unauthorized·invalid_item·http_4xx/5xx 등)은 응답을 잃지 않게 그대로 돌려준다.
        no-cors 폴백은 CORS에 막혀 응답을 못 읽은 네트워크 오류일 때만 쓴다. */
-    const SERVER_ERRORS = ["unauthorized", "forbidden_email", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
+    const SERVER_ERRORS = ["unauthorized", "forbidden_email", "forbidden_role", "forbidden_region", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
     const errText = String((first && first.error) || "");
     if (SERVER_ERRORS.indexOf(errText) >= 0 || /^http_[1-9]/.test(errText)) return first;
     const second = await send("no-cors");
     return second && second.ok ? second : first;
   }
+
+  /* v29: 다시 보내도 결과가 같은 거절(권한·지역·없는 요청) — 밀린 변경 표시를 지워 무한 재시도를 막는다. */
+  const PERMANENT_ERRORS = ["forbidden_email", "forbidden_role", "forbidden_region", "invalid_item", "not_found"];
 
   function itemToPayload(item) {
     return {
@@ -644,17 +729,24 @@
       after.pendingAction = "";
       after.serverUpdatedAt = Date.now();
       saveItem(after);
+    } else if (res && PERMANENT_ERRORS.indexOf(String(res.error)) >= 0) {
+      /* v29: 권한·지역 거절 등은 다시 보내도 같으므로 밀린 변경 표시를 지운다. */
+      const after = getItem(item.id) || cur;
+      after.pendingSync = false;
+      after.pendingAction = "";
+      saveItem(after);
     }
     return res;
   }
 
-  /* 대리인: 삭제 — v28: Google ID 토큰 필요 */
+  /* 대리인: 삭제 — v28: Google ID 토큰 필요 (v29: 서버는 관리자만 허용 — agent 는 forbidden_role) */
   async function pushDelete(id, idToken) {
     const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
     if (!token) return { ok: false, error: "unauthorized" };
     storageSet(PENDING_DEL_PREFIX + id, "1");
     const res = await syncPost({ action: "delete", id_token: token, id });
     if (res && res.ok) storageRemove(PENDING_DEL_PREFIX + id);
+    else if (res && PERMANENT_ERRORS.indexOf(String(res.error)) >= 0) storageRemove(PENDING_DEL_PREFIX + id);
     return res;
   }
 
@@ -670,6 +762,7 @@
         const id = k.slice(PENDING_DEL_PREFIX.length);
         const res = await syncPost({ action: "delete", id_token: token, id });
         if (res && res.ok) { storageRemove(k); done++; }
+        else if (res && PERMANENT_ERRORS.indexOf(String(res.error)) >= 0) storageRemove(k);
         continue;
       }
       if (!k.startsWith(PREFIX)) continue;
@@ -682,6 +775,7 @@
         if (!canAdmin) continue;
         const res = await syncPost({ action: "status", id_token: token, id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
         if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
+        else if (res && PERMANENT_ERRORS.indexOf(String(res.error)) >= 0) { it.pendingSync = false; it.pendingAction = ""; saveItem(it); }
       }
     }
     return done;
@@ -813,6 +907,7 @@
     shortSido,
     parseRegionParts,
     regionTagsHtml,
+    matchesRegions,
     copyPlain,
     copyWithToast,
     showToast,
