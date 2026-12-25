@@ -4,131 +4,105 @@
  * 스프레드시트: https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
  * 배포: 웹 앱 · 실행 계정 "나" · 액세스 권한 "모든 사용자"
  *
- * GET  ?action=list&pin=<ADMIN_PIN>[&callback=fn]  → { ok, count, items:[...], serverTime }
- *      PIN 없음·불일치 → { ok:false, error:"unauthorized" } (시트 데이터 미노출)
+ * GET  ?action=list&id_token=<Google ID token>[&callback=fn]  → { ok, count, items:[...], serverTime }
+ *      토큰 없음·무효·만료·허용 이메일 아님 → { ok:false, error:"unauthorized" | "forbidden_email" } (시트 데이터 미노출)
  * POST (Content-Type: text/plain, 본문 JSON)
  *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source } }
- *                                                              (공개 — 구매자 요청 등록, PIN 불필요)
- *   { action: "list",   pin }                                  → { ok, count, items:[...], serverTime }
- *   { action: "status", pin, id, status, reason? }   status ∈ waiting | asking | opened | closed
+ *                                                              (공개 — 구매자 요청 등록, 토큰 불필요)
+ *   { action: "whoami", id_token }                               → { ok:true, email }
+ *   { action: "list",   id_token }                               → { ok, count, items:[...], serverTime }
+ *   { action: "status", id_token, id, status, reason? }   status ∈ waiting | asking | opened | closed
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
- *   { action: "delete", pin, id }
+ *   { action: "delete", id_token, id }
  *
- * v21: 새 요청(add 성공, 중복·오류 아님) 등록 직후 faction.ami@gmail.com으로 알림 메일 1통 발송(실패해도 등록은 그대로).
+ * v21: 새 요청(add 성공, 중복·오류 아님) 등록 직후 스크립트 속성 NOTIFY_TO 주소로 알림 메일 1통 발송(실패해도 등록은 그대로).
  *      시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
- * v22: 관리자 PIN 잠금. ADMIN_PIN은 스크립트 속성(PropertiesService.getScriptProperties())의 ADMIN_PIN 키에만 저장하고
- *      코드·시트·저장소에 하드코딩하지 않는다. add(구매자 등록)만 공개, list·status·delete는 PIN 검증 필수.
- *      PIN은 응답·로그에 남기지 않는다(POST 본문으로 받고, GET ?pin= 도 같은 검증으로 보호).
- * v23: PIN 오답 시도 제한 — CacheService에 pin_fail_count / pin_lock_until을 두고, 연속 5회 오답이면 5분간 잠근다
- *      ({ ok:false, error:"too_many_attempts", retryAfterSec }). 잠금 중에는 올바른 PIN이어도 차단하고,
- *      성공 시 실패 카운터를 즉시 초기화한다. GET 목록(JSONP 포함)도 같은 pinAuth_ 검증을 탄다.
+ * v22~v23: (이력) 관리자 PIN 잠금·오답 시도 제한 — v28에서 PIN 인증을 완전히 제거했다.
  *      add의 item.ts가 now-10분보다 오래됐거나 now+1분보다 미래면 서버 시각(now)으로 강제해 레이트 리밋 우회를 막는다.
+ * v28: 관리자 PIN 인증 제거 — list·whoami·status·delete는 Google Sign-In ID 토큰(id_token) 검증 + 허용 이메일 명단으로만 허용한다.
+ *      GOOGLE_CLIENT_ID · ALLOWED_EMAILS · NOTIFY_TO 는 스크립트 속성(PropertiesService.getScriptProperties())에만 저장하고
+ *      코드·시트·저장소에 하드코딩하지 않는다. PIN 파라미터는 더 이상 받지 않는다(약한 PIN 우회 경로 없음).
+ *      id_token 검증: https://oauth2.googleapis.com/tokeninfo → HTTP 200 · aud === GOOGLE_CLIENT_ID · iss 허용 ·
+ *      email_verified 참 · exp 미경과 · 이메일이 ALLOWED_EMAILS(소문자 콤마 목록)에 포함.
+ *      허용되지 않은 이메일의 유효한 Google 토큰만 forbidden_email, 그 밖의 토큰 문제는 모두 unauthorized.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
- *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화,
- *           관리자 PIN 상수 시간 비교(길이 + 모든 문자 OR 누적).
+ *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
  */
 var SPREADSHEET_ID = '1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s';
 var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted', 'reason'];
 var REASONS = ['무응답', '거절', '판매 완료', '기타'];
-var NOTIFY_TO = 'faction.ami@gmail.com';
 var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
 var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
 var MAX_ROWS = 2000;
 var RATE_WINDOW_MS = 10 * 60 * 1000;
 var RATE_MAX = 80;
-/* v22: 관리자 PIN은 이 스크립트의 '프로젝트 설정 → 스크립트 속성'에 ADMIN_PIN 키로만 저장한다. */
-var ADMIN_PIN_PROP = 'ADMIN_PIN';
-/* v23: PIN 오답 시도 제한 (CacheService 스크립트 캐시 — 모든 요청·배포 버전이 공유) */
-var PIN_MAX_FAILS = 5;
-var PIN_LOCK_MS = 5 * 60 * 1000;
-var PIN_FAIL_TTL_SEC = 10 * 60;
-var PIN_CACHE_FAIL_KEY = 'pin_fail_count';
-var PIN_CACHE_LOCK_KEY = 'pin_lock_until';
+/* v28: 아래 값들은 이 스크립트의 '프로젝트 설정 → 스크립트 속성'에만 저장한다. */
+var NOTIFY_TO_PROP = 'NOTIFY_TO';
+var GOOGLE_CLIENT_ID_PROP = 'GOOGLE_CLIENT_ID';
+var ALLOWED_EMAILS_PROP = 'ALLOWED_EMAILS';
+var GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
+var GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
-/* 스크립트 속성에서 관리자 PIN 읽기 — 비어 있으면 '' (이때는 모든 관리자 요청을 거부한다). */
-function expectedPin_() {
+/* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
+function scriptProp_(key) {
   try {
-    var v = PropertiesService.getScriptProperties().getProperty(ADMIN_PIN_PROP);
+    var v = PropertiesService.getScriptProperties().getProperty(key);
     return v == null ? '' : String(v).trim();
   } catch (e) {
     return '';
   }
 }
 
-/* 상수 시간 비교 — 길이 차이와 모든 문자 차이를 OR로 누적해 중간에 빠져나오지 않는다.
-   (XOR로 누적하면 서로 다른 두 자리의 차이가 상쇄될 수 있어 OR를 쓴다.) */
-function safeEqual_(a, b) {
-  var x = String(a == null ? '' : a);
-  var y = String(b == null ? '' : b);
-  var diff = x.length ^ y.length;
-  var n = Math.max(x.length, y.length);
-  for (var i = 0; i < n; i++) {
-    var cx = i < x.length ? x.charCodeAt(i) : 0;
-    var cy = i < y.length ? y.charCodeAt(i) : 0;
-    diff |= (cx ^ cy);
+/* 허용 이메일 명단(스크립트 속성 ALLOWED_EMAILS, 콤마·공백·세미콜론 구분, 소문자로 정규화). */
+function allowedEmails_() {
+  var raw = scriptProp_(ALLOWED_EMAILS_PROP).toLowerCase();
+  var out = [];
+  var parts = raw.split(/[\s,;]+/);
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i] && out.indexOf(parts[i]) < 0) out.push(parts[i]);
   }
-  return diff === 0;
+  return out;
 }
 
-/* 관리자 PIN 검증 — ADMIN_PIN이 비어 있으면 누구도 통과하지 못한다. */
-function pinOk_(pin) {
-  var expected = expectedPin_();
-  if (!expected) return false;
-  if (typeof pin !== 'string' && typeof pin !== 'number') return false;
-  var given = String(pin).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
-  if (!given || given.length > 32) return false;
-  return safeEqual_(given, expected);
-}
-
-/* v23: PIN 검증 + 오답 시도 제한.
-   - 잠금 중(pin_lock_until > now)이면 올바른 PIN이어도 { ok:false, error:'too_many_attempts', retryAfterSec }로 차단.
-   - 연속 PIN_MAX_FAILS(5)회 오답이면 5분 잠금을 걸고 too_many_attempts를 돌려준다.
-   - 성공하면 실패 카운터·잠금을 즉시 지운다. 실패 카운터는 마지막 오답 후 10분이 지나면 스스로 사라진다.
-   반환: { ok:true } | { ok:false, error:'unauthorized' } | { ok:false, error:'too_many_attempts', retryAfterSec } */
-function pinAuth_(pin) {
-  var cache = null;
-  try { cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
-  var now = Date.now();
-  if (cache) {
-    var until = 0;
-    try { until = Number(cache.get(PIN_CACHE_LOCK_KEY)) || 0; } catch (e2) { until = 0; }
-    if (until > now) {
-      return { ok: false, error: 'too_many_attempts', retryAfterSec: Math.max(1, Math.ceil((until - now) / 1000)) };
-    }
+/* v28: Google Sign-In ID 토큰 검증.
+   - 토큰 문자열 형식·length·aud·iss·email_verified·exp 를 모두 통과해야 유효한 Google 토큰이다.
+   - 유효한 Google 토큰이지만 이메일이 ALLOWED_EMAILS 에 없으면 forbidden_email,
+     토큰이 없거나 무효·만료·다른 앱 대상이면 모두 unauthorized.
+   - 허용 이메일 목록은 응답에 절대 담지 않는다.
+   반환: { ok:true, email } | { ok:false, error:'unauthorized' } | { ok:false, error:'forbidden_email' } */
+function verifyGoogleIdToken_(idToken) {
+  var token = typeof idToken === 'string' ? idToken.trim() : '';
+  if (!token || token.length > 4096) return { ok: false, error: 'unauthorized' };
+  var clientId = scriptProp_(GOOGLE_CLIENT_ID_PROP);
+  if (!clientId) return { ok: false, error: 'unauthorized' };
+  var resp;
+  try {
+    resp = UrlFetchApp.fetch(GOOGLE_TOKENINFO_URL + encodeURIComponent(token), {
+      method: 'get',
+      muteHttpExceptions: true
+    });
+  } catch (e) {
+    return { ok: false, error: 'unauthorized' };
   }
-  if (pinOk_(pin)) {
-    if (cache) {
-      try { cache.remove(PIN_CACHE_FAIL_KEY); cache.remove(PIN_CACHE_LOCK_KEY); } catch (e3) {}
-    }
-    return { ok: true };
+  if (!resp || resp.getResponseCode() !== 200) return { ok: false, error: 'unauthorized' };
+  var info;
+  try {
+    info = JSON.parse(resp.getContentText());
+  } catch (e2) {
+    return { ok: false, error: 'unauthorized' };
   }
-  var fails = 0;
-  if (cache) {
-    try { fails = Number(cache.get(PIN_CACHE_FAIL_KEY)) || 0; } catch (e4) { fails = 0; }
-  }
-  fails += 1;
-  if (fails >= PIN_MAX_FAILS) {
-    if (cache) {
-      try {
-        cache.put(PIN_CACHE_LOCK_KEY, String(now + PIN_LOCK_MS), Math.ceil(PIN_LOCK_MS / 1000));
-        cache.remove(PIN_CACHE_FAIL_KEY);
-      } catch (e5) {}
-    }
-    return { ok: false, error: 'too_many_attempts', retryAfterSec: Math.ceil(PIN_LOCK_MS / 1000) };
-  }
-  if (cache) {
-    try { cache.put(PIN_CACHE_FAIL_KEY, String(fails), PIN_FAIL_TTL_SEC); } catch (e6) {}
-  }
-  return { ok: false, error: 'unauthorized' };
-}
-
-/* 수동 초기화용 — 편집기에서 한 번 실행하면 PIN 실패 카운터와 5분 잠금을 즉시 지운다. */
-function clearPinLock() {
-  var cache = CacheService.getScriptCache();
-  cache.remove(PIN_CACHE_FAIL_KEY);
-  cache.remove(PIN_CACHE_LOCK_KEY);
-  return 'pin_lock_cleared';
+  if (!info || typeof info !== 'object') return { ok: false, error: 'unauthorized' };
+  if (String(info.aud || '') !== clientId) return { ok: false, error: 'unauthorized' };
+  if (GOOGLE_ISSUERS.indexOf(String(info.iss || '')) < 0) return { ok: false, error: 'unauthorized' };
+  var verified = info.email_verified === true || String(info.email_verified).toLowerCase() === 'true';
+  if (!verified) return { ok: false, error: 'unauthorized' };
+  var exp = Number(info.exp);
+  if (!isFinite(exp) || exp * 1000 <= Date.now()) return { ok: false, error: 'unauthorized' };
+  var email = String(info.email || '').trim().toLowerCase();
+  if (!email) return { ok: false, error: 'unauthorized' };
+  if (allowedEmails_().indexOf(email) < 0) return { ok: false, error: 'forbidden_email' };
+  return { ok: true, email: email };
 }
 
 function sheet_() {
@@ -235,7 +209,7 @@ function callback_(e) {
   return /^[A-Za-z_$][A-Za-z0-9_$]{0,40}$/.test(cb) ? cb : '';
 }
 
-/* 시트 목록 응답 — 호출 전에 PIN 검증을 마친 경로에서만 부른다. */
+/* 시트 목록 응답 — 호출 전에 Google ID 토큰 검증을 마친 경로에서만 부른다. */
 function listResponse_(cb) {
   var sh = sheet_();
   var rows = readRows_(sh);
@@ -255,9 +229,8 @@ function doGet(e) {
     var p = (e && e.parameter) || {};
     var action = p.action || 'list';
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
-    /* v22: GET 목록 조회도 PIN 필수. PIN이 없거나 틀리면 시트를 읽지 않고 unauthorized.
-       v23: POST 경로와 같은 pinAuth_ 검증(오답 시도 제한)을 탄다. */
-    var authGet = pinAuth_(p.pin);
+    /* v28: GET 목록 조회도 Google ID 토큰 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized. */
+    var authGet = verifyGoogleIdToken_(p.id_token);
     if (!authGet.ok) return json_(authGet, cb);
     return listResponse_(cb);
   } catch (err) {
@@ -271,16 +244,21 @@ function doPost(e) {
     var body = raw ? JSON.parse(raw) : {};
     var action = String(body.action || '');
 
-    /* v22: 목록 조회는 POST 본문의 pin으로 받는다 — PIN이 URL·쿼리 로그에 남지 않는다.
-       v23: pinAuth_로 오답 시도 제한 — 잠금 중에는 올바른 PIN도 too_many_attempts. */
+    /* v28: whoami는 로그인한 Google 계정을 돌려준다(보드 진입 전 서버 확인용). */
+    if (action === 'whoami') {
+      var authWho = verifyGoogleIdToken_(body.id_token);
+      if (!authWho.ok) return json_(authWho);
+      return json_({ ok: true, email: authWho.email });
+    }
+    /* v28: 목록 조회·관리 동작(status·delete)은 Google ID 토큰 검증을 통과해야만 시트를 읽거나 쓴다.
+       PIN 파라미터는 받지 않는다(약한 PIN 우회 경로 없음). */
     if (action === 'list') {
-      var authList = pinAuth_(body.pin);
+      var authList = verifyGoogleIdToken_(body.id_token);
       if (!authList.ok) return json_(authList);
       return listResponse_('');
     }
-    /* v22: 관리자 동작(status·delete)은 PIN 검증을 통과해야만 잠금을 잡고 시트를 읽는다. */
     if (action === 'status' || action === 'delete') {
-      var authAdmin = pinAuth_(body.pin);
+      var authAdmin = verifyGoogleIdToken_(body.id_token);
       if (!authAdmin.ok) return json_(authAdmin);
     } else if (action !== 'add') {
       return json_({ ok: false, error: 'unknown_action' });
@@ -405,7 +383,9 @@ function notifyNew_(row) {
       '',
       '대리인 보드: ' + HELPER_URL
     ];
-    MailApp.sendEmail({ to: NOTIFY_TO, subject: subject, body: lines.join('\n') });
+    var to = scriptProp_(NOTIFY_TO_PROP);
+    if (!to) return;
+    MailApp.sendEmail({ to: to, subject: subject, body: lines.join('\n') });
   } catch (e) {
     /* 메일 권한·쿼터 실패는 요청 등록을 막지 않는다. 진단용으로만 실행 로그에 남긴다. */
     try { console.error('mail_notify_failed: ' + String((e && e.message) || e)); } catch (ignore) {}
@@ -424,8 +404,10 @@ function remove_(sh, rows, body, now) {
 
 /* 수동 확인용 — 편집기에서 한 번 실행하면 메일 권한 승인과 발송을 바로 점검할 수 있다. */
 function testNotifyMail() {
+  var to = scriptProp_(NOTIFY_TO_PROP);
+  if (!to) return 'notify_to_missing';
   MailApp.sendEmail({
-    to: NOTIFY_TO,
+    to: to,
     subject: '[당근 바로구매] 알림 메일 테스트',
     body: '새 요청 알림 메일 테스트입니다.\n\n대리인 보드: ' + HELPER_URL
   });

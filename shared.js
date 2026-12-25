@@ -5,9 +5,8 @@
   const PREFIX = "dgr_item_";
   const DELETED_PREFIX = "dgr_del_";
   const THEME_KEY = "dgr_theme";
-  /* v22: 대리인 보드 관리자 PIN 보관 키 — '이 기기에서 기억'을 켜면 localStorage, 끄면 sessionStorage(탭을 닫으면 사라짐) */
-  const ADMIN_PIN_KEY = "dgr_admin_pin";
-  const ADMIN_PIN_SESSION_KEY = "dgr_admin_pin_session";
+  /* v28: Google 로그인 ID 토큰은 sessionStorage에만 보관한다(탭을 닫으면 사라짐 · localStorage에 남기지 않음). */
+  const ID_TOKEN_KEY = "dgr_google_id_token";
 
   const STATUS_META = {
     waiting: { label: "대기", cls: "st-waiting" },
@@ -80,29 +79,53 @@
     try { sessionStorage.removeItem(key); } catch {}
   }
 
-  /* ---------- 관리자 PIN (대리인 보드 잠금, v22) ----------
-     PIN은 서버(Apps Script 스크립트 속성 ADMIN_PIN)에서만 검증한다. 여기서는 입력값을 보관만 하고
-     화면·로그·주소에 남기지 않는다. */
-  function normalizePin(raw) {
-    const s = String(raw == null ? "" : raw).trim();
-    return s.length >= 4 && s.length <= 12 ? s : "";
+  /* ---------- Google 로그인 (대리인 보드 잠금, v28) ----------
+     ID 토큰은 서버(Apps Script)가 Google tokeninfo로 검증하고 허용 이메일 명단과 대조한다.
+     여기서는 토큰을 sessionStorage에만 잠시 보관하고, 만료·이메일을 읽는 데만 쓴다. */
+  function decodeJwtPayload(token) {
+    try {
+      const parts = String(token || "").split(".");
+      if (parts.length < 2) return null;
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const pad = b64 + "===".slice((b64.length + 3) % 4);
+      const bin = atob(pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = typeof TextDecoder === "function" ? new TextDecoder().decode(bytes) : decodeURIComponent(escape(bin));
+      return JSON.parse(json);
+    } catch { return null; }
   }
-  function getAdminPin() {
-    return normalizePin(storageGet(ADMIN_PIN_KEY) || "") || normalizePin(sessionGet(ADMIN_PIN_SESSION_KEY) || "");
+  function getIdToken() {
+    const t = sessionGet(ID_TOKEN_KEY) || "";
+    return typeof t === "string" ? t : "";
   }
-  function setAdminPin(pin, remember) {
-    const p = normalizePin(pin);
-    if (!p) return false;
-    if (remember) {
-      sessionRemove(ADMIN_PIN_SESSION_KEY);
-      return storageSet(ADMIN_PIN_KEY, p);
-    }
-    storageRemove(ADMIN_PIN_KEY);
-    return sessionSet(ADMIN_PIN_SESSION_KEY, p);
+  function setIdToken(token) {
+    const t = String(token || "").trim();
+    if (!t) return false;
+    return sessionSet(ID_TOKEN_KEY, t);
   }
-  function clearAdminPin() {
-    storageRemove(ADMIN_PIN_KEY);
-    sessionRemove(ADMIN_PIN_SESSION_KEY);
+  function clearIdToken() {
+    sessionRemove(ID_TOKEN_KEY);
+  }
+  function getTokenClaims(token) {
+    return decodeJwtPayload(token !== undefined ? token : getIdToken());
+  }
+  function getTokenEmail(token) {
+    const c = getTokenClaims(token);
+    return c && typeof c.email === "string" ? c.email.toLowerCase() : "";
+  }
+  /* exp까지 30초 이상 남았으면 true. 만료된 토큰은 서버에 보내기 전에 먼저 로그아웃 처리한다. */
+  function isTokenFresh(token, skewMs) {
+    const t = token !== undefined ? token : getIdToken();
+    const c = getTokenClaims(t);
+    const exp = c ? Number(c.exp) : 0;
+    if (!isFinite(exp) || exp <= 0) return false;
+    return exp * 1000 > Date.now() + (skewMs === undefined ? 30000 : skewMs);
+  }
+  function whoami(idToken) {
+    const t = String(idToken === undefined ? getIdToken() : idToken).trim();
+    if (!t) return Promise.resolve({ ok: false, error: "unauthorized" });
+    return syncPost({ action: "whoami", id_token: t }).then(res => res || { ok: false, error: "network" });
   }
 
   function loadAllItems() {
@@ -358,6 +381,8 @@
   const dgr_sync_config = {
     sheetId: "1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s",
     endpoint: "https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec",
+    /* v28: Google OAuth 웹 클라이언트 ID — 공개 식별자(비밀 값 아님). 승인된 JavaScript 원본: https://junghan1121.github.io */
+    googleClientId: "106350668822-v5vn1rff9cbed27f2rh0df5p8uab8pmi.apps.googleusercontent.com",
     enabled: true,
     timeoutMs: 9000
   };
@@ -456,23 +481,24 @@
     }
   }
 
-  /* 시트 목록 받아오기 → localStorage에 합침 (v22: 관리자 PIN 필수, POST 본문으로 전송해 URL에 남지 않음) */
-  async function syncPull(pin) {
+  /* 시트 목록 받아오기 → localStorage에 합침 (v28: Google ID 토큰 필수, POST 본문으로 전송) */
+  async function syncPull(idToken) {
     if (!dgr_sync_config.enabled || !dgr_sync_config.endpoint) return { ok: false, error: "disabled" };
-    const usePin = normalizePin(pin !== undefined ? pin : getAdminPin());
-    if (!usePin) return { ok: false, error: "unauthorized" };
+    const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
+    if (!token) return { ok: false, error: "unauthorized" };
+    if (!isTokenFresh(token)) return { ok: false, error: "unauthorized" };
     try {
       const res = await syncFetchJson(dgr_sync_config.endpoint, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "list", pin: usePin }),
+        body: JSON.stringify({ action: "list", id_token: token }),
         redirect: "follow",
         credentials: "omit"
       });
       if (!res || !res.ok) return { ok: false, error: "http_" + (res ? res.status : 0) };
       let data;
       try { data = await res.json(); } catch { return { ok: false, error: "bad_payload" }; }
-      /* v23: unauthorized·too_many_attempts 같은 서버 거절을 그대로 돌려준다(retryAfterSec 포함). */
+      /* v28: unauthorized·forbidden_email 같은 서버 거절을 그대로 돌려준다. */
       if (data && data.ok === false && data.error) {
         const out = { ok: false, error: String(data.error) };
         if (data.retryAfterSec != null) out.retryAfterSec = Number(data.retryAfterSec) || 0;
@@ -513,7 +539,7 @@
     if (first && first.ok) return first;
     /* v22: 서버가 JSON으로 대답한 거절(unauthorized·invalid_item·http_4xx/5xx 등)은 응답을 잃지 않게 그대로 돌려준다.
        no-cors 폴백은 CORS에 막혀 응답을 못 읽은 네트워크 오류일 때만 쓴다. */
-    const SERVER_ERRORS = ["unauthorized", "too_many_attempts", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
+    const SERVER_ERRORS = ["unauthorized", "forbidden_email", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
     const errText = String((first && first.error) || "");
     if (SERVER_ERRORS.indexOf(errText) >= 0 || /^http_[1-9]/.test(errText)) return first;
     const second = await send("no-cors");
@@ -601,17 +627,17 @@
     return sendAdd(cur, opts.onCodeChange);
   }
 
-  /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) — v22: 관리자 PIN 필요 */
-  async function pushStatus(item, pin) {
-    const usePin = normalizePin(pin !== undefined ? pin : getAdminPin());
-    if (!usePin) return { ok: false, error: "unauthorized" };
+  /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) — v28: Google ID 토큰 필요 */
+  async function pushStatus(item, idToken) {
+    const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
+    if (!token) return { ok: false, error: "unauthorized" };
     const cur = getItem(item.id) || item;
     cur.status = item.status;
     cur.reason = item.status === "closed" ? normalizeReason(item.reason) : "";
     cur.pendingSync = true;
     cur.pendingAction = "status";
     saveItem(cur);
-    const res = await syncPost({ action: "status", pin: usePin, id: item.id, status: item.status, reason: cur.reason });
+    const res = await syncPost({ action: "status", id_token: token, id: item.id, status: item.status, reason: cur.reason });
     if (res && res.ok) {
       const after = getItem(item.id) || cur;
       after.pendingSync = false;
@@ -622,26 +648,27 @@
     return res;
   }
 
-  /* 대리인: 삭제 — v22: 관리자 PIN 필요 */
-  async function pushDelete(id, pin) {
-    const usePin = normalizePin(pin !== undefined ? pin : getAdminPin());
-    if (!usePin) return { ok: false, error: "unauthorized" };
+  /* 대리인: 삭제 — v28: Google ID 토큰 필요 */
+  async function pushDelete(id, idToken) {
+    const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
+    if (!token) return { ok: false, error: "unauthorized" };
     storageSet(PENDING_DEL_PREFIX + id, "1");
-    const res = await syncPost({ action: "delete", pin: usePin, id });
+    const res = await syncPost({ action: "delete", id_token: token, id });
     if (res && res.ok) storageRemove(PENDING_DEL_PREFIX + id);
     return res;
   }
 
   /* 이 기기에 못 보낸 변경을 다시 보낸다 (페이지 열릴 때 한 번).
-     v22: add는 공개, status·delete는 관리자 PIN이 있을 때만 보낸다(없으면 pending으로 남겨 둔다). */
+     v28: add는 공개, status·delete는 유효한 Google ID 토큰이 있을 때만 보낸다(없으면 pending으로 남겨 둔다). */
   async function flushPending() {
     let done = 0;
-    const pin = getAdminPin();
+    const token = getIdToken();
+    const canAdmin = !!token && isTokenFresh(token);
     for (const k of storageKeys()) {
       if (k.startsWith(PENDING_DEL_PREFIX)) {
-        if (!pin) continue;
+        if (!canAdmin) continue;
         const id = k.slice(PENDING_DEL_PREFIX.length);
-        const res = await syncPost({ action: "delete", pin, id });
+        const res = await syncPost({ action: "delete", id_token: token, id });
         if (res && res.ok) { storageRemove(k); done++; }
         continue;
       }
@@ -652,8 +679,8 @@
         const res = await sendAdd(it, null);
         if (res && res.ok) done++;
       } else if (it.pendingAction === "status") {
-        if (!pin) continue;
-        const res = await syncPost({ action: "status", pin, id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
+        if (!canAdmin) continue;
+        const res = await syncPost({ action: "status", id_token: token, id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
         if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
       }
     }
@@ -749,12 +776,14 @@
     DELETED_PREFIX,
     PENDING_DEL_PREFIX,
     THEME_KEY,
-    ADMIN_PIN_KEY,
-    ADMIN_PIN_SESSION_KEY,
-    normalizePin,
-    getAdminPin,
-    setAdminPin,
-    clearAdminPin,
+    ID_TOKEN_KEY,
+    getIdToken,
+    setIdToken,
+    clearIdToken,
+    getTokenClaims,
+    getTokenEmail,
+    isTokenFresh,
+    whoami,
     SYNC_CONFIG: dgr_sync_config,
     MAX_CODE_REISSUE,
     STATUS_META,

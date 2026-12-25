@@ -204,8 +204,30 @@
   }
   .lock-btn:hover { color: var(--text); }
   .lock-btn:active { transform: scale(.97); }
+  /* v28: 로그인한 Google 계정 표시 + 로그아웃 버튼 (헤더) */
+  .account-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 44px;
+    max-width: 170px;
+    padding: 0 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .account-btn:hover { color: var(--text); }
+  .account-btn:active { transform: scale(.97); }
 
-  /* v22: 관리자 PIN 잠금 화면 — 잠금 중에는 보드(app-body)를 숨긴다 */
+  /* v28: Google 로그인 잠금 화면 — 서버 확인 전에는 보드(app-body)를 숨긴다 */
   .app-body { display: contents; }
   .app-body.hidden { display: none !important; }
   .lock-screen { padding: 26px 0 44px; }
@@ -225,37 +247,11 @@
     letter-spacing: -0.02em;
     line-height: 1.3;
   }
-  .lock-desc { margin: 0 0 6px; font-size: 13.5px; color: var(--quiet); }
-  .lock-form { display: grid; gap: 10px; text-align: left; }
-  .lock-input {
-    width: 100%;
-    height: 52px;
-    border-radius: 14px;
-    border: 1px solid var(--fill-strong);
-    background: var(--fill);
-    color: var(--text);
-    font: inherit;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 0.32em;
-    text-align: center;
-    padding: 0 10px;
-    outline: none;
-  }
-  .lock-input:focus { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-bg); }
-  .lock-input::placeholder { letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--faint); }
-  .lock-error { margin: 0; font-size: 13px; font-weight: 700; color: var(--red); }
-  .lock-remember {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--quiet);
-    cursor: pointer;
-  }
-  .lock-remember input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--orange); }
+  .lock-desc { margin: 0 0 4px; font-size: 13.5px; color: var(--quiet); }
+  .google-signin { display: flex; justify-content: center; min-height: 44px; }
+  .google-signin.hidden { display: none !important; }
+  .lock-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--quiet); }
+  .lock-error { margin: 0; font-size: 13px; font-weight: 700; color: var(--red); line-height: 1.5; }
   .lock-submit {
     appearance: none;
     width: 100%;
@@ -1142,28 +1138,23 @@
       <p class="subtitle">구매자 페이지에서 올린 요청이 여기에 모여요. 다른 기기에서 올린 요청도 구글 시트로 불러와요.</p>
     </div>
     <div class="header-actions">
-      <button type="button" class="lock-btn hidden" id="btn-lock" aria-label="관리자 잠금">잠금</button>
+      <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
       <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
         <span id="theme-label">다크 모드</span>
       </button>
     </div>
   </header>
 
-  <!-- v22: 관리자 PIN 잠금 화면 — 저장된 PIN이 없거나 잠그면 보드 대신 이 화면만 보인다 -->
+  <!-- v28: Google 로그인 잠금 화면 — 서버(whoami·list)가 Google ID 토큰과 허용 이메일을 확인하기 전에는 보드를 그리지 않는다 -->
   <section class="lock-screen hidden" id="lock-screen" aria-labelledby="lock-title">
     <div class="lock-card card">
       <h2 class="lock-title" id="lock-title">🔒 대리인 보드</h2>
-      <p class="lock-desc" id="lock-desc">관리자 PIN을 입력해 주세요.</p>
-      <form class="lock-form" id="lock-form" novalidate autocomplete="off">
-        <label class="hidden" for="lock-pin">관리자 PIN</label>
-        <input class="lock-input" type="password" id="lock-pin" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="관리자 PIN" aria-describedby="lock-error">
-        <p class="lock-error hidden" id="lock-error" role="alert"></p>
-        <label class="lock-remember" for="lock-remember">
-          <input type="checkbox" id="lock-remember" checked>
-          <span>이 기기에서 기억</span>
-        </label>
-        <button type="submit" class="lock-submit" id="lock-submit">잠금 해제</button>
-      </form>
+      <p class="lock-desc" id="lock-desc">허용된 Google 계정으로 로그인해 주세요.</p>
+      <div class="google-signin" id="google-signin" aria-live="polite"></div>
+      <p class="lock-hint" id="lock-hint">허용된 계정만 들어올 수 있어요. 로그인하면 서버가 계정을 먼저 확인합니다.</p>
+      <p class="lock-error hidden" id="lock-error" role="alert"></p>
+      <button type="button" class="lock-submit hidden" id="google-switch">다른 계정으로 로그인</button>
+      <button type="button" class="lock-submit hidden" id="google-retry">다시 시도</button>
     </div>
   </section>
 
@@ -1234,7 +1225,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261224-17"></script>
+<script src="shared.js?v=20261225-28"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1243,25 +1234,31 @@
   Dgr.initTheme();
 
   /* =====================================================================
-     v22: 관리자 PIN 잠금
-     - 저장된 PIN이 없으면 잠금 화면만 보여 주고, 해제 전에는 요청 카드·시트 데이터를 그리지 않는다.
-     - PIN 검증은 시트(Apps Script)의 action:"list" 응답으로 한다 — 틀리면 { ok:false, error:"unauthorized" }.
-     - '이 기기에서 기억'(기본 체크)을 켜면 localStorage, 끄면 sessionStorage(탭을 닫으면 사라짐).
-     v23: 저장된 PIN이 있어도 서버 확인(ok)이 끝난 뒤에만 보드를 연다(확인 중에는 잠금 화면 + '확인 중…').
-     오답 5회면 서버가 { ok:false, error:"too_many_attempts", retryAfterSec }로 5분 잠근다.
+     v28: Google 로그인 + 허용 이메일 명단 (관리자 PIN 인증 제거)
+     - Google Identity Services 로그인 버튼에서 받은 ID 토큰(id_token)을 서버(Apps Script)에 보내
+       whoami 응답이 ok:true 일 때만 보드를 연다. 확인 전에는 요청 카드·시트 데이터를 그리지 않는다.
+     - 토큰은 sessionStorage에만 보관한다(탭을 닫으면 사라짐). 만료되면 다시 로그인 안내.
+     - 서버가 forbidden_email 을 돌려주면 허용되지 않은 계정 안내 + 다른 계정으로 로그인 버튼.
      ===================================================================== */
-  const LOCKOUT_MSG = "시도 횟수를 초과했어요. 잠시 후 다시 입력해 주세요.";
+  const FORBIDDEN_MSG = "접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.";
+  const EXPIRED_MSG = "로그인이 만료됐어요. 다시 로그인해 주세요.";
+  const AUTH_FAIL_MSG = "로그인 확인에 실패했어요. 다시 시도해 주세요.";
+  const GS_LOAD_FAIL_MSG = "Google 로그인을 불러오지 못했어요. 잠시 후 다시 열어 주세요.";
   let unlocked = false;
-  let unlocking = false;
+  let authBusy = false;
+  let googleReady = false;
+  let googleButtonRendered = false;
+  let signedEmail = "";
   const lockScreenEl = $("lock-screen");
   const appBodyEl = $("app-body");
-  const lockFormEl = $("lock-form");
-  const lockInputEl = $("lock-pin");
-  const lockRememberEl = $("lock-remember");
+  const googleSlotEl = $("google-signin");
   const lockErrorEl = $("lock-error");
-  const lockSubmitEl = $("lock-submit");
-  const lockBtnEl = $("btn-lock");
   const lockDescEl = $("lock-desc");
+  const lockHintEl = $("lock-hint");
+  const googleSwitchEl = $("google-switch");
+  const googleRetryEl = $("google-retry");
+  const logoutBtnEl = $("btn-logout");
+  const accountEmailEl = $("account-email");
 
   function setLockError(msg) {
     if (!lockErrorEl) return;
@@ -1269,47 +1266,69 @@
     lockErrorEl.classList.toggle("hidden", !msg);
   }
 
-  /* opts.verifying=true면 저장된 PIN을 서버에 확인하는 중 — 잠금 화면을 유지한 채 '확인 중…'만 보여 준다. */
+  /* 헤더 버튼에 로그인한 계정(로컬파트) + 로그아웃 표시 */
+  function setAccountLabel(email) {
+    signedEmail = email || "";
+    if (!logoutBtnEl) return;
+    if (!signedEmail) { logoutBtnEl.classList.add("hidden"); return; }
+    const at = signedEmail.indexOf("@");
+    const short = at > 0 ? signedEmail.slice(0, at) : signedEmail;
+    if (accountEmailEl) accountEmailEl.textContent = short;
+    logoutBtnEl.title = signedEmail + " · 로그아웃";
+    logoutBtnEl.classList.remove("hidden");
+  }
+
+  /* 잠금 화면 표시. opts.busy=true면 계정 확인 중(버튼 숨김 + '확인 중…'), opts.retry/switch면 해당 버튼 표시. */
   function showLockScreen(opts) {
-    const verifying = !!(opts && opts.verifying);
+    const busy = !!(opts && opts.busy);
+    const showRetry = !!(opts && opts.retry);
+    const showSwitch = !!(opts && opts.switch);
     unlocked = false;
     if (appBodyEl) appBodyEl.classList.add("hidden");
-    if (lockBtnEl) lockBtnEl.classList.add("hidden");
+    if (logoutBtnEl) logoutBtnEl.classList.add("hidden");
     if (lockScreenEl) {
       lockScreenEl.classList.remove("hidden");
-      lockScreenEl.setAttribute("aria-busy", verifying ? "true" : "false");
+      lockScreenEl.setAttribute("aria-busy", busy ? "true" : "false");
     }
-    if (lockSubmitEl) {
-      lockSubmitEl.disabled = verifying;
-      lockSubmitEl.textContent = verifying ? "확인 중…" : "잠금 해제";
-    }
-    if (lockInputEl) {
-      lockInputEl.disabled = verifying;
-      if (!verifying) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
-    }
-    if (lockDescEl) lockDescEl.textContent = verifying ? "저장된 PIN을 확인하고 있어요." : "관리자 PIN을 입력해 주세요.";
+    if (lockDescEl) lockDescEl.textContent = busy ? "계정을 확인하고 있어요." : "허용된 Google 계정으로 로그인해 주세요.";
+    if (googleSlotEl) googleSlotEl.classList.toggle("hidden", busy || !googleReady);
+    if (lockHintEl) lockHintEl.classList.toggle("hidden", busy);
+    if (googleRetryEl) googleRetryEl.classList.toggle("hidden", !showRetry);
+    if (googleSwitchEl) googleSwitchEl.classList.toggle("hidden", !showSwitch);
+    if (lockErrorEl && busy) lockErrorEl.classList.add("hidden");
+    else if (lockErrorEl) lockErrorEl.classList.toggle("hidden", !lockErrorEl.textContent);
   }
 
   function showBoard() {
     unlocked = true;
     if (lockScreenEl) { lockScreenEl.classList.add("hidden"); lockScreenEl.setAttribute("aria-busy", "false"); }
     if (appBodyEl) appBodyEl.classList.remove("hidden");
-    if (lockBtnEl) lockBtnEl.classList.remove("hidden");
     setLockError("");
+    setAccountLabel(signedEmail);
   }
 
-  /* 저장된 PIN을 지우고 잠금 화면으로. 보드에 그려 둔 카드·건수도 바로 비운다. */
+  /* 로그아웃 — 토큰을 지우고 잠금 화면으로. 보드에 그려 둔 카드·건수도 바로 비운다. */
   function lockNow(message) {
-    Dgr.clearAdminPin();
+    Dgr.clearIdToken();
+    disableGoogleAutoSelect();
     const list = $("request-list");
     if (list) list.innerHTML = "";
     document.querySelectorAll(".filter-row .chip-n").forEach(n => { n.textContent = "0"; });
     confirmDeleteId = null;
     reasonOpenId = null;
     setSyncStatus("요청 불러오는 중…");
-    if (lockInputEl) lockInputEl.value = "";
+    signedEmail = "";
+    setAccountLabel("");
     showLockScreen();
     setLockError(message || "");
+  }
+
+  function disableGoogleAutoSelect() {
+    try {
+      if (window.google && google.accounts && google.accounts.id && typeof google.accounts.id.disableAutoSelect === "function") {
+        google.accounts.id.disableAutoSelect();
+      }
+    } catch (_) {}
   }
 
   /* 잠금 해제 성공 직후 — 보드 표시 + 동기화 상태 문구 + 밀린 변경 전송 */
@@ -1322,77 +1341,186 @@
     Dgr.flushPending().catch(() => {});
   }
 
-  /* 잠금 해제 — 서버 목록(list)이 ok로 돌아오면 PIN이 맞은 것 */
-  async function tryUnlock(pinRaw) {
-    if (unlocking) return;
-    const pin = Dgr.normalizePin(pinRaw);
-    if (!pin) { setLockError("PIN을 입력해 주세요"); return; }
-    unlocking = true;
-    if (lockSubmitEl) { lockSubmitEl.disabled = true; lockSubmitEl.textContent = "확인 중…"; }
+  /* Google 로그인 응답 — ID 토큰을 서버(whoami)로 먼저 확인한 뒤에만 저장하고 보드를 연다. */
+  async function handleGoogleCredential(response) {
+    const token = response && response.credential ? String(response.credential) : "";
+    if (!token || authBusy) return;
+    authBusy = true;
+    showLockScreen({ busy: true });
     setLockError("");
     try {
-      const res = await Dgr.syncPull(pin);
-      if (res && res.ok) {
-        Dgr.setAdminPin(pin, !!(lockRememberEl && lockRememberEl.checked));
-        if (lockInputEl) lockInputEl.value = "";
-        showBoard();
-        finishUnlock(res);
+      const who = await Dgr.whoami(token);
+      if (who && who.ok) {
+        Dgr.setIdToken(token);
+        signedEmail = String(who.email || Dgr.getTokenEmail(token) || "").toLowerCase();
+        const res = await Dgr.syncPull(token);
+        if (res && res.ok) {
+          showBoard();
+          finishUnlock(res);
+          return;
+        }
+        if (res && res.error === "forbidden_email") {
+          Dgr.clearIdToken();
+          showLockScreen({ switch: true });
+          setLockError(FORBIDDEN_MSG);
+          return;
+        }
+        if (res && res.error === "unauthorized") {
+          Dgr.clearIdToken();
+          showLockScreen();
+          setLockError(AUTH_FAIL_MSG);
+          return;
+        }
+        /* whoami는 통과했으나 목록 동기화가 실패(네트워크·서버 장애) — 보드를 열지 않고 다시 시도 안내 */
+        showLockScreen({ retry: true });
+        setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
         return;
       }
-      if (res && res.error === "unauthorized") {
-        setLockError("PIN이 맞지 않아요");
-        if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+      if (who && who.error === "forbidden_email") {
+        Dgr.clearIdToken();
+        showLockScreen({ switch: true });
+        setLockError(FORBIDDEN_MSG);
         return;
       }
-      if (res && res.error === "too_many_attempts") {
-        setLockError(LOCKOUT_MSG);
-        if (lockInputEl) { lockInputEl.value = ""; try { lockInputEl.focus(); } catch (_) {} }
+      showLockScreen({ switch: true });
+      setLockError(AUTH_FAIL_MSG);
+    } finally {
+      authBusy = false;
+    }
+  }
+
+  /* 세션에 남은 토큰으로 자동 입장 — 서버 whoami/list 확인이 끝나기 전에는 보드를 열지 않는다. */
+  async function verifySavedToken() {
+    if (authBusy) return;
+    const token = Dgr.getIdToken();
+    if (!token) { showLockScreen(); return; }
+    if (!Dgr.isTokenFresh(token)) {
+      Dgr.clearIdToken();
+      showLockScreen();
+      setLockError(EXPIRED_MSG);
+      return;
+    }
+    authBusy = true;
+    showLockScreen({ busy: true });
+    setLockError("");
+    try {
+      const who = await Dgr.whoami(token);
+      if (who && who.ok) {
+        signedEmail = String(who.email || Dgr.getTokenEmail(token) || "").toLowerCase();
+        const res = await Dgr.syncPull(token);
+        if (res && res.ok) {
+          showBoard();
+          finishUnlock(res);
+          return;
+        }
+        if (res && res.error === "forbidden_email") {
+          Dgr.clearIdToken();
+          showLockScreen({ switch: true });
+          setLockError(FORBIDDEN_MSG);
+          return;
+        }
+        if (res && res.error === "unauthorized") {
+          Dgr.clearIdToken();
+          showLockScreen();
+          setLockError(EXPIRED_MSG);
+          return;
+        }
+        showLockScreen({ retry: true });
+        setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
         return;
       }
+      if (who && who.error === "forbidden_email") {
+        Dgr.clearIdToken();
+        showLockScreen({ switch: true });
+        setLockError(FORBIDDEN_MSG);
+        return;
+      }
+      if (who && who.error === "unauthorized") {
+        Dgr.clearIdToken();
+        showLockScreen();
+        setLockError(EXPIRED_MSG);
+        return;
+      }
+      showLockScreen({ retry: true });
       setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
-      unlocking = false;
-      if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
-      if (lockInputEl) lockInputEl.disabled = false;
+      authBusy = false;
     }
   }
 
-  /* v23: 저장된 PIN으로 자동 입장할 때도 서버 확인(ok)이 끝나기 전에는 보드를 열지 않는다.
-     - 확인 중에는 잠금 화면에 '확인 중…'만 보이고, 캐시된 요청 카드는 그리지 않는다.
-     - unauthorized면 저장 PIN을 지우고 잠금 화면 유지. 잠금 중(too_many_attempts)이면 안내만 표시.
-     - 네트워크·서버 장애로 확인 자체를 못 한 경우에만 이 기기 저장분만 보여 준다. */
-  async function verifySavedPin(pin) {
-    if (unlocking) return;
-    unlocking = true;
-    showLockScreen({ verifying: true });
-    setLockError("");
-    try {
-      const res = await Dgr.syncPull(pin);
-      if (res && res.ok) {
-        showBoard();
-        finishUnlock(res);
-        return;
-      }
-      if (res && res.error === "unauthorized") { lockNow("PIN이 맞지 않아요"); return; }
-      if (res && res.error === "too_many_attempts") { showLockScreen(); setLockError(LOCKOUT_MSG); return; }
-      /* 서버 확인 불가(오프라인·시간 초과·서버 오류): 이 기기에 저장된 데이터만 보여 준다. */
-      showBoard();
-      renderBoard();
-      setSyncStatus("시트에 연결하지 못했어요 · 이 기기 저장만 보여요");
-      lastPullAt = Date.now();
-    } finally {
-      unlocking = false;
-      if (lockScreenEl) lockScreenEl.setAttribute("aria-busy", "false");
-      if (lockSubmitEl) { lockSubmitEl.disabled = false; lockSubmitEl.textContent = "잠금 해제"; }
-      if (lockInputEl) lockInputEl.disabled = false;
-    }
-  }
-
-  /* 상태·삭제 전송 결과 — unauthorized·잠금이면 자동 잠금, 그 밖의 실패는 상태 줄 안내 */
+  /* 상태·삭제 전송 결과 — unauthorized·forbidden_email 이면 자동 로그아웃, 그 밖의 실패는 상태 줄 안내 */
   function onPushResult(res, failMsg) {
-    if (res && res.error === "unauthorized") { lockNow("PIN이 맞지 않아요"); return; }
-    if (res && res.error === "too_many_attempts") { lockNow(LOCKOUT_MSG); return; }
+    if (res && res.error === "unauthorized") { lockNow(EXPIRED_MSG); return; }
+    if (res && res.error === "forbidden_email") { lockNow(FORBIDDEN_MSG); return; }
     if (!res || !res.ok) setSyncStatus(failMsg);
+  }
+
+  /* ---------- Google Identity Services ---------- */
+  function loadGisScript() {
+    return new Promise((resolve, reject) => {
+      if (window.google && window.google.accounts && window.google.accounts.id) { resolve(); return; }
+      const existing = document.getElementById("gsi-client-script");
+      const s = existing || document.createElement("script");
+      if (!existing) {
+        s.id = "gsi-client-script";
+        s.src = "https://accounts.google.com/gsi/client?hl=ko";
+        s.async = true;
+        s.defer = true;
+        document.head.appendChild(s);
+      }
+      let settled = false;
+      const done = (ok) => { if (settled) return; settled = true; if (ok) resolve(); else reject(new Error("gsi_load_failed")); };
+      s.addEventListener("load", () => { if (window.google && window.google.accounts && window.google.accounts.id) done(true); });
+      s.addEventListener("error", () => done(false));
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (window.google && window.google.accounts && window.google.accounts.id) { clearInterval(timer); done(true); }
+        else if (Date.now() - started > 10000) { clearInterval(timer); done(false); }
+      }, 200);
+    });
+  }
+
+  function renderGoogleButton() {
+    if (!googleReady || googleButtonRendered) return;
+    try {
+      google.accounts.id.initialize({
+        client_id: Dgr.SYNC_CONFIG.googleClientId,
+        callback: handleGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        ux_mode: "popup"
+      });
+      google.accounts.id.renderButton(googleSlotEl, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "signin_with",
+        shape: "pill",
+        logo_alignment: "center",
+        width: 280
+      });
+      googleButtonRendered = true;
+      if (googleSlotEl) googleSlotEl.classList.remove("hidden");
+    } catch (e) {
+      googleReady = false;
+      if (googleSlotEl) googleSlotEl.classList.add("hidden");
+      showLockScreen({ retry: true });
+      setLockError(GS_LOAD_FAIL_MSG);
+    }
+  }
+
+  async function initGoogleAuth() {
+    try {
+      await loadGisScript();
+      googleReady = true;
+      renderGoogleButton();
+      if (!unlocked && !authBusy) showLockScreen();
+    } catch (e) {
+      googleReady = false;
+      if (googleSlotEl) googleSlotEl.classList.add("hidden");
+      showLockScreen({ retry: true });
+      setLockError(GS_LOAD_FAIL_MSG);
+    }
   }
 
   /* ---------- 구글 시트 동기화 (다른 기기에서 올린 요청 불러오기 · 상태/삭제 반영) ---------- */
@@ -1409,6 +1537,7 @@
   async function runSync(manual) {
     if (!unlocked) return;
     if (syncBusy) return;
+    if (!Dgr.isTokenFresh()) { lockNow(EXPIRED_MSG); return; }
     syncBusy = true;
     const btn = $("btn-sync");
     if (btn) btn.disabled = true;
@@ -1418,11 +1547,11 @@
       const res = await Dgr.syncPull();
       lastPullAt = Date.now();
       if (res && res.error === "unauthorized") {
-        lockNow("PIN이 맞지 않아요");
+        lockNow(EXPIRED_MSG);
         return;
       }
-      if (res && res.error === "too_many_attempts") {
-        lockNow(LOCKOUT_MSG);
+      if (res && res.error === "forbidden_email") {
+        lockNow(FORBIDDEN_MSG);
         return;
       }
       renderBoard();
@@ -2428,18 +2557,27 @@
   resetAgentForm();
   renderAgents();
 
-  /* ---------- 잠금/해제 wiring ---------- */
-  if (lockFormEl) {
-    lockFormEl.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      tryUnlock(lockInputEl ? lockInputEl.value : "");
+  /* ---------- 잠금/해제 wiring (v28: Google 로그인) ---------- */
+  if (googleSwitchEl) {
+    googleSwitchEl.addEventListener("click", () => {
+      Dgr.clearIdToken();
+      signedEmail = "";
+      setAccountLabel("");
+      disableGoogleAutoSelect();
+      setLockError("");
+      showLockScreen();
     });
   }
-  if (lockInputEl) {
-    lockInputEl.addEventListener("input", () => setLockError(""));
+  if (googleRetryEl) {
+    googleRetryEl.addEventListener("click", () => {
+      setLockError("");
+      if (!googleReady) { showLockScreen({ busy: true }); initGoogleAuth(); return; }
+      if (Dgr.getIdToken() && Dgr.isTokenFresh()) { verifySavedToken(); return; }
+      showLockScreen();
+    });
   }
-  if (lockBtnEl) {
-    lockBtnEl.addEventListener("click", () => lockNow(""));
+  if (logoutBtnEl) {
+    logoutBtnEl.addEventListener("click", () => lockNow(""));
   }
 
   /* 새로고침 버튼 · 화면으로 돌아오면 자동 동기화(10초에 한 번까지) */
@@ -2452,11 +2590,16 @@
     if (unlocked && !document.hidden && Date.now() - lastPullAt > 10000) runSync(false);
   });
 
-  if (Dgr.getAdminPin()) {
-    /* v23: 저장된 PIN이 있어도 서버 확인(ok)이 끝나기 전에는 보드를 열지 않는다 — 확인 중에는 잠금 화면 유지. */
-    verifySavedPin(Dgr.getAdminPin());
+  /* 초기 진입 — 세션에 남은 Google ID 토큰이 있으면 서버 확인(verifySavedToken)부터,
+     없으면 Google 로그인 화면부터. 어느 경우에도 서버 확인 전에는 카드를 그리지 않는다. */
+  if (Dgr.getIdToken() && Dgr.isTokenFresh()) {
+    showLockScreen({ busy: true });
+    initGoogleAuth();
+    verifySavedToken();
   } else {
+    if (Dgr.getIdToken()) Dgr.clearIdToken();
     showLockScreen();
+    initGoogleAuth();
   }
 })();
 </script>
