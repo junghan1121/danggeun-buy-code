@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<title>개인정보처리방침 · 당근 바로구매 요청</title>
+<meta name="description" content="당근 바로구매 요청 서비스가 수집하는 정보, 처리 목적, 처리위탁·국외이전, 보유 기간과 파기 기준 안내.">
+<link rel="icon" type="image/png" href="assets/bunny-carrot-box.png">
+<link rel="apple-touch-icon" href="assets/bunny-carrot-box.png">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+  try {
+    var t = localStorage.getItem("dgr_theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #7C828C;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --orange: #B34E00;
+    --orange-bg: #FFF1E6;
+    --point: #FF6F0F;
+    --border: rgb(17 18 20 / .07);
+    --r-card: 20px;
+    --r-part: 12px;
+    --shadow: 0 1px 2px rgb(17 18 20 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #8F96A1;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --orange: #FF9A4D;
+      --orange-bg: rgb(255 111 15 / .16);
+      --point: #FF6F0F;
+      --border: rgb(255 255 255 / .06);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #8F96A1;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --orange: #FF9A4D;
+    --orange-bg: rgb(255 111 15 / .16);
+    --point: #FF6F0F;
+    --border: rgb(255 255 255 / .06);
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 4px;
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--quiet);
+    text-decoration: none;
+  }
+  .back-link:hover, .back-link:active { color: var(--text); }
+
+  .theme-btn {
+    appearance: none;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .theme-btn:active { transform: scale(.95); }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .page-head {
+    display: grid;
+    gap: 8px;
+    padding: 4px 4px 2px;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+  }
+  .effective-date {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    padding: 18px 16px;
+    display: grid;
+    gap: 10px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+  }
+  .card p {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.68;
+    color: var(--text);
+  }
+  .card ul {
+    margin: 0;
+    padding: 0 0 0 18px;
+    display: grid;
+    gap: 6px;
+  }
+  .card li {
+    font-size: 14.5px;
+    line-height: 1.62;
+    color: var(--text);
+  }
+  .card li::marker { color: var(--quiet); }
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .summary-table th, .summary-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+  .summary-table tr:first-child th, .summary-table tr:first-child td { border-top: 0; padding-top: 0; }
+  .summary-table th {
+    width: 96px;
+    font-weight: 700;
+    color: var(--quiet);
+    padding-right: 10px;
+    white-space: nowrap;
+  }
+  .summary-table td { font-weight: 600; }
+
+  /* Footer */
+  .disclaimer {
+    display: grid;
+    gap: 2px;
+    padding: 6px 4px 0;
+  }
+  .disclaimer p { margin: 0; }
+  .disclaimer .biz-line {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--quiet);
+    letter-spacing: -0.015em;
+    line-height: 1.6;
+    word-break: normal;
+  }
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 6px;
+  }
+  .footer-links a, .footer-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .footer-links .sep { color: var(--quiet); font-size: 12px; }
+  .footer-link a { color: var(--quiet); text-decoration: none; }
+  .footer-link a:hover, .footer-link a:active,
+  .footer-links a:hover, .footer-links a:active { color: var(--text); }
+
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 480px) {
+    .page-title { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <a class="back-link" href="index.html">← 요청 페이지로 돌아가기</a>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/>
+      </svg>
+      <span id="theme-label" class="sr-only">다크 모드</span>
+    </button>
+  </div>
+
+  <header class="page-head">
+    <h1 class="page-title">개인정보처리방침</h1>
+    <p class="effective-date">시행일 2026년 12월 25일</p>
+  </header>
+
+  <section class="card" aria-labelledby="p1">
+    <h2 id="p1">1. 수집하는 정보 항목</h2>
+    <table class="summary-table">
+      <tbody>
+        <tr><th>요청 등록 시</th><td>당근 상품 링크, 4자리 구매코드, 수고비(택배·포장비) 선택값, 요청 상태 기록</td></tr>
+        <tr><th>환불 발생 시</th><td>오픈카톡 1:1 대화에서 입금자명, 환불 계좌번호 (환불 처리 목적에 한함)</td></tr>
+      </tbody>
+    </table>
+    <p>전화번호·집 주소 등 구매자의 연락처는 수집하지 않습니다. 요청 확인과 환불 안내는 발급된 구매코드와 오픈카톡 1:1 대화로 진행합니다.</p>
+  </section>
+
+  <section class="card" aria-labelledby="p2">
+    <h2 id="p2">2. 처리 목적</h2>
+    <ul>
+      <li>요청 접수·전달 및 진행 상태 확인</li>
+      <li>입금자명·금액·시각 대조를 통한 입금 확인</li>
+      <li>실패·취소 요청의 환불 처리</li>
+      <li>서비스 운영, 문의 응대 및 분쟁 처리</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="p3">
+    <h2 id="p3">3. 처리위탁 및 국외 이전</h2>
+    <p>서비스 제공을 위해 아래 업체에 처리를 위탁하며, 개인정보보호법 제28조의8의 취지에 따라 안내합니다.</p>
+    <table class="summary-table">
+      <tbody>
+        <tr><th>Google LLC</th><td>Google Sheets / Google Apps Script — 요청 기록 저장 및 운영자 알림 메일 발송 (미국 등 해외 서버)</td></tr>
+        <tr><th>Cloudflare, Inc.</th><td>상품 링크 미리보기 메타정보 조회</td></tr>
+      </tbody>
+    </table>
+    <p>위탁 업체는 위 목적 범위에서만 정보를 처리하며, 다른 목적으로 이용하지 않습니다.</p>
+  </section>
+
+  <section class="card" aria-labelledby="p4">
+    <h2 id="p4">4. 보유 기간 및 파기</h2>
+    <ul>
+      <li>수집 목적이 달성되면 지체 없이 파기합니다.</li>
+      <li>요청 기록과 환불 계좌 정보는 처리(환불 송금 등)가 완료된 뒤 파기합니다.</li>
+      <li>전자상거래법 등 관계 법령에 따른 보존 기간이 있는 경우에는 해당 기간 동안 보관합니다.</li>
+      <li>전자 파일은 복구할 수 없는 방법으로 삭제합니다.</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="p5">
+    <h2 id="p5">5. 정보주체의 권리</h2>
+    <p>이용자는 언제든지 자신의 개인정보에 대한 열람·정정·삭제·처리정지를 요청할 수 있습니다. 아래 문의 이메일로 요청하시면 지체 없이 처리합니다.</p>
+  </section>
+
+  <section class="card" aria-labelledby="p6">
+    <h2 id="p6">6. 안전성 확보 조치</h2>
+    <ul>
+      <li>요청 목록 열람·상태 변경·삭제는 관리자 인증을 거친 경우에만 가능합니다.</li>
+      <li>환불 계좌 정보는 환불 목적 외에는 열람하지 않으며, 처리 완료 후 파기합니다.</li>
+      <li>제3자 명의 계좌로는 환불하지 않아 정보 도용을 방지합니다.</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="p7">
+    <h2 id="p7">7. 개인정보 보호책임자 · 문의</h2>
+    <table class="summary-table">
+      <tbody>
+        <tr><th>보호책임자</th><td>송정한</td></tr>
+        <tr><th>문의 이메일</th><td><a href="mailto:faction.ami@gmail.com" style="color: inherit;">faction.ami@gmail.com</a></td></tr>
+        <tr><th>상호</th><td>셀프정비 송프로</td></tr>
+        <tr><th>사업자등록번호</th><td>461-09-01283</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" aria-labelledby="p8">
+    <h2 id="p8">8. 방침의 변경</h2>
+    <p>이 개인정보처리방침의 내용이 바뀌는 경우 이 페이지에 변경 내용과 시행일을 게시합니다. 시행일: <strong>2026년 12월 25일</strong></p>
+  </section>
+
+  <footer class="disclaimer">
+    <p class="biz-line">셀프정비 송프로 · 대표 송정한 · 사업자등록번호 461-09-01283</p>
+    <p class="biz-line">통신판매업 제 2023-대구북구-1743 호 · 문의 faction.ami@gmail.com</p>
+    <p class="biz-line">본 서비스는 당근 공식 서비스가 아닙니다.</p>
+    <p class="footer-links"><a href="terms.html">이용약관 · 환불 기준</a> <span class="sep" aria-hidden="true">·</span> <a href="privacy.html" aria-current="page">개인정보처리방침</a></p>
+    <p class="footer-link"><a href="helper.html">대리인 전용 페이지</a> <span class="sep" aria-hidden="true" style="color: var(--quiet);">·</span> <a href="index.html">요청 페이지</a></p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const btn = document.getElementById("theme-toggle");
+  const apply = (mode) => {
+    if (mode === "dark" || mode === "light") root.setAttribute("data-theme", mode);
+    else root.removeAttribute("data-theme");
+    const isDark = mode === "dark" || (mode !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    btn.setAttribute("aria-label", isDark ? "라이트 모드로 전환" : "다크 모드로 전환");
+  };
+  let saved = null;
+  try { saved = localStorage.getItem("dgr_theme"); } catch (e) {}
+  apply(saved);
+  btn.addEventListener("click", () => {
+    const isDark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = isDark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    apply(next);
+    try { localStorage.setItem("dgr_theme", next); } catch (e) {}
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (!root.getAttribute("data-theme")) apply(null);
+  });
+})();
+</script>
+</body>
+</html>
