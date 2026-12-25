@@ -163,37 +163,17 @@
   }
 
   /* ---------- ment / code / url ---------- */
-  /* 상품 가격 문자열("50,000원"·"50,000"·숫자)에서 양수 금액만 읽는다. "나눔"·빈 값처럼 숫자가 없으면 0. */
-  function parsePriceNumber(raw) {
-    if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
-    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "");
-    if (!digits) return 0;
-    const n = Number(digits);
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  }
-
-  /* v30: 판매자에게 보낼 멘트.
-     - 추가금(수고비)이 있고 물건값을 알면 "추가금 5,000원 포함 총 55,000원(택배비 별도)"으로 합산 총액을 적는다.
+  /* v31: 판매자에게 보낼 멘트 — 요청 폼을 2단계로 간소화하며 금액 추가 안내 문구를 뺏다.
+     - 예전 요청(레거시 항목)에 금액 필드(tip)가 남아 있어도 멘트에는 절대 넣지 않는다.
      - 구매코드 4자리는 이 멘트에 넣지 않는다(결제 전 판매자에게 코드가 노출되지 않도록 · 결제 후 구매자가 당근 채팅으로 보냄).
      - 바로 결제하실 예정이니 잠시 예약중 처리 후 바로구매를 열어 달라고 요청한다. */
   function buildMent(item) {
     item = item || {};
     const cleanItem = String(item.item == null ? "" : item.item).replace(/\s+/g, " ").trim();
-    const tip = Number(item.tip) || 0;
-    const price = parsePriceNumber(item.price);
 
     const lines = ["안녕하세요!"];
     if (cleanItem) lines.push(`[${cleanItem}]`);
     lines.push("바로구매(택배) 구매를 원하는 타지역 구매자분이 계셔서 연락드려요.");
-    if (tip > 0) {
-      const tipText = `${tip.toLocaleString("ko-KR")}원`;
-      if (price > 0) {
-        const totalText = `${(price + tip).toLocaleString("ko-KR")}원`;
-        lines.push(`추가금 ${tipText} 포함 총 ${totalText}(택배비 별도)으로 바로구매 열어 주실 수 있을까요?`);
-      } else {
-        lines.push(`추가금 ${tipText}(택배비 별도)은 구매자가 함께 결제해 드릴게요.`);
-      }
-    }
     lines.push("구매자분이 바로 결제하실 예정이라, 잠시 예약중 처리 후 바로구매 열어 주실 수 있을까요?");
     return lines.join("\n");
   }
@@ -658,7 +638,8 @@
       image: item.image || "",
       link: item.url || "",
       toRegion: item.toRegion || "",
-      tip: Number(item.tip) || 0,
+      // v31: 요청 폼 간소화 — 시트 tip 열 스키마 호환용으로 항상 0을 보낸다.
+      tip: 0,
       fromRegion: item.fromRegion || "",
       source: item.source || "buyer"
     };

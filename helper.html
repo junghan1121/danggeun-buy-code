@@ -1263,7 +1263,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261226-30"></script>
+<script src="shared.js?v=20261226-31"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1725,7 +1725,7 @@
     return "";
   }
 
-  /* 카톡 전달용 문구 — 요청 정보(코드·상품·가격·판매 지역·수고비·링크) + 표준 멘트 */
+  /* 카톡 전달용 문구 — 요청 정보(코드·상품·가격·판매 지역·링크) + 표준 멘트 (v31: 금액 추가 제안 줄 제거) */
   function buildHelperShareText(item) {
     item = item || {};
     const code = String(item.code == null ? "" : item.code).trim() || "0000";
@@ -1733,8 +1733,6 @@
     const priceText = formatPrice(item.price);
     const regionParts = Dgr.parseRegionParts(item.toRegion).parts;
     const regionText = regionParts.length ? regionParts.join(" > ") : "지역 정보 없음";
-    const tip = Number(item.tip) || 0;
-    const tipText = tip > 0 ? `+${tip.toLocaleString("ko-KR")}원 제안` : "없음";
 
     let link = "";
     const rawUrl = String(item.url == null ? "" : item.url).trim();
@@ -1749,7 +1747,6 @@
     const lines = [`[바로구매 요청 · ${code}]`];
     lines.push(priceText ? `상품: ${title} (${priceText})` : `상품: ${title}`);
     lines.push(`판매 지역: ${regionText}`);
-    lines.push(`수고비: ${tipText}`);
     if (link) lines.push(`링크: ${link}`);
     lines.push("", "[보낼 멘트]", Dgr.buildMent(item));
     return lines.join("\n");
@@ -2453,7 +2450,6 @@
 
       const info = document.createElement("div");
       info.className = "item-regions";
-      const tipText = item.tip > 0 ? `+${Number(item.tip).toLocaleString("ko-KR")}원 수고비 제안` : "수고비 없음";
       // 구매자(내 지역) 줄은 없앴다. 예전 카드에 fromRegion 값이 남아 있어도 읽지 않고 판매 지역만 보여 준다.
       const sellerTags = item.toRegion
         ? Dgr.regionTagsHtml(item.toRegion, "seller")
@@ -2470,8 +2466,8 @@
       metaLine.className = "item-meta";
       const elapsed = item.sample ? "" : formatElapsed(item.ts, Date.now());
       const whenText = `${item.createdAt || ""}${elapsed ? ` (${elapsed})` : ""}`.trim();
-      metaLine.textContent = whenText ? `${tipText} · ${whenText}` : tipText;
-      info.appendChild(metaLine);
+      metaLine.textContent = whenText;
+      if (whenText) info.appendChild(metaLine);
       body.appendChild(info);
       head.appendChild(body);
       card.appendChild(head);
