@@ -412,6 +412,12 @@ function remove_(sh, rows, body, now) {
   return json_({ ok: true, id: id, deleted: true });
 }
 
+/* 수동 확인용 — 편집기에서 한 번 실행하면 UrlFetchApp 권한 승인과 tokeninfo 호출을 점검할 수 있다. */
+function testUrlFetch() {
+  var resp = UrlFetchApp.fetch(GOOGLE_TOKENINFO_URL + 'invalid', { method: 'get', muteHttpExceptions: true });
+  return 'tokeninfo_http_' + resp.getResponseCode();
+}
+
 /* 수동 확인용 — 편집기에서 한 번 실행하면 메일 권한 승인과 발송을 바로 점검할 수 있다. */
 function testNotifyMail() {
   var to = scriptProp_(NOTIFY_TO_PROP);
