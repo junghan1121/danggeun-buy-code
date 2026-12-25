@@ -163,22 +163,38 @@
   }
 
   /* ---------- ment / code / url ---------- */
+  /* 상품 가격 문자열("50,000원"·"50,000"·숫자)에서 양수 금액만 읽는다. "나눔"·빈 값처럼 숫자가 없으면 0. */
+  function parsePriceNumber(raw) {
+    if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "");
+    if (!digits) return 0;
+    const n = Number(digits);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  /* v30: 판매자에게 보낼 멘트.
+     - 추가금(수고비)이 있고 물건값을 알면 "추가금 5,000원 포함 총 55,000원(택배비 별도)"으로 합산 총액을 적는다.
+     - 구매코드 4자리는 이 멘트에 넣지 않는다(결제 전 판매자에게 코드가 노출되지 않도록 · 결제 후 구매자가 당근 채팅으로 보냄).
+     - 바로 결제하실 예정이니 잠시 예약중 처리 후 바로구매를 열어 달라고 요청한다. */
   function buildMent(item) {
     item = item || {};
     const cleanItem = String(item.item == null ? "" : item.item).replace(/\s+/g, " ").trim();
-    const code = String(item.code == null ? "" : item.code).trim();
     const tip = Number(item.tip) || 0;
+    const price = parsePriceNumber(item.price);
 
     const lines = ["안녕하세요!"];
     if (cleanItem) lines.push(`[${cleanItem}]`);
     lines.push("바로구매(택배) 구매를 원하는 타지역 구매자분이 계셔서 연락드려요.");
     if (tip > 0) {
-      lines.push(`택배·포장 수고비로 +${tip.toLocaleString("ko-KR")}원을 추가해 드릴게요.`);
+      const tipText = `${tip.toLocaleString("ko-KR")}원`;
+      if (price > 0) {
+        const totalText = `${(price + tip).toLocaleString("ko-KR")}원`;
+        lines.push(`추가금 ${tipText} 포함 총 ${totalText}(택배비 별도)으로 바로구매 열어 주실 수 있을까요?`);
+      } else {
+        lines.push(`추가금 ${tipText}(택배비 별도)은 구매자가 함께 결제해 드릴게요.`);
+      }
     }
-    // 코드가 아직 없을 때는 자리표시 [ 0000 ]을 보여 주고, 발급되면 실제 코드로 바뀐다.
-    const codePart = `결제 후 구매코드 [ ${code || "0000"} ] 로 인사드릴 예정입니다.`;
-    lines.push("혹시 바로구매 열어 주실 수 있을까요?");
-    lines.push(codePart);
+    lines.push("구매자분이 바로 결제하실 예정이라, 잠시 예약중 처리 후 바로구매 열어 주실 수 있을까요?");
     return lines.join("\n");
   }
 

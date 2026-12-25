@@ -476,6 +476,15 @@
     background: var(--key);
     color: var(--on-key);
   }
+  /* v30: 추가금 한 줄 정의 (칩 바로 아래) */
+  .tip-helper {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    color: var(--quiet);
+  }
 
   /* 표준 멘트 접기 */
   .ment-details { min-width: 0; }
@@ -655,6 +664,27 @@
     line-height: 1.1;
     color: var(--green);
   }
+  /* v30: 접수 시각·예상 처리 시간·다시 열었을 때 안내 */
+  .issued-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .issued-time { font-weight: 800; white-space: nowrap; }
+  .issued-guide {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    color: var(--quiet);
+  }
   .issued-steps {
     list-style: none;
     margin: 0;
@@ -737,6 +767,35 @@
     color: var(--quiet);
     text-align: center;
   }
+  /* v30: 신뢰·조건 3줄 (요청 버튼·무료 안내 바로 아래) */
+  .trust-list {
+    list-style: none;
+    margin: -2px 0 0;
+    padding: 10px 12px;
+    background: var(--fill);
+    border-radius: var(--r-part);
+    display: grid;
+    gap: 4px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    color: var(--quiet);
+  }
+  .trust-list li {
+    position: relative;
+    padding-left: 11px;
+  }
+  .trust-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .68em;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--point);
+  }
 
   /* 내 요청 (아이디어 3) */
   .my-requests { gap: 10px; min-width: 0; }
@@ -756,6 +815,13 @@
     font-size: 12px;
     color: var(--quiet);
     font-weight: 500;
+  }
+  .my-req-note {
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--quiet);
   }
   .req-list {
     list-style: none;
@@ -955,13 +1021,14 @@
     </div>
 
     <div class="field">
-      <label id="tip-label">수고비 (택배·포장비)</label>
+      <label id="tip-label">판매자에게 드릴 추가금 (선택)</label>
       <div class="tip-grid" id="tip-chips" role="group" aria-labelledby="tip-label">
-        <button type="button" class="chip" data-tip="0" aria-pressed="true" aria-label="수고비 없음, 기존 가격 그대로">없음</button>
-        <button type="button" class="chip" data-tip="3000" aria-pressed="false" aria-label="수고비 3,000원 추가">+3천</button>
-        <button type="button" class="chip" data-tip="5000" aria-pressed="false" aria-label="수고비 5,000원 추가">+5천</button>
-        <button type="button" class="chip" data-tip="10000" aria-pressed="false" aria-label="수고비 10,000원 추가">+1만</button>
+        <button type="button" class="chip" data-tip="0" aria-pressed="true" aria-label="추가금 없음, 기존 가격 그대로">없음</button>
+        <button type="button" class="chip" data-tip="3000" aria-pressed="false" aria-label="추가금 3,000원 추가">+3천</button>
+        <button type="button" class="chip" data-tip="5000" aria-pressed="false" aria-label="추가금 5,000원 추가">+5천</button>
+        <button type="button" class="chip" data-tip="10000" aria-pressed="false" aria-label="추가금 10,000원 추가">+1만</button>
       </div>
+      <p class="tip-helper" id="tip-helper">물건값에 합산해 바로구매로 결제해요 (택배비 별도)</p>
     </div>
 
     <details class="ment-details" id="ment-details" open>
@@ -981,9 +1048,19 @@
     <button type="button" class="btn-primary" id="btn-submit">바로구매 요청하기</button>
     <p class="fee-note" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
 
+    <ul class="trust-list" id="trust-list" aria-label="이용 조건 안내">
+      <li>물건값은 당근 앱에서 판매자에게 직접 결제해요.</li>
+      <li>선점 보장은 되지 않으며, 당근과 무관한 개인 대행이에요.</li>
+      <li>이 브라우저에서만 '내 요청'이 보여요 · 코드를 캡처해 두세요.</li>
+    </ul>
+
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <div class="issued-code" id="issued-code"></div>
+      <div class="issued-meta">
+        <span class="issued-time" id="issued-time"></span>
+        <span class="issued-eta">보통 몇 시간 안에 대리인이 판매자에게 문의해요</span>
+      </div>
       <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">1</span>
@@ -995,9 +1072,10 @@
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">3</span>
-          <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(잘못 파는 것 방지)</span></span>
+          <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
         </li>
       </ol>
+      <p class="issued-guide" id="issued-guide">이 브라우저를 다시 열면 상태를 확인할 수 있어요 · 코드를 캡처해 두세요</p>
       <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
       <p class="issued-note hidden" id="issued-note" role="alert"></p>
     </div>
@@ -1009,6 +1087,7 @@
       <h2 id="my-req-title">내 요청</h2>
       <span class="my-req-count" id="my-req-count"></span>
     </div>
+    <p class="my-req-note" id="my-req-note">10초마다 자동으로 다시 확인해요</p>
     <ul class="req-list" id="my-req-list"></ul>
   </section>
 
@@ -1020,7 +1099,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261225-28"></script>
+<script src="shared.js?v=20261226-30"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1551,6 +1630,8 @@
         currentMeta.price = body.price || "";
         currentMeta.region = body.region || "";
         currentMeta.image = typeof body.image === "string" && /^https:\/\//i.test(body.image) ? body.image : "";
+        // v30: 가격을 읽어오면 "추가금 포함 총액"이 미리보기 멘트에도 바로 반영되게 다시 그린다.
+        updateLiveMent();
         // 상품명을 Worker가 읽은 정확한 제목으로 다듬는다 (사용자가 직접 고친 경우는 그대로 둠)
         if (body.title && itemSource !== "manual") {
           itemInput.value = body.title;
@@ -1671,7 +1752,8 @@
     const data = lastIssuedEntry || {
       code: lastIssuedCode,
       tip: selectedTip,
-      item: itemInput.value.trim()
+      item: itemInput.value.trim(),
+      price: currentMeta.price || ""
     };
     $("live-ment").innerHTML = Dgr.buildMentHtml(data);
   }
@@ -1741,6 +1823,14 @@
     if (!document.hidden) { refreshFromSync(); renderMyRequests(); }
   });
 
+  /* v30 (1번): 대기 중 화면이 멈춘 것처럼 보이지 않도록 10초마다 이 기기 저장 상태를 다시 그린다.
+     v29에서 시트 목록(action=list)은 Google 로그인 필수라 구매자 페이지는 부르지 않는다(권한을 풀지 않고 로컬 상태만 갱신). */
+  setInterval(() => {
+    if (document.hidden) return;
+    refreshFromSync(true);
+    renderMyRequests();
+  }, 10000);
+
   /* 페이지를 열거나 다시 볼 때, 이 기기에 못 보낸 요청(pending add)을 시트로 다시 보낸다.
      v22: 구매자 페이지는 관리자 잠금이 없으므로 시트 목록(action=list)은 부르지 않는다.
      '내 요청'은 이 기기 localStorage에 있는 요청만 보여 준다. (실패해도 기존 화면 그대로) */
@@ -1787,7 +1877,8 @@
     const existing = new Set(Dgr.loadAllItems().map(x => x.code));
     const code = Dgr.genCode(existing);
     const now = new Date();
-    const createdAt = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const createdAt = `${now.getMonth() + 1}/${now.getDate()} ${hhmm}`;
     const entry = {
       id: "req_" + Date.now(),
       ts: Date.now(),
@@ -1809,6 +1900,7 @@
     $("issued-code").textContent = code;
     $("issued-bank-code").textContent = `[ ${code} ]`;
     $("issued-chat-code").textContent = code;
+    $("issued-time").textContent = `${hhmm} 접수 완료`;
     const issuedNoteEl = $("issued-note");
     if (issuedNoteEl) { issuedNoteEl.textContent = ""; issuedNoteEl.classList.add("hidden"); }
     $("issued-box").classList.remove("hidden");
