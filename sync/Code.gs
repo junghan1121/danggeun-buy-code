@@ -65,6 +65,12 @@ function allowedEmails_() {
   return out;
 }
 
+/* v28: 토큰 검증 실패를 실행 로그에만 짧게 남긴다(토큰·이메일 원문은 남기지 않음). */
+function tokenFail_(reason, detail) {
+  try { console.error('google_token_check_failed: ' + reason + (detail ? ' · ' + String(detail).slice(0, 160) : '')); } catch (e) {}
+  return { ok: false, error: 'unauthorized' };
+}
+
 /* v28: Google Sign-In ID 토큰 검증.
    - 토큰 문자열 형식·length·aud·iss·email_verified·exp 를 모두 통과해야 유효한 Google 토큰이다.
    - 유효한 Google 토큰이지만 이메일이 ALLOWED_EMAILS 에 없으면 forbidden_email,
@@ -73,9 +79,9 @@ function allowedEmails_() {
    반환: { ok:true, email } | { ok:false, error:'unauthorized' } | { ok:false, error:'forbidden_email' } */
 function verifyGoogleIdToken_(idToken) {
   var token = typeof idToken === 'string' ? idToken.trim() : '';
-  if (!token || token.length > 4096) return { ok: false, error: 'unauthorized' };
+  if (!token || token.length > 4096) return tokenFail_('bad_token_input');
   var clientId = scriptProp_(GOOGLE_CLIENT_ID_PROP);
-  if (!clientId) return { ok: false, error: 'unauthorized' };
+  if (!clientId) return tokenFail_('client_id_missing');
   var resp;
   try {
     resp = UrlFetchApp.fetch(GOOGLE_TOKENINFO_URL + encodeURIComponent(token), {
@@ -83,25 +89,28 @@ function verifyGoogleIdToken_(idToken) {
       muteHttpExceptions: true
     });
   } catch (e) {
-    return { ok: false, error: 'unauthorized' };
+    return tokenFail_('fetch_error', String((e && e.message) || e));
   }
-  if (!resp || resp.getResponseCode() !== 200) return { ok: false, error: 'unauthorized' };
+  if (!resp || resp.getResponseCode() !== 200) return tokenFail_('tokeninfo_http', resp ? resp.getResponseCode() : 'no_response');
   var info;
   try {
     info = JSON.parse(resp.getContentText());
   } catch (e2) {
-    return { ok: false, error: 'unauthorized' };
+    return tokenFail_('tokeninfo_parse');
   }
-  if (!info || typeof info !== 'object') return { ok: false, error: 'unauthorized' };
-  if (String(info.aud || '') !== clientId) return { ok: false, error: 'unauthorized' };
-  if (GOOGLE_ISSUERS.indexOf(String(info.iss || '')) < 0) return { ok: false, error: 'unauthorized' };
+  if (!info || typeof info !== 'object') return tokenFail_('tokeninfo_empty');
+  if (String(info.aud || '') !== clientId) return tokenFail_('aud_mismatch', String(info.aud || ''));
+  if (GOOGLE_ISSUERS.indexOf(String(info.iss || '')) < 0) return tokenFail_('iss_mismatch', String(info.iss || ''));
   var verified = info.email_verified === true || String(info.email_verified).toLowerCase() === 'true';
-  if (!verified) return { ok: false, error: 'unauthorized' };
+  if (!verified) return tokenFail_('email_not_verified');
   var exp = Number(info.exp);
-  if (!isFinite(exp) || exp * 1000 <= Date.now()) return { ok: false, error: 'unauthorized' };
+  if (!isFinite(exp) || exp * 1000 <= Date.now()) return tokenFail_('expired');
   var email = String(info.email || '').trim().toLowerCase();
-  if (!email) return { ok: false, error: 'unauthorized' };
-  if (allowedEmails_().indexOf(email) < 0) return { ok: false, error: 'forbidden_email' };
+  if (!email) return tokenFail_('email_missing');
+  if (allowedEmails_().indexOf(email) < 0) {
+    try { console.error('google_token_check_failed: email_not_in_allowlist'); } catch (e3) {}
+    return { ok: false, error: 'forbidden_email' };
+  }
   return { ok: true, email: email };
 }
 
