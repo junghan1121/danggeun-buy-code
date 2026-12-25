@@ -2597,8 +2597,10 @@
     initGoogleAuth();
     verifySavedToken();
   } else {
-    if (Dgr.getIdToken()) Dgr.clearIdToken();
+    const hadExpired = !!Dgr.getIdToken();
+    if (hadExpired) Dgr.clearIdToken();
     showLockScreen();
+    if (hadExpired) setLockError(EXPIRED_MSG);
     initGoogleAuth();
   }
 })();
