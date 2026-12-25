@@ -703,6 +703,17 @@
     font-size: 14px;
     font-weight: 800;
   }
+  /* v32: 발급 배너 버튼 2개 (구매코드 복사 · 조회 링크 복사) */
+  .issued-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .issued-actions .issued-copy { white-space: nowrap; }
+  .issued-copy svg { flex: 0 0 auto; }
+  @media (max-width: 340px) {
+    .issued-actions { grid-template-columns: 1fr; }
+  }
   .issued-note {
     margin: 0;
     font-size: 12.5px;
@@ -848,6 +859,37 @@
   .st-asking { background: var(--blue-bg); color: var(--blue); }
   .st-opened { background: var(--green-bg); color: var(--green); }
   .st-closed { background: var(--red-bg); color: var(--red); }
+  .st-checking { background: var(--fill-strong); color: var(--quiet); }
+
+  /* v32: 전용 조회 링크(?t=viewToken) 단건 상태 카드 */
+  .lookup-card { border: 1px solid rgb(255 111 15 / .32); gap: 12px; }
+  .lookup-card.is-opened { border-color: rgb(21 128 61 / .45); }
+  .lookup-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lookup-main { display: grid; gap: 8px; min-width: 0; }
+  .lookup-code-row { display: flex; align-items: baseline; gap: 8px; }
+  .lookup-code-label { font-size: 12.5px; font-weight: 700; color: var(--quiet); }
+  .lookup-code { font-size: 30px; font-weight: 800; letter-spacing: 0.06em; line-height: 1.1; color: var(--green); }
+  .lookup-item { font-size: 15px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em; }
+  .lookup-region { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--orange); }
+  .lookup-callout { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; font-weight: 700; line-height: 1.5; letter-spacing: -0.01em; color: var(--text); }
+  .lookup-callout.is-opened { background: var(--green-bg); }
+  .lookup-callout.is-closed { background: var(--red-bg); }
+  .lookup-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; font-weight: 600; color: var(--quiet); }
+  .lookup-dot { color: var(--faint); }
+  .lookup-live { display: inline-flex; align-items: center; gap: 5px; }
+  .lookup-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--point); animation: livePulse 1.6s ease-in-out infinite; }
+  @keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+  .lookup-missing, .lookup-loading { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--text); }
+  .lookup-loading { color: var(--quiet); }
+  .lookup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lookup-actions .btn-soft { background: var(--fill); min-height: 46px; font-size: 14px; font-weight: 800; }
+  .lookup-new { min-height: 46px; font-size: 14px; font-weight: 800; }
+  @media (max-width: 340px) { .lookup-actions { grid-template-columns: 1fr; } }
+  /* v32: 내 요청 — 바로구매 열림 행 강조 */
+  .req-row.is-opened { background: var(--green-bg); }
+  .req-row.is-opened .req-code { background: var(--card); }
+  .req-row.is-opened-flash { animation: openedFlash 1.1s ease-out 2; }
+  @keyframes openedFlash { 0% { box-shadow: 0 0 0 0 rgb(21 128 61 / .45); } 100% { box-shadow: 0 0 0 10px rgb(21 128 61 / 0); } }
 
   /* Footer — 비공식 고지·무료 테스트·약관 링크 (v26) */
   .disclaimer {
@@ -935,8 +977,37 @@
     </button>
   </header>
 
+  <!-- v32: 전용 조회 링크(?t=viewToken) 단건 상태 카드 — 링크로 열었을 때만 보인다 -->
+  <section class="card lookup-card hidden" id="lookup-card" aria-labelledby="lookup-title">
+    <div class="lookup-head">
+      <h2 class="card-title" id="lookup-title">내 요청 상태</h2>
+      <span class="req-status st-checking" id="lookup-status">확인 중</span>
+    </div>
+    <div class="lookup-main hidden" id="lookup-main">
+      <div class="lookup-code-row">
+        <span class="lookup-code-label">구매코드</span>
+        <span class="lookup-code" id="lookup-code">----</span>
+      </div>
+      <div class="lookup-item" id="lookup-item"></div>
+      <div class="lookup-region" id="lookup-region"></div>
+      <p class="lookup-callout hidden" id="lookup-callout" role="status"></p>
+      <div class="lookup-meta">
+        <span id="lookup-checked">확인 중…</span>
+        <span class="lookup-dot" aria-hidden="true">·</span>
+        <span class="lookup-live"><span class="lookup-live-dot" aria-hidden="true"></span>10초마다 자동 확인 중</span>
+      </div>
+    </div>
+    <p class="lookup-loading" id="lookup-loading">요청 정보를 불러오는 중이에요…</p>
+    <p class="lookup-missing hidden" id="lookup-missing" role="alert">요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.</p>
+    <div class="lookup-actions">
+      <button type="button" class="btn-soft" id="btn-lookup-refresh">새로고침</button>
+      <button type="button" class="btn-soft" id="btn-lookup-copy">조회 링크 복사</button>
+    </div>
+    <button type="button" class="btn-primary lookup-new" id="btn-lookup-new">새 요청 등록하기</button>
+  </section>
+
   <!-- New Request -->
-  <section class="card" aria-labelledby="req-title">
+  <section class="card" id="new-request" aria-labelledby="req-title">
     <h2 class="card-title sr-only" id="req-title">새 바로구매 요청 올리기</h2>
 
     <div class="field">
@@ -1027,8 +1098,13 @@
           <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
         </li>
       </ol>
-      <p class="issued-guide" id="issued-guide">이 브라우저를 다시 열면 상태를 확인할 수 있어요 · 코드를 캡처해 두세요</p>
-      <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
+      <p class="issued-guide" id="issued-guide">조회 링크를 저장해 두면 다른 폰에서도 상태를 확인할 수 있어요 · 코드를 캡처해 두세요</p>
+      <div class="issued-actions">
+        <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
+        <button type="button" class="btn-soft issued-copy" id="btn-copy-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>조회 링크 복사
+        </button>
+      </div>
       <p class="issued-note hidden" id="issued-note" role="alert"></p>
     </div>
   </section>
@@ -1051,7 +1127,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261226-31"></script>
+<script src="shared.js?v=20261226-32"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1691,6 +1767,7 @@
   /* ---------- 멘트 보기 실시간 연동 (v31: 요청 폼 2단계 간소화) ---------- */
   let lastIssuedCode = "";
   let lastIssuedEntry = null;
+  let issuedViewToken = ""; /* v32: 마지막 발급 요청의 전용 조회 토큰(?t= 링크용) */
 
   // 링크·상품명을 새로 손대기 시작하면(새 요청 준비) 직전 발급 코드를 미리보기에서 뺀다.
   // 발급 배너에 표시된 코드·복사 버튼은 그대로 둔다.
@@ -1709,7 +1786,7 @@
   }
 
   /* ---------- 아이디어 3: 내 요청 상태 한눈에 보기 ---------- */
-  const REQ_STATUS_LABEL = { waiting: "대기", asking: "문의 중", opened: "열림!", closed: "거절됨" };
+  const REQ_STATUS_LABEL = { waiting: "대기", asking: "문의 중", opened: "바로구매 열림", closed: "거절됨" };
 
   function renderMyRequests() {
     const card = $("my-requests");
@@ -1734,6 +1811,8 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "req-row";
+      if (it.status === "opened") btn.classList.add("is-opened");
+      if (openedFlashIds.has(it.id)) btn.classList.add("is-opened-flash");
       btn.setAttribute("aria-label", `구매코드 ${it.code || ""} 복사 · ${it.item || "당근 상품 바로구매 요청"}`);
 
       const code = document.createElement("span");
@@ -1757,18 +1836,184 @@
       list.append(li);
     }
   }
-  window.addEventListener("storage", renderMyRequests);
-  window.addEventListener("focus", () => { refreshFromSync(); renderMyRequests(); });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { refreshFromSync(); renderMyRequests(); }
+
+  /* ---------- v32: 전용 조회 링크(?t=viewToken) · 10초 실시간 단건 상태 조회 ----------
+     - ?t=<viewToken> 으로 열면 localStorage 가 비어 있어도(새 브라우저·다른 폰) 맨 위 상태 카드에
+       그 요청 1건만 status_one 으로 받아 보여 주고, 10초마다 다시 확인한다.
+     - '내 요청'은 시트에 올라간(viewToken 있는) 항목만 최대 5건씩 10초마다 확인해 상태 배지를 바로 갱신한다. */
+  const openedFlashIds = new Set();
+  const LOOKUP_MSG_MISSING = "요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.";
+  const LOOKUP_MSG_RETRY = "상태를 확인하지 못했어요. 잠시 후 [새로고침]을 눌러 주세요.";
+  const lookupParams = new URLSearchParams(location.search);
+  const lookupMode = lookupParams.has("t");
+  const lookupToken = Dgr.isValidViewToken(lookupParams.get("t") || "");
+  let currentLookupStatus = "";
+  let lookupInFlight = false;
+  let lastLookupPollAt = 0;
+  let myPollInFlight = false;
+  let lastMyPollAt = 0;
+
+  function two(n) { return String(n).padStart(2, "0"); }
+  function clockText(d) {
+    const x = d || new Date();
+    return `${two(x.getHours())}:${two(x.getMinutes())}:${two(x.getSeconds())}`;
+  }
+
+  function lookupCalloutText(data) {
+    const code = data.code || "";
+    if (data.status === "opened") return `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [${code}]를 보내 주세요`;
+    if (data.status === "closed") return `요청이 거절·종료됐어요${data.reason ? ` · 사유: ${data.reason}` : ""}`;
+    if (data.status === "asking") return "대리인이 판매자에게 문의 중이에요. 바로구매가 열리면 여기서 바로 알려 드려요.";
+    return "아직 대기 중이에요. 대리인이 판매자에게 바로구매 오픈을 요청하면 여기서 바로 알려 드려요.";
+  }
+
+  function renderLookup(data) {
+    const card = $("lookup-card");
+    card.classList.remove("hidden");
+    $("lookup-loading").classList.add("hidden");
+    $("lookup-missing").classList.add("hidden");
+    $("lookup-main").classList.remove("hidden");
+    const key = REQ_STATUS_LABEL[data.status] ? data.status : "waiting";
+    const badge = $("lookup-status");
+    badge.className = "req-status st-" + key;
+    badge.textContent = REQ_STATUS_LABEL[key];
+    $("lookup-code").textContent = data.code || "----";
+    $("lookup-item").textContent = data.title || "당근 상품 바로구매 요청";
+    const reg = $("lookup-region");
+    if (data.toRegion) {
+      reg.innerHTML = `<span class="rtag-label">판매</span>${Dgr.regionTagsHtml(data.toRegion, "seller")}`;
+      reg.classList.remove("hidden");
+    } else {
+      reg.textContent = "";
+      reg.classList.add("hidden");
+    }
+    const co = $("lookup-callout");
+    co.textContent = lookupCalloutText(data);
+    co.className = "lookup-callout" + (key === "opened" ? " is-opened" : key === "closed" ? " is-closed" : "");
+    co.classList.remove("hidden");
+    $("lookup-checked").textContent = `${clockText()} 확인`;
+    card.classList.toggle("is-opened", key === "opened");
+    document.title = `${REQ_STATUS_LABEL[key]} · ${data.title || "당근 바로구매 요청"}`.slice(0, 60);
+  }
+
+  function renderLookupMissing(message) {
+    const card = $("lookup-card");
+    card.classList.remove("hidden");
+    card.classList.remove("is-opened");
+    $("lookup-loading").classList.add("hidden");
+    $("lookup-main").classList.add("hidden");
+    const badge = $("lookup-status");
+    badge.className = "req-status st-checking";
+    badge.textContent = "조회 불가";
+    const miss = $("lookup-missing");
+    miss.textContent = message || LOOKUP_MSG_MISSING;
+    miss.classList.remove("hidden");
+    $("lookup-checked").textContent = "";
+  }
+
+  async function pollLookupOnce(manual) {
+    if (!lookupMode) return;
+    if (lookupInFlight) return;
+    const now = Date.now();
+    if (!manual && now - lastLookupPollAt < 3000) return;
+    lookupInFlight = true;
+    lastLookupPollAt = now;
+    try {
+      const data = lookupToken ? await Dgr.fetchStatusOne(lookupToken) : { ok: false, error: "invalid_token" };
+      if (data && data.ok) {
+        const prev = currentLookupStatus;
+        currentLookupStatus = data.status;
+        renderLookup(data);
+        if (prev && prev !== "opened" && data.status === "opened") {
+          Dgr.showToast(`바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [${data.code}]를 보내 주세요`);
+        }
+      } else if (data && (data.error === "invalid_token" || data.error === "not_found")) {
+        currentLookupStatus = "";
+        renderLookupMissing(LOOKUP_MSG_MISSING);
+      } else if (currentLookupStatus) {
+        $("lookup-checked").textContent = `${clockText()} 확인 실패`;
+      } else {
+        renderLookupMissing(LOOKUP_MSG_RETRY);
+      }
+    } finally {
+      lookupInFlight = false;
+    }
+  }
+
+  function buyerLocalItems() {
+    try { return Dgr.loadAllItems().filter(x => !x.sample && !x.isExample && !x.fromSync); } catch { return []; }
+  }
+  /* 대기·문의 중은 계속, 최종 상태(열림·거절)는 최근 1시간 안에 바뀐 것만 더 확인한다. */
+  function isPollActive(it, now) {
+    if (!it || !Dgr.isValidViewToken(it.viewToken)) return false;
+    if (it.pendingSync && it.pendingAction === "add") return false;
+    const s = it.status || "waiting";
+    if (s === "waiting" || s === "asking") return true;
+    const last = Math.max(Number(it.serverUpdatedAt) || 0, Number(it.ts) || 0);
+    return now - last < 60 * 60 * 1000;
+  }
+
+  async function pollMyRequestsOnce(manual) {
+    if (document.visibilityState !== "visible") return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (myPollInFlight) return;
+    const now = Date.now();
+    if (!manual && now - lastMyPollAt < 3000) return;
+    const targets = buyerLocalItems().filter(it => isPollActive(it, now)).slice(0, 5);
+    if (!targets.length) return;
+    myPollInFlight = true;
+    lastMyPollAt = now;
+    try {
+      for (const it of targets) {
+        if (document.visibilityState !== "visible") break;
+        const res = await Dgr.fetchStatusOne(it.viewToken);
+        if (!res || !res.ok) continue;
+        const cur = Dgr.getItem(it.id) || it;
+        const prevStatus = cur.status || "waiting";
+        const nextStatus = res.status || prevStatus;
+        const nextReason = res.reason || "";
+        const changed = prevStatus !== nextStatus || (cur.reason || "") !== nextReason;
+        if (res.updatedAt) cur.serverUpdatedAt = res.updatedAt;
+        cur.status = nextStatus;
+        cur.reason = nextReason;
+        if (!cur.item && res.title) cur.item = res.title;
+        if (!cur.toRegion && res.toRegion) cur.toRegion = res.toRegion;
+        Dgr.saveItem(cur);
+        if (changed && (prevStatus === "waiting" || prevStatus === "asking") && nextStatus === "opened") {
+          openedFlashIds.add(cur.id);
+          Dgr.showToast(`바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [${cur.code}]를 보내 주세요`);
+        }
+        if (changed) renderMyRequests();
+      }
+    } finally {
+      myPollInFlight = false;
+    }
+  }
+
+  $("btn-lookup-refresh").addEventListener("click", () => { pollLookupOnce(true); });
+  $("btn-lookup-copy").addEventListener("click", () => {
+    if (!lookupToken) { Dgr.showToast("조회 링크가 올바르지 않아요."); return; }
+    Dgr.copyWithToast(Dgr.lookupUrlFor(lookupToken), "조회 링크를 복사했어요 · 카톡 '나에게 보내기'에 저장해 두세요!");
+  });
+  $("btn-lookup-new").addEventListener("click", () => {
+    try { $("new-request").scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+    setTimeout(() => { try { urlInput.focus(); } catch {} }, 250);
   });
 
-  /* v30 (1번): 대기 중 화면이 멈춘 것처럼 보이지 않도록 10초마다 이 기기 저장 상태를 다시 그린다.
-     v29에서 시트 목록(action=list)은 Google 로그인 필수라 구매자 페이지는 부르지 않는다(권한을 풀지 않고 로컬 상태만 갱신). */
+  window.addEventListener("storage", renderMyRequests);
+  window.addEventListener("focus", () => { refreshFromSync(); renderMyRequests(); pollMyRequestsOnce(); pollLookupOnce(); });
+  window.addEventListener("online", () => { pollMyRequestsOnce(); pollLookupOnce(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { refreshFromSync(); renderMyRequests(); pollMyRequestsOnce(); pollLookupOnce(); }
+  });
+
+  /* v30: 이 기기 저장 상태를 다시 그린다. v32: 10초마다 시트의 단건 상태(status_one)도 확인해 배지를 바로 갱신. */
   setInterval(() => {
     if (document.hidden) return;
     refreshFromSync(true);
     renderMyRequests();
+    pollMyRequestsOnce();
+    pollLookupOnce();
   }, 10000);
 
   /* 페이지를 열거나 다시 볼 때, 이 기기에 못 보낸 요청(pending add)을 시트로 다시 보낸다.
@@ -1831,13 +2076,16 @@
       // v31: 요청 폼 간소화 — 시트 tip 열 스키마 호환용으로 0만 보낸다.
       tip: 0,
       status: "waiting",
-      createdAt
+      createdAt,
+      // v32: 전용 조회 링크(?t=viewToken)용 토큰 — 서버가 그대로 저장하고, 응답이 다르면 그 값으로 맞춘다.
+      viewToken: Dgr.generateViewToken()
     };
     if (currentMeta.price) entry.price = currentMeta.price;
     if (currentMeta.image) entry.image = currentMeta.image;
     Dgr.saveItem(entry);
     lastIssuedCode = code;
     lastIssuedEntry = entry;
+    issuedViewToken = entry.viewToken;
     $("issued-code").textContent = code;
     $("issued-bank-code").textContent = `[ ${code} ]`;
     $("issued-chat-code").textContent = code;
@@ -1862,10 +2110,21 @@
       }
     }).then(res => {
       if (res && res.ok) {
+        /* v32: 서버가 다른 viewToken을 내려주면(서버 생성·충돌 재발급) 저장 항목과 조회 링크용 값을 맞춘다. */
+        const srvToken = Dgr.isValidViewToken(res.viewToken);
+        if (srvToken && entry.viewToken !== srvToken) {
+          entry.viewToken = srvToken;
+          Dgr.saveItem(entry);
+          if (lastIssuedEntry && lastIssuedEntry.id === entry.id) {
+            lastIssuedEntry.viewToken = srvToken;
+            issuedViewToken = srvToken;
+          }
+        }
         if (res.reissued > 0) {
           renderMyRequests();
           Dgr.showToast("코드 중복으로 새 코드로 발급되었어요");
         }
+        pollMyRequestsOnce(true);
         return;
       }
       if (res && res.gaveUp) {
@@ -1908,11 +2167,23 @@
     if (code) Dgr.copyWithToast(code, `구매코드 ${code} 복사됨`);
   });
 
+  /* v32: 전용 조회 링크 복사 — 다른 폰·새 브라우저에서도 그 요청 상태를 볼 수 있는 ?t= 링크 */
+  $("btn-copy-link").addEventListener("click", () => {
+    const tok = Dgr.isValidViewToken(issuedViewToken || (lastIssuedEntry && lastIssuedEntry.viewToken) || "");
+    if (!tok) { Dgr.showToast("조회 링크를 만들지 못했어요. 잠시 후 다시 요청해 주세요."); return; }
+    Dgr.copyWithToast(Dgr.lookupUrlFor(tok), "조회 링크를 복사했어요 · 카톡 '나에게 보내기'에 저장해 두세요!");
+  });
+
   /* ---------- init ---------- */
   updateLiveMent();
   renderSummary();
   renderMyRequests();
   refreshFromSync(true);
+  if (lookupMode) {
+    $("lookup-card").classList.remove("hidden");
+    pollLookupOnce(true);
+  }
+  pollMyRequestsOnce(true);
 })();
 </script>
 </body>

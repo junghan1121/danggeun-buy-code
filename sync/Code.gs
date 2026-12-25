@@ -7,9 +7,12 @@
  * GET  ?action=list&id_token=<Google ID token>[&callback=fn]  → { ok, count, items:[...], serverTime }
  *      토큰 없음·무효·만료 → { ok:false, error:"unauthorized" }
  *      권한 없음 → { ok:false, error:"forbidden_email" } (시트 데이터 미노출)
+ * GET  ?action=status_one&token=<viewToken>[&callback=fn]  → { ok, code, title, toRegion, status, reason, createdAt, updatedAt }
+ *      (v32 · 공개 읽기 전용 단건 조회 — token(viewToken)이 일치하는 1건만 최소 필드로. 4자리 code 조회 불가)
  * POST (Content-Type: text/plain, 본문 JSON)
- *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source } }
- *                                                              (공개 — 구매자 요청 등록, 토큰 불필요)
+ *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source, viewToken? } }
+ *                                                              (공개 — 구매자 요청 등록, 토큰 불필요 · 응답 { ok:true, id, code, viewToken })
+ *   { action: "status_one", token }                              (v32 · 공개 읽기 전용 단건 조회)
  *   { action: "whoami", id_token }                               → { ok:true, email, role, name, regions }
  *   { action: "list",   id_token }                               → { ok, count, items:[...], serverTime }
  *   { action: "status", id_token, id, status, reason? }   status ∈ waiting | asking | opened | closed
@@ -34,12 +37,22 @@
  *      - regions 표기: "*"(전체) 또는 쉼표로 구분한 지역 목록.
  *        예) "대구 서구", "대구 달서구, 경북 경주시", "대구"(시/도 전체), "경기 수원시 영통구"
  *        판매 지역(toRegion, 예: "대구광역시 서구 중리동")과 시/도 + 시/군/구 토큰 단위로 정확히 비교한다.
+ * v32: 실시간 단건 조회 + 전용 조회 링크
+ *      - 요청 시트 맨 끝 Q열 viewToken(20자 이상 추측 불가 토큰) 자동 추가 — 기존 A~P열 순서·데이터는 그대로.
+ *      - add: 클라이언트가 유효한 viewToken(>=20자)을 보내면 그대로 쓰고, 없으면 서버가 Utilities.getUuid로 만든다. 응답에 viewToken 포함.
+ *      - status_one (GET/POST 공개·읽기 전용): token(viewToken)이 일치하는 삭제되지 않은 요청 1건만
+ *        { ok:true, code, title, toRegion, status, reason, createdAt, updatedAt } 로 돌려준다.
+ *        4자리 code 만으로는 조회 불가(invalid_token) · 없으면 not_found · 다른 행·연락처·토큰 목록은 내려주지 않는다.
+ *      - list 응답에는 viewToken을 담지 않는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
  */
 var SPREADSHEET_ID = '1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s';
-var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted', 'reason'];
+var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'image', 'link', 'toRegion', 'tip', 'fromRegion', 'source', 'updatedAt', 'deleted', 'reason', 'viewToken'];
+/* v32: 조회 링크 전용 토큰 열(17 = Q열) · 형식(20~64자 영문·숫자·-·_) */
+var VIEW_TOKEN_COL = 17;
+var VIEW_TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 var REASONS = ['무응답', '거절', '판매 완료', '기타'];
 var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
 var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
@@ -322,13 +335,13 @@ function sheet_() {
     sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     sh.setFrozenRows(1);
   } else {
-    /* v21: 기존 15열(A~O) 시트는 순서를 건드리지 않고 맨 끝 P열에 reason 헤더만 보탠다. */
+    /* v21/v32: 기존 열(A~O) 순서는 건드리지 않고 맨 끝 P열 reason · Q열 viewToken 헤더만 보장한다. */
     if (sh.getMaxColumns() < HEADERS.length) {
       sh.insertColumnsAfter(sh.getMaxColumns(), HEADERS.length - sh.getMaxColumns());
     }
-    if (String(sh.getRange(1, HEADERS.length).getValue()) !== 'reason') {
-      sh.getRange(1, HEADERS.length).setValue('reason');
-    }
+    var tail = sh.getRange(1, HEADERS.length - 1, 1, 2).getValues()[0];
+    if (String(tail[0]) !== 'reason') sh.getRange(1, HEADERS.length - 1).setValue('reason');
+    if (String(tail[1]) !== 'viewToken') sh.getRange(1, HEADERS.length).setValue('viewToken');
   }
   return sh;
 }
@@ -492,11 +505,69 @@ function listResponse_(cb, auth) {
   return json_({ ok: true, count: items.length, items: items, serverTime: Date.now() }, cb);
 }
 
+/* v32: 조회 링크 전용 토큰 — 20~64자 영문·숫자·-·_. 형식이 안 맞으면 '' (4자리 code·짧은 토큰은 거절). */
+function viewToken_(v) {
+  var s = String(v == null ? '' : v).trim();
+  return VIEW_TOKEN_RE.test(s) ? s : '';
+}
+
+/* v32: 추측 불가 토큰 생성 — UUID(하이픈 제거) 32자 hex. */
+function newViewToken_() {
+  var t = '';
+  for (var i = 0; i < 5; i++) {
+    t = String(Utilities.getUuid()).replace(/-/g, '');
+    if (VIEW_TOKEN_RE.test(t)) return t;
+  }
+  return t;
+}
+
+/* v32: 시트 행에서 viewToken 열(17열 = Q열) 값 */
+function rowViewToken_(r) {
+  return String(r && r[VIEW_TOKEN_COL - 1] != null ? r[VIEW_TOKEN_COL - 1] : '').trim();
+}
+
+/* v32: 삭제되지 않은 행 중 viewToken이 같은 요청 1건(여러 개면 가장 최근 ts). 없으면 null. */
+function findByViewToken_(rows, token) {
+  var hit = null;
+  for (var i = 0; i < rows.length; i++) {
+    if (isDeleted_(rows[i])) continue;
+    if (rowViewToken_(rows[i]) !== token) continue;
+    var it = rowToItem_(rows[i]);
+    if (!it.id) continue;
+    if (!hit || (it.ts || 0) > (hit.ts || 0)) hit = it;
+  }
+  return hit;
+}
+
+/* v32: 공개 읽기 전용 단건 상태 조회 — token(viewToken)이 일치하는 요청 1건만 최소 필드로 돌려준다.
+   - 4자리 code·짧은/잘못된 토큰 → invalid_token · 없거나 삭제됨 → not_found.
+   - 다른 행·이메일·관리/대리인 정보·viewToken 목록은 절대 내려주지 않는다. */
+function statusOne_(rawToken, cb) {
+  var token = viewToken_(rawToken);
+  if (!token) return json_({ ok: false, error: 'invalid_token' }, cb);
+  var sh = sheet_();
+  var rows = readRows_(sh);
+  var it = findByViewToken_(rows, token);
+  if (!it) return json_({ ok: false, error: 'not_found' }, cb);
+  return json_({
+    ok: true,
+    code: it.code,
+    title: it.title,
+    toRegion: it.toRegion,
+    status: it.status,
+    reason: it.reason,
+    createdAt: it.createdAt,
+    updatedAt: it.updatedAt
+  }, cb);
+}
+
 function doGet(e) {
   var cb = callback_(e);
   try {
     var p = (e && e.parameter) || {};
     var action = p.action || 'list';
+    /* v32: 공개 읽기 전용 단건 조회. action 이 status_one 이면 로그인 없이 viewToken으로 1건만. */
+    if (action === 'status_one') return statusOne_(p.token, cb);
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
     /* v28/v29: GET 목록 조회도 Google ID 토큰 + 권한 확인 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized. */
     var authGet = getAuthContext(p.id_token);
@@ -512,6 +583,9 @@ function doPost(e) {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
     var body = raw ? JSON.parse(raw) : {};
     var action = String(body.action || '');
+
+    /* v32: 공개 읽기 전용 단건 상태 조회 — viewToken(token)이 일치하는 요청 1건만 최소 필드로. 로그인 불필요. */
+    if (action === 'status_one') return statusOne_(body.token);
 
     /* v29: whoami — 로그인한 계정의 권한 문맥만 돌려준다(다른 사용자 행·권한 명단은 내려주지 않음). */
     if (action === 'whoami') {
@@ -566,6 +640,8 @@ function add_(sh, rows, src, now) {
   var id = safeId_(src.id);
   var code = safeCode_(src.code);
   if (!id || !code) return json_({ ok: false, error: 'invalid_item' });
+  /* v32: 클라이언트가 20자 이상 유효한 viewToken을 보내면 그대로 쓰고, 없으면 서버가 생성한다. */
+  var viewToken = viewToken_(src.viewToken);
 
   var live = 0;
   var recent = 0;
@@ -573,13 +649,32 @@ function add_(sh, rows, src, now) {
   for (var i = 0; i < rows.length; i++) {
     if (isDeleted_(rows[i])) continue;
     live++;
-    if (plain_(rows[i][0]) === id) return json_({ ok: true, duplicate: true, id: id });
+    if (plain_(rows[i][0]) === id) {
+      /* v23/v32: 같은 id 재전송은 덮어쓰지 않는다. 보낸 viewToken이 저장된 토큰과 같을 때만 그대로 돌려준다(추측 id로 토큰이 새지 않게). */
+      var dupOut = { ok: true, duplicate: true, id: id, code: String(rows[i][1]) };
+      if (viewToken && rowViewToken_(rows[i]) === viewToken) dupOut.viewToken = viewToken;
+      return json_(dupOut);
+    }
     if (String(rows[i][1]) === code) dupCode = true;
     if ((Number(rows[i][3]) || 0) > now - RATE_WINDOW_MS) recent++;
   }
   if (dupCode) return json_({ ok: false, error: 'duplicate_code' });
   if (live >= MAX_ROWS) return json_({ ok: false, error: 'full' });
   if (recent >= RATE_MAX) return json_({ ok: false, error: 'rate_limited' });
+
+  /* v32: 토큰이 없거나 다른 행(삭제 행 포함)과 겹치면 새로 만는다. */
+  function tokenTaken_(t) {
+    for (var j = 0; j < rows.length; j++) {
+      if (rowViewToken_(rows[j]) === t) return true;
+    }
+    return false;
+  }
+  if (!viewToken || tokenTaken_(viewToken)) {
+    for (var k = 0; k < 5; k++) {
+      viewToken = newViewToken_();
+      if (!tokenTaken_(viewToken)) break;
+    }
+  }
 
   var ts = Number(src.ts);
   /* v23: 10분보다 오래됐거나 1분보다 미래인 ts는 서버 시각으로 강제(오래된 ts로 add 레이트 리밋 우회 방지). */
@@ -604,11 +699,12 @@ function add_(sh, rows, src, now) {
     text_(src.source, 20) || 'buyer',
     now,
     '',
-    ''
+    '',
+    viewToken
   ];
   sh.appendRow(row);
   notifyNew_(row);
-  return json_({ ok: true, id: id, code: code });
+  return json_({ ok: true, id: id, code: code, viewToken: viewToken });
 }
 
 function setStatus_(sh, rows, body, now, auth) {
@@ -641,8 +737,6 @@ function notifyNew_(row) {
     var price = plain_(row[6]);
     var link = String(row[8] == null ? '' : row[8]);
     var toRegion = plain_(row[9]);
-    var tip = Number(row[10]) || 0;
-    var tipText = tip > 0 ? '+' + String(tip).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '없음';
     var subject = '[당근 바로구매] 새 요청 ' + code + ' · ' + (toRegion || '지역 미상') + ' · ' + title;
     subject = subject.replace(/\s+/g, ' ').slice(0, 150);
     var lines = [
@@ -652,7 +746,6 @@ function notifyNew_(row) {
       '상품명: ' + title,
       '가격: ' + (price || '미입력'),
       '판매 지역: ' + (toRegion || '미입력'),
-      '수고비: ' + tipText,
       '요청 시각: ' + createdAt,
       '당근 링크: ' + (link || '없음'),
       '',

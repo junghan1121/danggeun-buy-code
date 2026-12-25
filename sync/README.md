@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v29 · 배포 버전 11)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v32 · 배포 버전 12)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -15,13 +15,14 @@
 
 1행 헤더:
 
-| A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| id | code | createdAt | ts | status | title | price | image | link | toRegion | tip | fromRegion | source | updatedAt | deleted | reason |
+| A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | code | createdAt | ts | status | title | price | image | link | toRegion | tip | fromRegion | source | updatedAt | deleted | reason | viewToken |
 
 - `status` ∈ `waiting`(대기) · `asking`(문의 중) · `opened`(열림 성공) · `closed`(거절·종료)
 - `deleted` 가 `1`이면 삭제된 요청(관리자 보드 삭제 → 행을 지우지 않고 표시만). 목록·조회에서 빠집니다.
 - `reason`(v21, P열) — 거절 사유: `무응답` · `거절` · `판매 완료` · `기타` 또는 빈 문자열. `code`가 시트에 처음 열릴 때 P1 헤더가 없으면 스크립트가 자동으로 `reason`을 채웁니다. `status`가 `closed`일 때만 저장되고 다른 상태로 바뀌면 비워집니다.
+- `viewToken`(v32, Q열) — `?t=<viewToken>` 전용 조회 링크와 `status_one` 단건 조회에 쓰는 20~64자 추측 불가 토큰(영문·숫자·`-`·`_`). `code`가 시트에 처음 열릴 때 Q1 헤더가 없으면 스크립트가 자동으로 채웁니다(기존 A~P열 순서·데이터는 그대로). 4자리 `code`는 조회 키가 아닙니다. `list` 응답에는 담지 않습니다.
 - `createdAt`은 시트가 날짜로 인식해 Date 셀이 되므로 서버가 `M/d HH:mm` 문자열로 되돌려 줍니다.
 - `title` 등 문자열이 `= + - @`로 시작하면 시트 수식 주입을 막으려고 앞에 `'`를 붙여 저장하고 읽을 때 뗍니다.
 - 요청 시트는 `권한` 탭이 아닌 첫 번째 시트를 씁니다(보통 `시트1`). `시트1`의 헤더 행을 지우거나 열 순서를 바꾸지 마세요.
@@ -77,7 +78,12 @@
 → { "ok": true, "count": 1, "items": [ { "id": "req_…", "code": "4827", "createdAt": "12/24 18:50", "ts": 1798105600000, "status": "waiting", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "전북특별자치도 군산시 나운동", "tip": 3000, "fromRegion": "", "source": "buyer", "updatedAt": 1798105590538, "reason": "" } ], "serverTime": 1798105581743 }
    (admin 은 삭제 안 된 전체 · agent 는 담당 지역과 일치하는 항목만 서버에서 필터)
 
-{ "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 3000, "fromRegion": "", "source": "buyer" } }
+{ "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 0, "fromRegion": "", "source": "buyer", "viewToken": "<20자 이상 토큰 · 생략 가능>" } }
+→ { "ok": true, "id": "req_…", "code": "4827", "viewToken": "3f2c9a1b…(32자)" }
+   (v32: 유효한 viewToken(20~64자)을 보내면 그대로 저장, 없거나 형식이 틀리면 서버가 Utilities.getUuid로 만든 32자 토큰을 써서 응답에 담는다. 같은 id 재전송은 duplicate:true이며 보낸 토큰이 저장된 토큰과 같을 때만 viewToken을 돌려준다)
+{ "action": "status_one", "token": "<viewToken>" }
+→ { "ok": true, "code": "4827", "title": "…", "toRegion": "…", "status": "waiting", "reason": "", "createdAt": "12/26 00:50", "updatedAt": 1798211400000 }
+   (v32 · 공개 · 로그인 불필요 · 읽기 전용. viewToken이 일치하는 삭제되지 않은 요청 1건만 최소 필드로. 4자리 code·짧은/잘못된 토큰은 invalid_token, 없거나 삭제됨은 not_found)
 { "action": "status", "id_token": "<Google ID token>", "id": "req_…", "status": "closed", "reason": "무응답" }
    (admin 은 아무 요청 · agent 는 담당 지역과 일치하는 요청만 · 아니면 forbidden_region)
 { "action": "delete", "id_token": "<Google ID token>", "id": "req_…" }
@@ -86,13 +92,15 @@
 
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
 
+**GET** `?action=status_one&token=<viewToken>[&callback=fn]` (v32 · 공개 단건 상태 조회 — 로그인 불필요, 응답은 POST `status_one`과 같고 `callback`을 붙이면 JSONP)
+
 - `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
 - 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
 
 - `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
 - 목록 응답의 각 item에는 `reason`(없으면 `""`)이 함께 옵니다.
 
-응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|forbidden_email|forbidden_role|forbidden_region|invalid_item|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
+응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|forbidden_email|forbidden_role|forbidden_region|invalid_item|invalid_token|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
 
 ## 새 요청 이메일 알림 (v21)
 
@@ -115,6 +123,7 @@
 ## 프런트 동작 (`shared.js` · `index.html` · `helper.html`)
 
 - 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다. 구매자 페이지는 `action:"list"`를 부르지 않습니다.
+- **v32 구매자 실시간 상태·전용 조회 링크**: 요청을 저장할 때 `Dgr.generateViewToken()`(crypto.getRandomValues, 24~32자)으로 만든 `viewToken`을 항목(`dgr_item_<id>`)에 함께 저장하고 `add`로 보냅니다(응답의 `viewToken`이 다르면 그 값으로 맞춤). 구매자 페이지는 `list`를 부르지 않고, `viewToken`이 있는 `내 요청`(대기·문의 중, 또는 최근 1시간 내 바뀐 최종 상태)을 화면이 보일 때만 10초마다 `status_one`으로 최대 5건까지 확인해 상태 배지를 바로 갱신합니다. `대기`/`문의 중` → `opened`가 되면 토스트 `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [XXXX]를 보내 주세요`와 초록 강조가 뜹니다. 발급 배너의 `조회 링크 복사`는 `https://junghan1121.github.io/danggeun-buy-code/?t=<viewToken>`을 클립보드에 복사합니다. 이 링크로 열면(localStorage가 비어 있어도) 맨 위 `내 요청 상태` 카드가 `status_one`으로 그 요청 1건만 보여 주고 10초마다 자동 확인하며, 토큰이 잘못됐거나 삭제된 요청이면 `요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.`를 보여 줍니다.
 - **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인(v28·v29): Google Identity Services(`https://accounts.google.com/gsi/client`)의 `Google 계정으로 로그인` 버튼으로 로그인하고, 받은 ID 토큰을 `whoami` → `list`로 서버 확인한 뒤에만 보드를 엽니다. 확인 전에는 요청 카드·시트 데이터를 그리지 않습니다. ID 토큰은 `sessionStorage`(`dgr_google_id_token`)에만 보관하며(탭을 닫으면 사라짐) 만료되면 `로그인이 만료됐어요. 다시 로그인해 주세요.` 안내와 함께 잠금 화면으로 돌아갑니다. `forbidden_email`이면 `접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.` + `다른 계정으로 로그인` 버튼, 헤더의 계정 버튼(`로컬파트 · 로그아웃`)으로 로그아웃합니다.
   - **v29 화면**: `whoami` 응답의 `{ email, role, name, regions }`을 메모리에만 두고 화면을 가릅니다. `admin`은 `관리자` 배지 + 전체 보드(삭제·`👥 대리인 관리`·`배정 가능` 칩·카톡 전달·상태/사유·구매자 안내). `agent`는 `대리인` 배지 + `담당 지역: …` pill + 보드에서 **`이 요청 삭제`·`👥 대리인 관리` 패널·`배정 가능` 칩을 숨기고**, 담당 지역과 일치하는 요청만 표시합니다(`Dgr.matchesRegions` — 서버 규칙의 화면용 사본). 담당 지역에 요청이 없으면 `아직 …에 들어온 요청이 없어요.` 빈 화면을 보여 줍니다. `forbidden_role`·`forbidden_region` 응답은 안내 문구를 띄우고 기기 값을 서버 값으로 되돌립니다.
@@ -132,8 +141,9 @@
 
 ## 한계 / 주의
 
-- 익명 공개 쓰기(`add`)입니다. 스크립트 검증·상한·Google 로그인 + 권한 탭(v29: list·status·delete·whoami)으로 보호하지만 구매자 등록에는 계정 인증이 없습니다.
+- 익명 공개 쓰기(`add`)와 공개 단건 읽기(`status_one`, v32 — 20자 이상 추측 불가 `viewToken`이 있어야 그 1건만, 최소 필드)입니다. 스크립트 검증·상한·Google 로그인 + 권한 탭(v29: list·status·delete·whoami)으로 보호하지만 구매자 등록에는 계정 인증이 없습니다.
 - Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `MailApp` 메일 약 100통/일, `UrlFetchApp` 호출 약 2만 회/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
+- 구매자 1명이 화면을 계속 열어 두면 10초마다 `status_one`이 최대 5건(페이지당 최대 5회/10초) 호출됩니다. 숨김·오프라인일 때는 건너뛰고, 최종 상태로 바뀐 요청은 1시간 뒤 확인을 멈춥니다.
 - Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음 · 토큰 검증 1회 호출 포함). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
 - 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. v23부터 `duplicate_code`면 구매자 화면이 다른 코드로 최대 3회 자동 재발급해 다시 보내고, 그래도 겹치면 자동 재시도를 멈추고 수동 재시도 안내를 보여 줍니다.
 - Google OAuth 앱이 `테스트 중`이면 테스트 사용자(최대 100명)만 로그인할 수 있습니다. 외부 사용자를 늘리려면 Google Cloud 콘솔의 대상/브랜딩 설정과 게시(검증) 절차가 필요합니다.

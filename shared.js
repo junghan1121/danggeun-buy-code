@@ -404,7 +404,10 @@
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => t.classList.remove("show"), 1800);
+    /* v32: 긴 안내(예: 바로구매 열림)는 읽을 수 있게 조금 더 오래 보여 준다. */
+    const len = String(msg == null ? "" : msg).length;
+    const ms = len > 24 ? Math.min(6000, Math.max(2600, len * 80)) : 1800;
+    showToast._timer = setTimeout(() => t.classList.remove("show"), ms);
   }
 
   async function copyWithToast(text, okMsg) {
@@ -465,6 +468,104 @@
     timeoutMs: 9000
   };
   const PENDING_DEL_PREFIX = "dgr_pend_del_";
+
+  /* ---------- v32: 조회 링크 전용 토큰(viewToken) · 실시간 단건 상태 조회(status_one) ----------
+     - viewToken은 서버 시트 Q열에 저장되는 20자 이상 추측 불가 토큰. 4자리 구매코드로는 조회할 수 없다.
+     - ?t=<viewToken> 링크로 어느 기기에서든 그 요청 1건의 상태만 받아 볼 수 있다.
+     - 응답은 { ok, code, title, toRegion, status, reason, createdAt, updatedAt } 최소 필드뿐이다. */
+  const VIEW_TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+
+  function isValidViewToken(token) {
+    const t = String(token == null ? "" : token).trim();
+    return VIEW_TOKEN_RE.test(t) ? t : "";
+  }
+
+  /* crypto.getRandomValues 로 24~32자 base62 토큰을 만든다(추측 불가). */
+  function generateViewToken(len) {
+    const n = Math.max(24, Math.min(32, Number(len) || 32));
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const out = [];
+    let buf = null;
+    try {
+      if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+        buf = new Uint8Array(256);
+        crypto.getRandomValues(buf);
+      }
+    } catch { buf = null; }
+    let pos = 0;
+    const nextByte = () => {
+      if (!buf) return Math.floor(Math.random() * 256);
+      if (pos >= buf.length) { crypto.getRandomValues(buf); pos = 0; }
+      return buf[pos++];
+    };
+    while (out.length < n) {
+      const b = nextByte();
+      if (b >= 248) continue; /* 62*4=248 — 248~255는 버려 모듈로 편향 제거 */
+      out.push(chars[b % 62]);
+    }
+    return out.join("");
+  }
+
+  /* 이 페이지 주소에서 쿼리·해시를 뗀 기준으로 ?t=<viewToken> 전용 조회 링크를 만든다. */
+  function lookupUrlFor(viewToken) {
+    const token = isValidViewToken(viewToken);
+    let base = "https://junghan1121.github.io/danggeun-buy-code/";
+    try {
+      if (location.protocol !== "file:") base = location.origin + location.pathname;
+    } catch {}
+    base = base.replace(/index\.html$/i, "");
+    if (!base.endsWith("/")) base += "/";
+    return base + (token ? "?t=" + encodeURIComponent(token) : "");
+  }
+
+  /* v32: 공개 단건 상태 조회(POST → 안 되면 GET 예비 경로). 로그인·ID 토큰 불필요. */
+  async function fetchStatusOne(viewToken) {
+    const token = isValidViewToken(viewToken);
+    if (!token) return { ok: false, error: "invalid_token" };
+    if (!dgr_sync_config.enabled || !dgr_sync_config.endpoint) return { ok: false, error: "disabled" };
+    const clean = (d) => {
+      if (!d || d.ok !== true) return { ok: false, error: String((d && d.error) || "bad_payload") };
+      return {
+        ok: true,
+        code: String(d.code == null ? "" : d.code),
+        title: String(d.title == null ? "" : d.title),
+        toRegion: String(d.toRegion == null ? "" : d.toRegion),
+        status: STATUS_META[d.status] ? d.status : "waiting",
+        reason: normalizeReason(d.reason),
+        createdAt: String(d.createdAt == null ? "" : d.createdAt),
+        updatedAt: Number(d.updatedAt) || 0
+      };
+    };
+    try {
+      const res = await syncFetchJson(dgr_sync_config.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "status_one", token }),
+        redirect: "follow",
+        credentials: "omit"
+      });
+      if (res && res.ok) {
+        let data;
+        try { data = await res.json(); } catch { return { ok: false, error: "bad_payload" }; }
+        return clean(data);
+      }
+    } catch {
+      /* 아래 GET 예비 경로로 */
+    }
+    try {
+      const res2 = await syncFetchJson(dgr_sync_config.endpoint + "?action=status_one&token=" + encodeURIComponent(token), {
+        method: "GET",
+        redirect: "follow",
+        credentials: "omit"
+      });
+      if (!res2 || !res2.ok) return { ok: false, error: "http_" + (res2 ? res2.status : 0) };
+      let data2;
+      try { data2 = await res2.json(); } catch { return { ok: false, error: "bad_payload" }; }
+      return clean(data2);
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
 
   function getItem(id) {
     try {
@@ -617,7 +718,7 @@
     if (first && first.ok) return first;
     /* v22: 서버가 JSON으로 대답한 거절(unauthorized·invalid_item·http_4xx/5xx 등)은 응답을 잃지 않게 그대로 돌려준다.
        no-cors 폴백은 CORS에 막혀 응답을 못 읽은 네트워크 오류일 때만 쓴다. */
-    const SERVER_ERRORS = ["unauthorized", "forbidden_email", "forbidden_role", "forbidden_region", "invalid_item", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
+    const SERVER_ERRORS = ["unauthorized", "forbidden_email", "forbidden_role", "forbidden_region", "invalid_item", "invalid_token", "not_found", "duplicate_code", "full", "rate_limited", "busy", "unknown_action", "server_error"];
     const errText = String((first && first.error) || "");
     if (SERVER_ERRORS.indexOf(errText) >= 0 || /^http_[1-9]/.test(errText)) return first;
     const second = await send("no-cors");
@@ -641,7 +742,9 @@
       // v31: 요청 폼 간소화 — 시트 tip 열 스키마 호환용으로 항상 0을 보낸다.
       tip: 0,
       fromRegion: item.fromRegion || "",
-      source: item.source || "buyer"
+      source: item.source || "buyer",
+      // v32: 조회 링크 전용 토큰 — 있으면 서버가 그대로 저장(없거나 형식이 틀리면 서버가 생성).
+      viewToken: item.viewToken || ""
     };
   }
 
@@ -688,6 +791,9 @@
       cur.pendingSync = false;
       cur.pendingAction = "";
       cur.serverUpdatedAt = Date.now();
+      /* v32: 서버가 다른 viewToken을 내려주면(서버 생성·충돌 재발급) 그것으로 맞춘다. */
+      const srvToken = isValidViewToken(out.viewToken);
+      if (srvToken && cur.viewToken !== srvToken) cur.viewToken = srvToken;
       saveItem(cur);
     } else if (out.error === "duplicate_code") {
       cur.pendingSync = false;
@@ -695,6 +801,7 @@
       saveItem(cur);
       out.gaveUp = true;
     }
+    out.viewToken = cur.viewToken || "";
     return out;
   }
 
@@ -877,6 +984,11 @@
     whoami,
     SYNC_CONFIG: dgr_sync_config,
     MAX_CODE_REISSUE,
+    VIEW_TOKEN_RE,
+    isValidViewToken,
+    generateViewToken,
+    lookupUrlFor,
+    fetchStatusOne,
     STATUS_META,
     REJECT_REASONS,
     normalizeReason,
