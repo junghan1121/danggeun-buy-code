@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v35.1 · 배포 버전 14)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v37 · 배포 버전 15)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -31,16 +31,18 @@
 
 같은 스프레드시트의 **`권한`** 탭이 대리인 보드에 들어올 수 있는 계정과 역할을 정합니다. 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensurePermissionSheet`).
 
-| A | B | C | D | E | F |
-| --- | --- | --- | --- | --- | --- |
-| email | role | name | regions | active | updatedAt |
+| A | B | C | D | E | F | G(선택) |
+| --- | --- | --- | --- | --- | --- | --- |
+| email | role | name | regions | active | updatedAt | radiusKm |
 
 - `email` — Google 계정 이메일(대소문자 구분 없음).
 - `role` — `admin`(관리자: 전체 요청 조회·상태 변경·삭제·대리인 관리) 또는 `agent`(대리인: 담당 지역 요청만 조회·상태 변경, 삭제 불가). 대소문자 구분 없음. `admin`이 아닌 값은 최소 권한 `agent`로 취급합니다.
 - `name` — 화면 표시용 이름(비어 있으면 `관리자`/`대리인`).
 - `regions` — 담당 지역. `*`는 전체. 여러 개는 **쉼표**로 구분합니다. 예: `대구 서구`, `대구 달서구, 경북 경주시`, `대구`(대구 전체), `경기 수원시 영통구`.
   - 판매 지역(`toRegion`, 예: `대구광역시 서구 중리동`)과 **시/도 + 시/군/구 토큰 단위**로 정확히 비교합니다(부분 문자열 비교 아님 — `수성`은 `수성구`와 일치하지 않음). `>` · `/` 구분자와 시/도 전체 이름·약칭(`대구광역시`/`대구`)은 같게 정규화합니다.
-  - 시/도 없이 시/군/구만 적은 값(`수원시 영통구`)은 토큰이 2개 이상일 때만 일치합니다. 단일 토큰(`수성구` 등)은 다른 시/도의 동명 구와 헷갈리므로 일치하지 않습니다.
+  - **v37 — 동네 최대 2곳 + 반경 8km 자동 매칭(당근 기준):** 기존 문자열 매칭을 100% 유지한 채, `toRegion`과 `regions` 각 항목의 중심 좌표가 직선거리(Haversine, 지구 반지름 6371km) **8km 이내**면 일치로 봅니다. 외부 지도 API 호출 없이 주요 시/도·구/군/시 중심 좌표 사전(`REGION_COORDS_`)으로 계산합니다. 예: `regions`에 `대구 북구` 하나만 넣어도 중구(2.83km)·서구(2.66km)·동구(4.74km) 요청이 자동으로 배정되고, 경주시(57.92km)는 제외됩니다. 동네 1~2곳을 `regions`에 그대로 적으면 됩니다(별도 `homeRegions` 열 없음).
+  - 시/도 없이 시/군/구만 적은 값(`수원시 영통구`)은 토큰이 2개 이상일 때만 일치합니다. 단일 토큰(`수성구` 등)은 다른 시/도의 동명 구와 헷갈리므로 일치하지 않으며, 좌표 반경 매칭에서도 시/도·구 이름이 있는 문자열만 좌표를 찾습니다.
+- `radiusKm`(선택, G열) — 반경 매칭의 거리(km). 열이나 값이 없으면 **기본 8km**입니다. 열이 있으면 머리글 이름(`radiusKm`, 대소문자 무관)으로 찾아 읽고, 0 이상 숫자만 쓰며 빈칸·잘못된 값은 8로 돌아갑니다. 이 열은 선택이라 시트에 없어도 그대로 동작합니다.
 - `active` — `1`(또는 `true`)이면 활성. `0`·빈 칸이면 그 계정은 로그인해도 `forbidden_email`로 막힙니다(행을 지우지 않고 잠시 끌 수 있음).
 - `updatedAt` — 사람이 알아보기 위한 메모(ISO 시각). 서버는 판단에 쓰지 않습니다.
 
@@ -70,7 +72,7 @@
 
 ```json
 { "action": "whoami", "id_token": "<Google ID token>" }
-→ { "ok": true, "email": "user@example.com", "role": "admin | agent", "name": "관리자 | 표시 이름", "regions": ["*"] | ["대구 수성구", "경북 경주시"] }
+→ { "ok": true, "email": "user@example.com", "role": "admin | agent", "name": "관리자 | 표시 이름", "regions": ["*"] | ["대구 수성구", "경북 경주시"], "radiusKm": 8 }
    (권한 없음 → forbidden_email, 토큰 문제 → unauthorized · 자기 정보만 내려줌)
 
 { "action": "list", "id_token": "<Google ID token>" }

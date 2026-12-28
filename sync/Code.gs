@@ -44,6 +44,9 @@
  *        4자리 code 만으로는 조회 불가(invalid_token) · 없으면 not_found · 다른 행·연락처·토큰 목록은 내려주지 않는다.
  *      - list 응답에는 viewToken을 담지 않는다.
  * v35.1: 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 (새 요청은 시트·관리자 보드에서 확인).
+ * v37: 동네 최대 2곳 + 반경 8km 직선거리(Haversine) 자동 배정 — 기존 regions 문자열 매칭 100% 유지 +
+ *      주요 시/도·구/군/시 중심 좌표(REGION_COORDS_)로 8km 이내 자동 일치. `권한` 탭에 radiusKm 열(선택)이
+ *      있으면 그 값을, 없으면 기본 8km 를 쓴다(시트 구조 변경 0).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -246,14 +249,189 @@ function isTokenPrefix_(prefix, tokens) {
   return true;
 }
 
+/* ===== v37: 동네 최대 2곳 + 반경 8km 직선거리 자동 배정 (당근 기준) =====
+   외부 지도 API 호출 0 · 주요 시/도 + 구/군/시 중심 좌표(위도, 경도)만으로 Haversine 직선거리를 계산한다.
+   키 규칙: "시/도 약칭 + 구/군/시" (예: "대구 북구", "서울 강남구", "경북 경주")
+   - 구는 그대로("강남구"), 시·군은 접미사를 뗍니다("수원시"→"수원", "칠곡군"→"칠곡").
+   - 세종·제주시는 시/도 키 하나("세종", "제주"). */
+var REGION_COORDS_ = {
+  /* 서울 25개 구 */
+  '서울 종로구': [37.5729, 126.9794], '서울 중구': [37.5636, 126.9975], '서울 용산구': [37.5324, 126.9904],
+  '서울 성동구': [37.5509, 127.0410], '서울 광진구': [37.5384, 127.0823], '서울 동대문구': [37.5744, 127.0400],
+  '서울 중랑구': [37.6063, 127.0930], '서울 성북구': [37.5891, 127.0167], '서울 강북구': [37.6396, 127.0257],
+  '서울 도봉구': [37.6688, 127.0471], '서울 노원구': [37.6540, 127.0568], '서울 은평구': [37.6176, 126.9227],
+  '서울 서대문구': [37.5791, 126.9368], '서울 마포구': [37.5663, 126.9019], '서울 양천구': [37.5169, 126.8664],
+  '서울 강서구': [37.5509, 126.8495], '서울 구로구': [37.4954, 126.8874], '서울 금천구': [37.4569, 126.8956],
+  '서울 영등포구': [37.5264, 126.8963], '서울 동작구': [37.5124, 126.9393], '서울 관악구': [37.4784, 126.9516],
+  '서울 서초구': [37.4837, 127.0324], '서울 강남구': [37.5172, 127.0473], '서울 송파구': [37.5145, 127.1050],
+  '서울 강동구': [37.5301, 127.1238],
+  /* 부산 16개 구/군 */
+  '부산 중구': [35.1064, 129.0324], '부산 서구': [35.0979, 129.0243], '부산 동구': [35.1294, 129.0453],
+  '부산 영도구': [35.0912, 129.0679], '부산 부산진구': [35.1629, 129.0533], '부산 동래구': [35.1958, 129.0858],
+  '부산 남구': [35.1366, 129.0844], '부산 북구': [35.1972, 129.0056], '부산 해운대구': [35.1631, 129.1638],
+  '부산 사하구': [35.1046, 128.9748], '부산 금정구': [35.2431, 129.0896], '부산 강서구': [35.2121, 128.9806],
+  '부산 연제구': [35.1762, 129.0797], '부산 수영구': [35.1456, 129.1131], '부산 사상구': [35.1525, 128.9912],
+  '부산 기장군': [35.2446, 129.2224],
+  /* 대구 9개 구/군 */
+  '대구 중구': [35.8694, 128.6068], '대구 동구': [35.8866, 128.6355], '대구 서구': [35.8717, 128.5591],
+  '대구 남구': [35.8464, 128.5977], '대구 북구': [35.8859, 128.5829], '대구 수성구': [35.8582, 128.6305],
+  '대구 달서구': [35.8299, 128.5326], '대구 달성군': [35.7747, 128.4310], '대구 군위군': [36.2429, 128.5728],
+  /* 인천 10개 구/군 */
+  '인천 중구': [37.4738, 126.6216], '인천 동구': [37.4738, 126.6432], '인천 미추홀구': [37.4637, 126.6505],
+  '인천 연수구': [37.4102, 126.6787], '인천 남동구': [37.4473, 126.7319], '인천 부평구': [37.5080, 126.7218],
+  '인천 계양구': [37.5374, 126.7378], '인천 서구': [37.5454, 126.6758], '인천 강화군': [37.7472, 126.4878],
+  '인천 옹진군': [37.4467, 126.6369],
+  /* 대전 5개 구 */
+  '대전 동구': [36.3466, 127.4548], '대전 중구': [36.3255, 127.4214], '대전 서구': [36.3554, 127.3838],
+  '대전 유성구': [36.3623, 127.3566], '대전 대덕구': [36.3465, 127.4156],
+  /* 광주 5개 구 */
+  '광주 동구': [35.1459, 126.9237], '광주 서구': [35.1517, 126.8895], '광주 남구': [35.1330, 126.9019],
+  '광주 북구': [35.1740, 126.9118], '광주 광산구': [35.1395, 126.7936],
+  /* 울산 5개 구/군 */
+  '울산 중구': [35.5697, 129.3321], '울산 남구': [35.5440, 129.3301], '울산 동구': [35.5048, 129.4166],
+  '울산 북구': [35.5824, 129.3609], '울산 울주군': [35.5223, 129.2425],
+  /* 세종 */
+  '세종': [36.4800, 127.2890],
+  /* 경기도 주요 시 24곳 */
+  '경기 수원': [37.2636, 127.0286], '경기 용인': [37.2411, 127.1776], '경기 성남': [37.4200, 127.1267],
+  '경기 고양': [37.6584, 126.8320], '경기 화성': [37.1995, 126.8317], '경기 부천': [37.5034, 126.7660],
+  '경기 남양주': [37.6360, 127.2165], '경기 안산': [37.3219, 126.8309], '경기 평택': [36.9921, 127.1129],
+  '경기 안양': [37.3943, 126.9568], '경기 시흥': [37.3800, 126.8029], '경기 파주': [37.7599, 126.7802],
+  '경기 김포': [37.6153, 126.7157], '경기 의정부': [37.7381, 127.0338], '경기 광주': [37.4294, 127.2551],
+  '경기 하남': [37.5393, 127.2148], '경기 광명': [37.4786, 126.8644], '경기 군포': [37.3616, 126.9351],
+  '경기 오산': [37.1499, 127.0773], '경기 구리': [37.5943, 127.1296], '경기 이천': [37.2720, 127.4350],
+  '경기 안성': [37.0080, 127.2797], '경기 포천': [37.8949, 127.2003], '경기 양주': [37.7853, 127.0457],
+  /* 강원·충북·충남 */
+  '강원 춘천': [37.8813, 127.7300], '강원 원주': [37.3422, 127.9202], '강원 강릉': [37.7519, 128.8761],
+  '충북 청주': [36.6424, 127.4890], '충북 충주': [36.9910, 127.9259], '충북 제천': [37.1326, 128.1910],
+  '충남 천안': [36.8151, 127.1139], '충남 아산': [36.7898, 127.0018], '충남 서산': [36.7849, 126.4503],
+  /* 전북·전남 */
+  '전북 전주': [35.8242, 127.1480], '전북 익산': [35.9483, 126.9576], '전북 군산': [35.9677, 126.7366],
+  '전남 여수': [34.7604, 127.6622], '전남 순천': [34.9506, 127.4872], '전남 목포': [34.8118, 126.3922],
+  /* 경북 */
+  '경북 경주': [35.8562, 129.2247], '경북 포항': [36.0190, 129.3435], '경북 구미': [36.1195, 128.3446],
+  '경북 경산': [35.8251, 128.7414], '경북 안동': [36.5684, 128.7294], '경북 김천': [36.1398, 128.1136],
+  '경북 칠곡': [35.9953, 128.4014],
+  /* 경남 */
+  '경남 창원': [35.2280, 128.6811], '경남 김해': [35.2342, 128.8894], '경남 진주': [35.1800, 128.1076],
+  '경남 양산': [35.3350, 129.0373], '경남 거제': [34.8806, 128.6211], '경남 통영': [34.8544, 128.4330],
+  /* 제주 */
+  '제주': [33.4996, 126.5312], '제주 서귀포': [33.2541, 126.5601]
+};
+/* 시/도 전체 이름·약칭 → 좌표 키의 시/도 약칭. */
+var COORD_SIDO_ = {
+  '서울특별시': '서울', '서울': '서울', '서울시': '서울',
+  '부산광역시': '부산', '부산': '부산', '부산시': '부산',
+  '대구광역시': '대구', '대구': '대구', '대구시': '대구',
+  '인천광역시': '인천', '인천': '인천', '인천시': '인천',
+  '대전광역시': '대전', '대전': '대전', '대전시': '대전',
+  '울산광역시': '울산', '울산': '울산', '울산시': '울산',
+  '세종특별자치시': '세종', '세종시': '세종', '세종': '세종',
+  '경기도': '경기', '경기': '경기',
+  '강원특별자치도': '강원', '강원도': '강원', '강원': '강원',
+  '충청북도': '충북', '충북': '충북', '충북도': '충북',
+  '충청남도': '충남', '충남': '충남', '충남도': '충남',
+  '전북특별자치도': '전북', '전라북도': '전북', '전북': '전북', '전북도': '전북',
+  '광주광역시': '광주', '광주': '광주',
+  '전라남도': '전남', '전남': '전남', '전남도': '전남',
+  '경상북도': '경북', '경북': '경북', '경북도': '경북',
+  '경상남도': '경남', '경남': '경남', '경남도': '경남',
+  '제주특별자치도': '제주', '제주도': '제주', '제주': '제주'
+};
+var COORD_SIDO_PREFIXES_ = (function () {
+  var keys = [];
+  for (var k in COORD_SIDO_) {
+    if (Object.prototype.hasOwnProperty.call(COORD_SIDO_, k)) keys.push(k);
+  }
+  keys.sort(function (a, b) { return b.length - a.length; });
+  return keys;
+})();
+var COORD_RADIUS_DEFAULT_ = 8;
+
+function coordNormRegion_(v) {
+  var s = String(v == null ? '' : v);
+  try { s = s.normalize('NFC'); } catch (e) {}
+  return s.replace(/[>\u203A\u3009\uFF1E\/\\|·•,]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/* 판매 지역/담당 지역 문자열 → [위도, 경도] 또는 null */
+function findRegionCoord_(regionStr) {
+  var text = coordNormRegion_(regionStr);
+  if (!text) return null;
+  var tokens = text.split(' ');
+  var first = tokens[0];
+  var sido = '';
+  var rest = tokens.slice(1);
+  if (first === '광주시') {
+    /* '광주시' 단독은 광주광역시가 아니라 경기도 광주시. */
+    sido = '경기';
+    rest = [first].concat(rest);
+  } else if (Object.prototype.hasOwnProperty.call(COORD_SIDO_, first)) {
+    sido = COORD_SIDO_[first];
+  } else {
+    for (var p = 0; p < COORD_SIDO_PREFIXES_.length; p++) {
+      var name = COORD_SIDO_PREFIXES_[p];
+      if (first.length > name.length && first.indexOf(name) === 0) {
+        sido = COORD_SIDO_[name];
+        rest = [first.slice(name.length)].concat(rest);
+        break;
+      }
+    }
+  }
+  if (!sido) return null;
+  if (sido === '세종') return REGION_COORDS_['세종'] || null;
+  var sgg = '';
+  for (var i = 0; i < rest.length; i++) {
+    if (rest[i].length >= 2 && /[구군시]$/.test(rest[i])) { sgg = rest[i]; break; }
+  }
+  if (sgg) {
+    var base = sgg;
+    if (/[시군]$/.test(sgg)) base = sgg.slice(0, -1);
+    if (base && base !== sido) {
+      var key = sido + ' ' + base;
+      if (Object.prototype.hasOwnProperty.call(REGION_COORDS_, key)) return REGION_COORDS_[key];
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(REGION_COORDS_, sido)) return REGION_COORDS_[sido];
+  return null;
+}
+
+function coordPair_(p) {
+  if (!p) return null;
+  if (Object.prototype.toString.call(p) === '[object Array]' && p.length >= 2) return [Number(p[0]), Number(p[1])];
+  if (typeof p === 'object' && p.lat !== undefined && p.lng !== undefined) return [Number(p.lat), Number(p.lng)];
+  return null;
+}
+
+/* Haversine 직선거리(km). 지구 반지름 6371km. 좌표는 [위도, 경도] 또는 { lat, lng }. */
+function haversineKm_(a, b) {
+  var pa = coordPair_(a);
+  var pb = coordPair_(b);
+  if (!pa || !pb || !isFinite(pa[0]) || !isFinite(pa[1]) || !isFinite(pb[0]) || !isFinite(pb[1])) return NaN;
+  var toRad = function (d) { return d * Math.PI / 180; };
+  var dLat = toRad(pb[0] - pa[0]);
+  var dLng = toRad(pb[1] - pa[1]);
+  var s = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+    + Math.cos(toRad(pa[0])) * Math.cos(toRad(pb[0])) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+/* 빈 칸·없음·숫자가 아니면 기본 8km, 0 이상 숫자면 그 값. */
+function normalizeRadiusKm_(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return COORD_RADIUS_DEFAULT_;
+  var n = Number(v);
+  return (isFinite(n) && n >= 0) ? n : COORD_RADIUS_DEFAULT_;
+}
+
 /* v29: 판매 지역이 대리인 담당 지역(목록)에 들어가는지.
    - '*' 는 모든 지역에 일치.
    - 시/도가 있는 담당 지역: 시/도가 같고, 시/군/구가 있으면 판매 지역 앞 토큰과 정확히 같아야 한다.
      (시/도만 있으면 그 시/도 전체)
    - 시/도 없이 시/군/구만 적은 담당 지역(예: "수원시 영통구"): 두 토큰 이상일 때만 판매 지역 앞 토큰과 비교한다.
      단일 토큰("수성구" 등)은 다른 시/도 동명 구와 헷갈리므로 일치하지 않는다.
+   - v37: 위 문자열 매칭에 더해, 두 지역 좌표가 radiusKm(기본 8km) 이내면 일치로 본다.
    - 빈 판매 지역은 '*' 외에는 일치하지 않는다. */
-function matchesAgentRegions(itemRegion, agentRegions) {
+function matchesAgentRegions(itemRegion, agentRegions, radiusKm) {
   var regions = parseRegionList_(agentRegions);
   if (!regions.length) return false;
   if (regions.indexOf('*') >= 0) return true;
@@ -270,7 +448,20 @@ function matchesAgentRegions(itemRegion, agentRegions) {
       if (isTokenPrefix_(entry.rest, item.rest)) return true;
     }
   }
+  var radius = normalizeRadiusKm_(radiusKm);
+  var itemCoord = findRegionCoord_(itemRegion);
+  if (!itemCoord) return false;
+  for (var j = 0; j < regions.length; j++) {
+    var rc = findRegionCoord_(regions[j]);
+    if (!rc) continue;
+    if (haversineKm_(itemCoord, rc) <= radius) return true;
+  }
   return false;
+}
+
+/* v37: 동네 최대 2곳 + 반경 8km 자동 매칭 공개 이름(기존 matchesAgentRegions 와 같은 규칙). */
+function matchesRegions_(itemRegion, agentRegions, radiusKm) {
+  return matchesAgentRegions(itemRegion, agentRegions, radiusKm);
 }
 
 /* 권한 탭 한 행 → 권한 문맥(활성 여부 포함). role 은 admin 이 아니면 agent(최소 권한). */
@@ -280,7 +471,9 @@ function permissionRowToAuth_(email, row) {
   var role = roleRaw === 'admin' ? 'admin' : 'agent';
   var name = text_(row[2], 40) || (role === 'admin' ? '관리자' : '대리인');
   var regions = role === 'admin' ? ['*'] : parseRegionList_(row[3]);
-  return { ok: true, email: normEmail_(email), role: role, name: name, regions: regions, active: isActiveFlag_(row[4]) };
+  /* v37: 권한 탭에 radiusKm 열(머리글 이름으로 탐색)이 있으면 그 값, 없으면 기본 8km. */
+  var radiusKm = normalizeRadiusKm_(row.length > PERM_HEADERS.length ? row[PERM_HEADERS.length] : '');
+  return { ok: true, email: normEmail_(email), role: role, name: name, regions: regions, active: isActiveFlag_(row[4]), radiusKm: radiusKm };
 }
 
 /* v29: (순수) 이메일 + 권한 행 + 부트스트랩 명단 → 권한 문맥.
@@ -293,19 +486,19 @@ function resolveAuth_(email, permRow, bootstrapEmails) {
   var inBoot = boot.indexOf(em) >= 0;
   if (permRow) {
     var a = permissionRowToAuth_(em, permRow);
-    if (a.active) return { ok: true, email: em, role: a.role, name: a.name, regions: a.regions };
-    if (inBoot) return { ok: true, email: em, role: 'admin', name: '관리자', regions: ['*'] };
+    if (a.active) return { ok: true, email: em, role: a.role, name: a.name, regions: a.regions, radiusKm: a.radiusKm };
+    if (inBoot) return { ok: true, email: em, role: 'admin', name: '관리자', regions: ['*'], radiusKm: COORD_RADIUS_DEFAULT_ };
     return { ok: false, error: 'forbidden_email' };
   }
-  if (inBoot) return { ok: true, email: em, role: 'admin', name: '관리자', regions: ['*'] };
+  if (inBoot) return { ok: true, email: em, role: 'admin', name: '관리자', regions: ['*'], radiusKm: COORD_RADIUS_DEFAULT_ };
   return { ok: false, error: 'forbidden_email' };
 }
 
-/* v29: 이 권한으로 그 요청을 볼 수 있는지 — admin 은 전체, agent 는 담당 지역 일치만. */
+/* v29: 이 권한으로 그 요청을 볼 수 있는지 — admin 은 전체, agent 는 담당 지역(문자열 + 반경 8km) 일치만. */
 function canSeeItem_(auth, item) {
   if (!auth || !auth.ok) return false;
   if (auth.role === 'admin') return true;
-  return matchesAgentRegions(item && item.toRegion, auth.regions);
+  return matchesRegions_(item && item.toRegion, auth.regions, auth.radiusKm);
 }
 
 /* v29: 상태 변경 권한 — 볼 수 있는 요청과 같다(admin 전체 / agent 담당 지역). */
@@ -376,7 +569,23 @@ function readPermissionRows_() {
     var sh = permissionSheet_(true);
     var last = sh.getLastRow();
     if (last < 2) return [];
-    return sh.getRange(2, 1, last - 1, PERM_HEADERS.length).getValues();
+    /* v37: radiusKm 열이 추가되어 있으면 머리글 이름으로 찾아 각 행 끝(index 6)에 붙여 돌려준다.
+       없거나 머리글이 다르면 '' → permissionRowToAuth_ 가 기본 8km 를 쓴다. 시트 구조는 바꾸지 않는다. */
+    var lastCol = Math.max(PERM_HEADERS.length, sh.getLastColumn());
+    var values = sh.getRange(1, 1, last, lastCol).getValues();
+    var header = values[0] || [];
+    var radiusCol = -1;
+    for (var c = 0; c < header.length; c++) {
+      var h = String(header[c] == null ? '' : header[c]).replace(/\s+/g, '').trim().toLowerCase();
+      if (h === 'radiuskm' || h === 'radius' || h === '반경' || h === '반경km' || h === '당근반경km') { radiusCol = c; break; }
+    }
+    var rows = [];
+    for (var r = 1; r < values.length; r++) {
+      var row = values[r].slice(0, PERM_HEADERS.length);
+      row.push(radiusCol >= 0 ? values[r][radiusCol] : '');
+      rows.push(row);
+    }
+    return rows;
   } catch (e) {
     try { console.error('permission_sheet_read_failed: ' + String((e && e.message) || e)); } catch (e2) {}
     return [];
@@ -590,7 +799,7 @@ function doPost(e) {
     if (action === 'whoami') {
       var authWho = getAuthContext(body.id_token);
       if (!authWho.ok) return json_(authWho);
-      return json_({ ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions });
+      return json_({ ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: authWho.radiusKm });
     }
     /* v29: 목록 조회 — admin 전체 / agent 담당 지역만 서버 필터. */
     if (action === 'list') {
