@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v32 · 배포 버전 12)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v35.1 · 배포 버전 14)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -62,8 +62,6 @@
   - `GOOGLE_CLIENT_ID` — Google Cloud OAuth 2.0 **웹 클라이언트 ID**(공개 식별자). 승인된 JavaScript 원본: `https://junghan1121.github.io`. 클라이언트 보안 비밀번호는 쓰지 않습니다(GIS ID 토큰 흐름에는 필요 없음).
   - `ADMIN_EMAILS` — v29 관리자 부트스트랩 이메일(소문자 콤마 목록). 비어 있으면 `ALLOWED_EMAILS`를 대신 씁니다.
   - `ALLOWED_EMAILS` — v28 허용 명단. v29부터는 `ADMIN_EMAILS`가 비어 있을 때만 관리자 부트스트랩으로 쓰입니다(대리인은 `권한` 탭에 넣습니다).
-  - `NOTIFY_TO` — 새 요청 알림 메일을 받을 주소. 비어 있으면 메일을 보내지 않습니다(등록은 그대로).
-  - `KAKAO_REST_API_KEY` · `KAKAO_CLIENT_SECRET` · `KAKAO_REFRESH_TOKEN` — v35 카카오톡 '나에게 보내기' 알림용. 카카오 디벨로퍼스 앱 「당근 바로구매 알림」의 REST API 키 · 카카오 로그인 클라이언트 시크릿 · 리프레시 토큰. `KAKAO_CLIENT_SECRET`은 클라이언트 시크릿을 켠 경우에만 씁니다. 비어 있으면 카카오 알림만 건너뜁니다(등록·메일은 그대로).
 - 공개 `helper.html`/`shared.js`에는 **OAuth 웹 클라이언트 ID**(공개 식별자)만 들어 있습니다. 클라이언트 보안 비밀번호·허용 이메일·개인 메일 주소는 저장소에 넣지 않습니다.
 
 ## API
@@ -103,26 +101,9 @@
 
 응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|forbidden_email|forbidden_role|forbidden_region|invalid_item|invalid_token|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
 
-## 새 요청 이메일 알림 (v21)
+## 새 요청 알림 — v35.1에서 모두 제거
 
-`action:"add"`가 **새 요청으로 성공**한 직후(중복 `duplicate:true`·각종 오류 시에는 보내지 않음) 스크립트 속성 `NOTIFY_TO` 주소로 알림 메일 1통을 보냅니다.
-
-- 제목: `[당근 바로구매] 새 요청 {code} · {toRegion} · {title}`
-- 본문: 구매코드 · 상품명 · 가격 · 판매 지역 · 수고비 · 요청 시각 · 당근 링크 · 대리인 보드 링크(`https://junghan1121.github.io/danggeun-buy-code/helper.html`)
-- `try { MailApp.sendEmail(...) } catch (e) {}`로 감싸 메일 권한·일일 쿼터 실패가 **요청 등록을 막지 않습니다**.
-- `MailApp`·`UrlFetchApp` 사용 권한 때문에 스크립트를 새 버전으로 배포할 때 운영 계정으로 OAuth 재승인이 한 번 필요합니다. 무료 개인 계정 메일 쿼터는 하루 약 100통입니다.
-
-## 카카오톡 '나에게 보내기' 알림 (v35)
-
-`action:"add"`가 **새 요청으로 성공**하면 기존 메일 알림(`notifyNew_`)에 이어 `sendKakaoMemo_(row)`가 카카오톡 '나와의 채팅'으로 알림 메모 1통을 보냅니다.
-
-- 내용: `[당근 바로구매] 새 요청` / `코드: {code}` / `상품: {title}`(60자 넘으면 말줄임) / `가격: {price}` / `지역: {toRegion}` / 빈 줄 / `대리인 보드: https://junghan1121.github.io/danggeun-buy-code/helper.html` + 버튼 `대리인 보드 열기`
-- 발송 전마다 `kakaoAccessToken_()`가 리프레시 토큰으로 새 액세스 토큰을 발급합니다(`POST https://kauth.kakao.com/oauth/token`, `grant_type=refresh_token`, `client_id`·`refresh_token`·(있으면) `client_secret`). 응답에 새 `refresh_token`이 오면 스크립트 속성 `KAKAO_REFRESH_TOKEN`을 자동으로 덮어써 반영구적으로 유지합니다(만료 1개월 전부터 재갱신 시 새 토큰이 내려옴).
-- 발송: `POST https://kapi.kakao.com/v2/api/talk/memo/default/send` (`Authorization: Bearer {access_token}`, `template_object` JSON · text 템플릿 ≤200자) → HTTP 200 · `result_code: 0`이면 성공.
-- `try { … } catch (err) {}`로 감싸 카카오 알림 실패가 요청 등록·메일 알림을 절대 막지 않습니다. 실패는 실행 로그에 `kakao_*_failed` 코드만 짧게 남기고 토큰·시크릿 값은 로그·응답에 담지 않습니다.
-- 수동 확인: 편집기에서 `testKakaoMemo()`를 1회 실행하면 결과 `{ ok, http, result_code }`가 실행 로그에 남습니다(시트에 아무 행도 남기지 않음).
-- 카카오 디벨로퍼스 앱 설정: 카카오 로그인 사용 설정 · REST API 키의 카카오 로그인 리다이렉트 URI 등록 · 동의항목 `talk_message`(선택 동의) · 클라이언트 시크릿 ON.
-- 리프레시 토큰은 약 2개월 유효합니다(액세스 토큰 약 6시간). Apps Script가 매 발송 시 갱신하며, 만료 1개월 전부터 갱신 응답에 새 리프레시 토큰이 내려와 자동 저장됩니다. 60일 넘게 발송이 없어 리프레시 토큰이 무효가 되면 카카오 로그인 동의를 다시 받아 `KAKAO_REFRESH_TOKEN`을 교체해야 합니다(만료 신호는 실행 로그 `kakao_token_failed`).
+v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 (새 요청은 시트·관리자 보드에서 확인). `notifyNew_`·`MailApp`·카카오 메모 발송 코드(`sendKakaoMemo_`·`kakaoAccessToken_`·`kakaoSendTextMemo_`·`testKakaoMemo`·`testNotifyMail`)와 스크립트 속성 `NOTIFY_TO`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REFRESH_TOKEN`은 쓰지 않습니다. `action:"add"`는 시트에 행을 저장하고 응답만 돌려줍니다.
 
 ## 안전장치 (Code.gs)
 
@@ -155,7 +136,7 @@
 ## 한계 / 주의
 
 - 익명 공개 쓰기(`add`)와 공개 단건 읽기(`status_one`, v32 — 20자 이상 추측 불가 `viewToken`이 있어야 그 1건만, 최소 필드)입니다. 스크립트 검증·상한·Google 로그인 + 권한 탭(v29: list·status·delete·whoami)으로 보호하지만 구매자 등록에는 계정 인증이 없습니다.
-- Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `MailApp` 메일 약 100통/일, `UrlFetchApp` 호출 약 2만 회/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
+- Apps Script 무료 계정 쿼터: 스크립트 실행 시간 90분/일, 트리거 20개/일, `UrlFetchApp` 호출 약 2만 회/일. 요청 수십~수백 건 규모의 테스트용에는 충분합니다.
 - 구매자 1명이 화면을 계속 열어 두면 10초마다 `status_one`이 최대 5건(페이지당 최대 5회/10초) 호출됩니다. 숨김·오프라인일 때는 건너뛰고, 최종 상태로 바뀐 요청은 1시간 뒤 확인을 멈춥니다.
 - Apps Script 응답은 평균 0.5~2초 걸립니다(첫 요청은 더 느릴 수 있음 · 토큰 검증 1회 호출 포함). 그래서 구매자 화면은 시트 응답을 기다리지 않고 로컬 발급을 먼저 합니다.
 - 코드 4자리(`1000~9999`)는 무작위 발급 후 서버가 중복 코드를 거절합니다. v23부터 `duplicate_code`면 구매자 화면이 다른 코드로 최대 3회 자동 재발급해 다시 보내고, 그래도 겹치면 자동 재시도를 멈추고 수동 재시도 안내를 보여 줍니다.

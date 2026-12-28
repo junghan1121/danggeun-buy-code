@@ -19,10 +19,9 @@
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
  *   { action: "delete", id_token, id }                           (관리자 전용)
  *
- * v21: 새 요청(add 성공, 중복·오류 아님) 등록 직후 스크립트 속성 NOTIFY_TO 주소로 알림 메일 1통 발송(실패해도 등록은 그대로).
- *      시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
+ * v21: 시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
  * v28: 관리자 PIN 인증 제거 — Google Sign-In ID 토큰(id_token) 검증(tokeninfo: HTTP 200 · aud · iss · email_verified · exp).
- *      GOOGLE_CLIENT_ID · NOTIFY_TO 는 스크립트 속성(PropertiesService.getScriptProperties())에만 저장하고 하드코딩하지 않는다.
+ *      GOOGLE_CLIENT_ID 는 스크립트 속성(PropertiesService.getScriptProperties())에만 저장하고 하드코딩하지 않는다.
  * v29: 관리자·대리인 권한 분리(RBAC)
  *      - 시트 `권한` 탭(email | role | name | regions | active | updatedAt)으로 역할·담당 지역을 관리한다.
  *        탭이 없으면 이 스크립트가 안전하게 만들어 준다(permissionSheet_ / ensurePermissionSheet).
@@ -44,11 +43,7 @@
  *        { ok:true, code, title, toRegion, status, reason, createdAt, updatedAt } 로 돌려준다.
  *        4자리 code 만으로는 조회 불가(invalid_token) · 없으면 not_found · 다른 행·연락처·토큰 목록은 내려주지 않는다.
  *      - list 응답에는 viewToken을 담지 않는다.
- * v35: 카카오톡 '나에게 보내기' 알림 — add 성공 직후 기존 메일 알림에 이어 카카오톡 메모 1통 발송(sendKakaoMemo_).
- *      - 발송 전마다 리프레시 토큰으로 새 액세스 토큰을 발급(kakaoAccessToken_)하고, 응답에 새 refresh_token이 오면
- *        스크립트 속성 KAKAO_REFRESH_TOKEN을 자동으로 덮어써 반영구적으로 유지한다.
- *      - REST API 키·클라이언트 시크릿·리프레시 토큰은 스크립트 속성(KAKAO_REST_API_KEY · KAKAO_CLIENT_SECRET · KAKAO_REFRESH_TOKEN)에만 둔다.
- *      - 카카오 알림 실패는 try/catch로 삼켜 요청 등록·메일 알림을 절대 막지 않는다. 수동 점검은 testKakaoMemo().
+ * v35.1: 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 (새 요청은 시트·관리자 보드에서 확인).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -68,16 +63,9 @@ var RATE_MAX = 80;
 var PERM_SHEET_NAME = '권한';
 var PERM_HEADERS = ['email', 'role', 'name', 'regions', 'active', 'updatedAt'];
 /* 아래 값들은 이 스크립트의 '프로젝트 설정 → 스크립트 속성'에만 저장한다. */
-var NOTIFY_TO_PROP = 'NOTIFY_TO';
 var GOOGLE_CLIENT_ID_PROP = 'GOOGLE_CLIENT_ID';
 var ALLOWED_EMAILS_PROP = 'ALLOWED_EMAILS';   /* v28 허용 명단 — v29부터는 ADMIN_EMAILS가 비어 있을 때만 관리자 부트스트랩으로 쓴다 */
 var ADMIN_EMAILS_PROP = 'ADMIN_EMAILS';       /* v29 관리자 부트스트랩 이메일(소문자, 콤마 구분) */
-/* v35: 카카오톡 '나에게 보내기' 알림 (값은 스크립트 속성에만 저장) */
-var KAKAO_REST_API_KEY_PROP = 'KAKAO_REST_API_KEY';
-var KAKAO_CLIENT_SECRET_PROP = 'KAKAO_CLIENT_SECRET';   /* 선택 — 클라이언트 시크릿 사용 시 */
-var KAKAO_REFRESH_TOKEN_PROP = 'KAKAO_REFRESH_TOKEN';
-var KAKAO_TOKEN_URL = 'https://kauth.kakao.com/oauth/token';
-var KAKAO_MEMO_URL = 'https://kapi.kakao.com/v2/api/talk/memo/default/send';
 var GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
 var GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
@@ -714,9 +702,6 @@ function add_(sh, rows, src, now) {
     viewToken
   ];
   sh.appendRow(row);
-  notifyNew_(row);
-  /* v35: 카카오톡 '나에게 보내기' 알림 — 내부 try/catch로 실패해도 등록 응답은 그대로 나간다. */
-  sendKakaoMemo_(row);
   return json_({ ok: true, id: id, code: code, viewToken: viewToken });
 }
 
@@ -741,150 +726,6 @@ function setStatus_(sh, rows, body, now, auth) {
   return json_({ ok: true, id: id, status: status, reason: reason });
 }
 
-/* 새 요청 알림 메일 — add 성공(중복·오류 아님) 직후 1통. 실패해도 등록은 절대 막지 않는다. */
-function notifyNew_(row) {
-  try {
-    var code = String(row[1] == null ? '' : row[1]);
-    var createdAt = plain_(row[2]);
-    var title = plain_(row[5]) || '당근 상품 바로구매 요청';
-    var price = plain_(row[6]);
-    var link = String(row[8] == null ? '' : row[8]);
-    var toRegion = plain_(row[9]);
-    var subject = '[당근 바로구매] 새 요청 ' + code + ' · ' + (toRegion || '지역 미상') + ' · ' + title;
-    subject = subject.replace(/\s+/g, ' ').slice(0, 150);
-    var lines = [
-      '새 바로구매 요청이 등록되었어요.',
-      '',
-      '구매코드: ' + code,
-      '상품명: ' + title,
-      '가격: ' + (price || '미입력'),
-      '판매 지역: ' + (toRegion || '미입력'),
-      '요청 시각: ' + createdAt,
-      '당근 링크: ' + (link || '없음'),
-      '',
-      '대리인 보드: ' + HELPER_URL
-    ];
-    var to = scriptProp_(NOTIFY_TO_PROP);
-    if (!to) return;
-    MailApp.sendEmail({ to: to, subject: subject, body: lines.join('\n') });
-  } catch (e) {
-    /* 메일 권한·쿼터 실패는 요청 등록을 막지 않는다. 진단용으로만 실행 로그에 남긴다. */
-    try { console.error('mail_notify_failed: ' + String((e && e.message) || e)); } catch (ignore) {}
-  }
-}
-
-/* =====================================================================
-   v35: 카카오톡 '나에게 보내기' 알림
-   - kakaoAccessToken_: 매번 리프레시 토큰으로 새 액세스 토큰 발급 + 새 refresh_token 자동 저장
-   - kakaoSendTextMemo_: 텍스트 템플릿 1통 발송 → { ok, http, result_code }
-   - sendKakaoMemo_(row): add 직후 호출(실패해도 등록을 막지 않음)
-   - testKakaoMemo(): 편집기 수동 테스트 함수
-   ===================================================================== */
-
-/* v35: 리프레시 토큰 → 액세스 토큰. 응답에 새 refresh_token이 오면 스크립트 속성을 자동 덮어쓰기.
-   반환: { ok:true, accessToken } | { ok:false, error } — 토큰·시크릿 값은 로그·반환값에 담지 않는다. */
-function kakaoAccessToken_() {
-  var restKey = scriptProp_(KAKAO_REST_API_KEY_PROP);
-  var refresh = scriptProp_(KAKAO_REFRESH_TOKEN_PROP);
-  if (!restKey || !refresh) return { ok: false, error: 'kakao_not_configured' };
-  var payload = {
-    grant_type: 'refresh_token',
-    client_id: restKey,
-    refresh_token: refresh
-  };
-  var secret = scriptProp_(KAKAO_CLIENT_SECRET_PROP);
-  if (secret) payload.client_secret = secret;
-  var resp;
-  try {
-    resp = UrlFetchApp.fetch(KAKAO_TOKEN_URL, {
-      method: 'post',
-      contentType: 'application/x-www-form-urlencoded;charset=utf-8',
-      payload: payload,
-      muteHttpExceptions: true
-    });
-  } catch (e) {
-    try { console.error('kakao_token_fetch_error: ' + String((e && e.message) || e)); } catch (ignore) {}
-    return { ok: false, error: 'kakao_token_fetch_error' };
-  }
-  var http = resp ? resp.getResponseCode() : 0;
-  var j = null;
-  try { j = JSON.parse(resp.getContentText()); } catch (e2) {}
-  if (http !== 200 || !j || !j.access_token) {
-    /* 오류 코드(error)만 짧게 실행 로그에 남긴다 — 토큰·시크릿은 남기지 않는다. */
-    var errCode = (j && j.error) ? String(j.error).slice(0, 60) : ('http_' + http);
-    try { console.error('kakao_token_failed: ' + errCode); } catch (ignore2) {}
-    return { ok: false, error: 'kakao_token_failed:' + errCode };
-  }
-  /* 만료 1개월 전부터 재갱신 시 새 refresh_token이 내려온다 → 자동으로 덮어써 유지한다. */
-  if (j.refresh_token) {
-    try { PropertiesService.getScriptProperties().setProperty(KAKAO_REFRESH_TOKEN_PROP, String(j.refresh_token)); } catch (ignore3) {}
-  }
-  return { ok: true, accessToken: String(j.access_token) };
-}
-
-/* v35: 카카오톡 '나에게 보내기' 기본(텍스트) 템플릿 1통 발송.
-   반환: { ok, http, result_code, error? } — 토큰·시크릿은 담지 않는다. */
-function kakaoSendTextMemo_(text) {
-  var tok = kakaoAccessToken_();
-  if (!tok.ok) return { ok: false, http: 0, result_code: -1, error: tok.error };
-  var bodyText = String(text == null ? '' : text);
-  if (bodyText.length > 200) bodyText = bodyText.slice(0, 199) + '…';
-  var template = {
-    object_type: 'text',
-    text: bodyText,
-    link: { web_url: HELPER_URL, mobile_web_url: HELPER_URL },
-    button_title: '대리인 보드 열기'
-  };
-  var resp;
-  try {
-    resp = UrlFetchApp.fetch(KAKAO_MEMO_URL, {
-      method: 'post',
-      contentType: 'application/x-www-form-urlencoded;charset=utf-8',
-      headers: { Authorization: 'Bearer ' + tok.accessToken },
-      payload: { template_object: JSON.stringify(template) },
-      muteHttpExceptions: true
-    });
-  } catch (e) {
-    try { console.error('kakao_memo_fetch_error: ' + String((e && e.message) || e)); } catch (ignore) {}
-    return { ok: false, http: 0, result_code: -1, error: 'kakao_memo_fetch_error' };
-  }
-  var http = resp ? resp.getResponseCode() : 0;
-  var j = null;
-  try { j = JSON.parse(resp.getContentText()); } catch (e2) {}
-  var rc = (j && typeof j.result_code !== 'undefined') ? Number(j.result_code) : -1;
-  if (http === 200 && rc === 0) return { ok: true, http: http, result_code: rc };
-  var detail = '';
-  if (j) detail = String(j.msg || j.error_description || j.error || '').slice(0, 120);
-  try { console.error('kakao_memo_failed: http=' + http + ' rc=' + rc + (detail ? ' msg=' + detail : '')); } catch (ignore4) {}
-  return { ok: false, http: http, result_code: rc, error: detail || ('http_' + http) };
-}
-
-/* v35: 새 요청 카카오톡 알림 — add 성공(중복·오류 아님) 직후 1통. 실패해도 요청 등록은 절대 막지 않는다. */
-function sendKakaoMemo_(row) {
-  try {
-    var code = String(row[1] == null ? '' : row[1]);
-    var title = plain_(row[5]) || '당근 상품 바로구매 요청';
-    if (title.length > 60) title = title.slice(0, 59) + '…';
-    var price = plain_(row[6]) || '미입력';
-    var region = plain_(row[9]) || '미입력';
-    var text = '[당근 바로구매] 새 요청\n코드: ' + code + '\n상품: ' + title + '\n가격: ' + price + '\n지역: ' + region + '\n\n대리인 보드: ' + HELPER_URL;
-    var r = kakaoSendTextMemo_(text);
-    if (!r.ok) { try { console.error('kakao_notify_failed: ' + (r.error || 'unknown')); } catch (ignore) {} }
-  } catch (err) {
-    /* 카카오 알림 오류는 요청 등록·메일 알림을 막지 않는다. 진단용으로만 실행 로그에 남긴다. */
-    try { console.error('kakao_notify_failed: ' + String((err && err.message) || err)); } catch (ignore2) {}
-  }
-}
-
-/* 수동 확인용 — 편집기에서 한 번 실행하면 리프레시 토큰 갱신·카카오톡 메모 발송 결과(HTTP·result_code)를 실행 로그에 남긴다. */
-function testKakaoMemo() {
-  var text = '[당근 바로구매] 새 요청 (테스트)\n코드: 0000\n상품: 카카오톡 알림 연동 테스트\n가격: 0원\n지역: 대구광역시 서구 중리동\n\n대리인 보드: ' + HELPER_URL;
-  var r = kakaoSendTextMemo_(text);
-  var line = 'testKakaoMemo: ' + JSON.stringify(r);
-  try { Logger.log(line); } catch (e) {}
-  return line;
-}
-
 /* 삭제는 관리자만(doPost 에서 canDeleteItem_ 로 먼저 확인). */
 function remove_(sh, rows, body, now) {
   var id = safeId_(body.id);
@@ -900,15 +741,4 @@ function remove_(sh, rows, body, now) {
 function testUrlFetch() {
   var resp = UrlFetchApp.fetch(GOOGLE_TOKENINFO_URL + 'invalid', { method: 'get', muteHttpExceptions: true });
   return 'tokeninfo_http_' + resp.getResponseCode();
-}
-
-/* 수동 확인용 — 편집기에서 한 번 실행하면 메일 권한 승인과 발송을 바로 점검할 수 있다. */
-function testNotifyMail() {
-  var to = scriptProp_(NOTIFY_TO_PROP);
-  if (!to) return 'notify_to_missing';
-  MailApp.sendEmail({
-    to: to,
-    subject: '[당근 바로구매] 알림 메일 테스트',
-    body: '새 요청 알림 메일 테스트입니다.\n\n대리인 보드: ' + HELPER_URL
-  });
 }
