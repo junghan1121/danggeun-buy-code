@@ -781,13 +781,27 @@
     color: var(--quiet);
     text-align: center;
   }
-  /* v30: 신뢰·조건 3줄 (요청 버튼·무료 안내 바로 아래) */
-  .trust-list {
-    list-style: none;
-    margin: -2px 0 0;
+  /* v36: 이용 전 확인 박스 (요청 카드와 분리 → 푸터 바로 위) */
+  .trust-box {
+    display: grid;
+    gap: 6px;
     padding: 10px 12px;
     background: var(--fill);
     border-radius: var(--r-part);
+  }
+  .trust-cap {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+    color: var(--quiet);
+  }
+  /* v30: 신뢰·조건 3줄 (v36: '이용 전 확인' 박스 안으로 이동) */
+  .trust-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: grid;
     gap: 4px;
     font-size: 12.5px;
@@ -1116,12 +1130,6 @@
     <button type="button" class="btn-primary" id="btn-submit">바로구매 요청하기</button>
     <p class="fee-note hidden" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
 
-    <ul class="trust-list" id="trust-list" aria-label="이용 조건 안내">
-      <li>물건값은 당근 앱에서 판매자에게 직접 결제해요.</li>
-      <li>선점 보장은 되지 않으며, 당근과 무관한 개인 대행이에요.</li>
-      <li>이 브라우저에서만 '내 요청'이 보여요 · 코드를 캡처해 두세요.</li>
-    </ul>
-
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <div class="issued-code" id="issued-code"></div>
@@ -1168,6 +1176,16 @@
     </div>
     <p class="my-req-note" id="my-req-note">10초마다 자동으로 다시 확인해요</p>
     <ul class="req-list" id="my-req-list"></ul>
+  </section>
+
+  <!-- v36: 이용 전 확인 박스 — 요청 카드와 분리해 푸터 바로 위에 둔다 -->
+  <section class="trust-box" aria-labelledby="trust-cap">
+    <p class="trust-cap" id="trust-cap">이용 전 확인</p>
+    <ul class="trust-list" id="trust-list" aria-label="이용 조건 안내">
+      <li>물건값은 당근 앱에서 판매자에게 직접 결제해요.</li>
+      <li>선점 보장은 되지 않으며, 당근과 무관한 개인 대행이에요.</li>
+      <li>이 브라우저에서만 '내 요청'이 보여요 · 코드를 캡처해 두세요.</li>
+    </ul>
   </section>
 
   <footer class="disclaimer">
