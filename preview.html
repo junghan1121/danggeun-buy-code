@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-orient="horizontal">
+<html lang="ko" data-orient="horizontal" data-fit="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -336,15 +336,59 @@
   .spinning .ico, .spinning .glyph { animation: spin .55s ease; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .frame {
+  /* ---------- 한눈에 맞춤 토글 상태 ---------- */
+  .btn.btn-fit[aria-pressed="true"] {
+    background: var(--point);
+    color: #fff;
+    border-color: transparent;
+  }
+  .btn.btn-fit[aria-pressed="true"]:hover { background: var(--point); opacity: .88; }
+
+  /* ---------- 패널 본문 + 한눈에 맞춤 스테이지 ---------- */
+  .pbody {
     flex: 1 1 auto;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ground);
+  }
+  .fstage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+  }
+  .frame {
+    position: absolute;
+    top: 0;
+    left: 0;
     display: block;
     width: 100%;
     height: 100%;
-    min-height: 0;
     border: 0;
     background: var(--ground);
   }
+  .panel[data-fit="on"] .frame { transform-origin: top left; }
+  .fit-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--quiet);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .fit-badge[hidden] { display: none; }
 
   .bar .btn:focus-visible,
   .seg-btn:focus-visible,
@@ -378,6 +422,10 @@
     <span class="brand-text">당근 바로구매 · 실시간 2분할</span>
   </div>
   <div class="bar-actions">
+    <button type="button" class="btn btn-fit" id="fit-toggle" aria-pressed="true" title="한눈에 맞춤 켜짐 — 누르면 원래 크기로" aria-label="한눈에 맞춤 켜짐 — 누르면 원래 크기로">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6"/><path d="M13.5 6V2.5H10"/><path d="M2.5 10v3.5H6"/><path d="M13.5 10v3.5H10"/></svg>
+      <span class="lbl-full" id="fit-lbl-full">한눈에 맞춤</span><span class="lbl-short" id="fit-lbl-short">맞춤</span>
+    </button>
     <button type="button" class="btn btn-key" id="reload-all" title="두 화면 모두 캐시를 무시하고 새로고침" aria-label="모두 새로고침">
       <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/><path d="M13.8 2.2v3h-3"/></svg>
       <span class="lbl-full">모두 새로고침</span><span class="lbl-short">전체</span>
@@ -403,28 +451,38 @@
 
 <main class="split" aria-label="구매자·대리인 실시간 2분할">
 
-  <section class="panel" aria-labelledby="title-buyer">
+  <section class="panel" id="panel-buyer" data-fit="on" aria-labelledby="title-buyer">
     <div class="phead">
       <span class="ptitle" id="title-buyer"><span class="pdot buyer" aria-hidden="true"></span>구매자 화면 <span class="file">(index.html)</span></span>
       <span class="spacer" aria-hidden="true"></span>
       <div class="pacts">
+        <span class="fit-badge" data-fit-badge hidden title="한눈에 맞춤 축소율"></span>
         <a class="plink" href="./index.html" target="_blank" rel="noopener" title="구매자 화면 새 탭에서 전체 열기">전체 열기 ↗</a>
         <button type="button" class="pbtn" data-reload="frame-buyer" title="구매자 화면 새로고침" aria-label="구매자 화면 새로고침">새로고침 <span class="glyph" aria-hidden="true">↻</span></button>
       </div>
     </div>
-    <iframe id="frame-buyer" class="frame" src="./index.html" data-base="./index.html" title="구매자 화면 (index.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="pbody">
+      <div class="fstage">
+        <iframe id="frame-buyer" class="frame" src="./index.html" data-base="./index.html" title="구매자 화면 (index.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      </div>
+    </div>
   </section>
 
-  <section class="panel" aria-labelledby="title-helper">
+  <section class="panel" id="panel-helper" data-fit="on" aria-labelledby="title-helper">
     <div class="phead">
       <span class="ptitle" id="title-helper"><span class="pdot helper" aria-hidden="true"></span>대리인 보드 <span class="file">(helper.html)</span></span>
       <span class="spacer" aria-hidden="true"></span>
       <div class="pacts">
+        <span class="fit-badge" data-fit-badge hidden title="한눈에 맞춤 축소율"></span>
         <a class="plink" href="./helper.html" target="_blank" rel="noopener" title="대리인 보드 새 탭에서 전체 열기">전체 열기 ↗</a>
         <button type="button" class="pbtn" data-reload="frame-helper" title="대리인 보드 새로고침" aria-label="대리인 보드 새로고침">새로고침 <span class="glyph" aria-hidden="true">↻</span></button>
       </div>
     </div>
-    <iframe id="frame-helper" class="frame" src="./helper.html" data-base="./helper.html" title="대리인 보드 (helper.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="pbody">
+      <div class="fstage">
+        <iframe id="frame-helper" class="frame" src="./helper.html" data-base="./helper.html" title="대리인 보드 (helper.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      </div>
+    </div>
     <div class="pfoot" role="note">구글 로그인이 iframe 안에서 막히면 ‘전체 열기’에서 먼저 로그인해 주세요.</div>
   </section>
 
@@ -461,6 +519,268 @@
     });
   }
 
+  /* ============================================================
+     한눈에 맞춤 (fit) — 패널 안 페이지 전체를 스크롤·잘림 없이 축소
+     ============================================================ */
+  var fitOn = true;
+  var fitBtn = document.getElementById("fit-toggle");
+  var fitLblFull = document.getElementById("fit-lbl-full");
+  var fitLblShort = document.getElementById("fit-lbl-short");
+
+  var panels = Array.prototype.slice.call(document.querySelectorAll(".panel")).map(function (panel) {
+    return {
+      panel: panel,
+      pbody: panel.querySelector(".pbody"),
+      stage: panel.querySelector(".fstage"),
+      frame: panel.querySelector("iframe.frame"),
+      badge: panel.querySelector("[data-fit-badge]"),
+      mo: null,
+      roDoc: null,
+      observedDoc: null,
+      timer: 0
+    };
+  });
+
+  function eachPanel(fn) {
+    for (var k = 0; k < panels.length; k++) fn(panels[k]);
+  }
+
+  function getDoc(frame) {
+    if (!frame) return null;
+    try {
+      var d = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+      if (!d || !d.documentElement) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+
+  function clearDocOverflow(doc) {
+    if (!doc || !doc.documentElement) return;
+    try { doc.documentElement.style.overflow = ""; } catch (e) {}
+  }
+
+  function clearPanelStyles(p) {
+    if (p.frame) p.frame.style.cssText = "";
+    if (p.stage) p.stage.style.cssText = "";
+  }
+
+  function disconnectDocObservers(p) {
+    if (p.roDoc) { try { p.roDoc.disconnect(); } catch (e) {} p.roDoc = null; }
+    if (p.mo) { try { p.mo.disconnect(); } catch (e) {} p.mo = null; }
+    p.observedDoc = null;
+  }
+
+  function observeDoc(p) {
+    var doc = getDoc(p.frame);
+    if (!doc || !doc.documentElement || !doc.body) return;
+    if (p.observedDoc === doc) return;
+    disconnectDocObservers(p);
+    p.observedDoc = doc;
+    try {
+      if (typeof ResizeObserver === "function") {
+        p.roDoc = new ResizeObserver(function () { schedule(p, 80); });
+        p.roDoc.observe(doc.documentElement);
+        p.roDoc.observe(doc.body);
+      }
+    } catch (e) {}
+    try {
+      if (typeof MutationObserver === "function") {
+        p.mo = new MutationObserver(function () { schedule(p, 180); });
+        p.mo.observe(doc.body, { childList: true, subtree: true, characterData: true });
+      }
+    } catch (e) {}
+    try {
+      if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) {
+        doc.fonts.ready.then(function () { schedule(p, 0); });
+      }
+    } catch (e) {}
+  }
+
+  function schedule(p, delay) {
+    if (!fitOn) return;
+    if (p.timer) return;
+    p.timer = setTimeout(function () {
+      p.timer = 0;
+      if (!fitOn) return;
+      observeDoc(p);
+      measure(p);
+    }, delay || 0);
+  }
+
+  /* 로드 직후 여러 번 재측정 (폰트·데이터 로드로 높이가 늦게 바뀌는 경우 대비) */
+  function burst(p) {
+    var delays = [0, 300, 1000, 2500];
+    for (var n = 0; n < delays.length; n++) {
+      (function (d) {
+        setTimeout(function () {
+          if (!fitOn) return;
+          observeDoc(p);
+          measure(p);
+        }, d);
+      })(delays[n]);
+    }
+  }
+
+  function fallback(p) {
+    clearPanelStyles(p);
+    clearDocOverflow(getDoc(p.frame));
+    p.panel.setAttribute("data-fit", "fallback");
+    p.panel.setAttribute("data-scale", "1");
+    p.panel.removeAttribute("data-content");
+    if (p.badge) {
+      p.badge.textContent = "100%";
+      p.badge.title = "한눈에 맞춤을 쓸 수 없어 원래 크기(스크롤)로 표시합니다";
+      p.badge.hidden = false;
+    }
+  }
+
+  function measure(p) {
+    if (!fitOn || !p.frame || !p.pbody || !p.stage) return;
+    var pr = p.pbody.getBoundingClientRect();
+    var panelW = pr.width;
+    var panelH = pr.height;
+    if (!(panelW > 4 && panelH > 4)) return;
+
+    var doc = getDoc(p.frame);
+    var de = doc && doc.documentElement;
+    var body = doc && doc.body;
+    if (!de || !body) { fallback(p); return; }
+    try {
+      if (doc.URL === "about:blank") return;
+      if (doc.readyState === "loading" && !body.children.length) return;
+    } catch (e) {}
+
+    var frame = p.frame;
+    var stage = p.stage;
+
+    /* 1) 측정: 패널 가로폭 그대로, 세로는 1px로 접어 문서 전체 높이를 잰다 */
+    frame.style.transform = "none";
+    frame.style.transformOrigin = "top left";
+    frame.style.width = panelW + "px";
+    frame.style.height = "1px";
+    frame.style.left = "0px";
+    frame.style.top = "0px";
+    try { de.style.overflow = "hidden"; } catch (e) {}
+
+    var contentW = Math.max(de.scrollWidth || 0, body.scrollWidth || 0, Math.ceil(panelW));
+    var fullH = Math.max(de.scrollHeight || 0, body.scrollHeight || 0, body.offsetHeight || 0, 1);
+
+    if (!(contentW > 0) || !(fullH > 0)) { fallback(p); return; }
+
+    /* 2) scale = min(panelW/contentW, panelH/fullH, 1) — 내림 처리로 1px 넘침 방지 */
+    var scale = Math.min(panelW / contentW, panelH / fullH, 1);
+    scale = Math.floor(scale * 10000) / 10000;
+    if (!(scale > 0)) { fallback(p); return; }
+
+    var layoutW = Math.max(Math.ceil(panelW), contentW);
+    var sw = layoutW * scale;
+    var sh = fullH * scale;
+    var left = Math.max(0, Math.floor((panelW - sw) / 2));
+    var top = Math.max(0, Math.floor((panelH - sh) / 2));
+
+    frame.style.width = layoutW + "px";
+    frame.style.height = fullH + "px";
+    frame.style.transform = "scale(" + scale + ")";
+    stage.style.right = "auto";
+    stage.style.bottom = "auto";
+    stage.style.width = sw.toFixed(2) + "px";
+    stage.style.height = sh.toFixed(2) + "px";
+    stage.style.left = left + "px";
+    stage.style.top = top + "px";
+
+    var pct = Math.round(scale * 100);
+    p.panel.setAttribute("data-fit", "on");
+    p.panel.setAttribute("data-scale", String(scale));
+    p.panel.setAttribute("data-content", contentW + "x" + fullH);
+    if (p.badge) {
+      p.badge.textContent = pct + "%";
+      p.badge.title = "한눈에 맞춤 축소율 " + pct + "% (원본 " + contentW + "\u00d7" + fullH + "px)";
+      p.badge.hidden = false;
+    }
+  }
+
+  function setFit(on) {
+    fitOn = !!on;
+    root.setAttribute("data-fit", fitOn ? "on" : "off");
+    if (fitBtn) {
+      fitBtn.setAttribute("aria-pressed", String(fitOn));
+      var tip = fitOn
+        ? "한눈에 맞춤 켜짐 — 누르면 원래 크기로"
+        : "원래 크기 — 누르면 한눈에 맞춤으로";
+      fitBtn.title = tip;
+      fitBtn.setAttribute("aria-label", tip);
+    }
+    if (fitLblFull) fitLblFull.textContent = fitOn ? "한눈에 맞춤" : "원래 크기";
+    if (fitLblShort) fitLblShort.textContent = fitOn ? "맞춤" : "원래";
+
+    eachPanel(function (p) {
+      if (p.timer) { clearTimeout(p.timer); p.timer = 0; }
+      if (fitOn) {
+        p.panel.setAttribute("data-fit", "pending");
+        observeDoc(p);
+        schedule(p, 0);
+      } else {
+        disconnectDocObservers(p);
+        clearDocOverflow(getDoc(p.frame));
+        clearPanelStyles(p);
+        p.panel.setAttribute("data-fit", "off");
+        p.panel.removeAttribute("data-scale");
+        p.panel.removeAttribute("data-content");
+        if (p.badge) p.badge.hidden = true;
+      }
+    });
+  }
+
+  function measureAll() {
+    if (!fitOn) return;
+    eachPanel(function (p) {
+      observeDoc(p);
+      measure(p);
+    });
+  }
+
+  if (fitBtn) {
+    fitBtn.addEventListener("click", function () { setFit(!fitOn); });
+  }
+
+  /* 패널·창 크기 변화 */
+  if (typeof ResizeObserver === "function") {
+    try {
+      var roBody = new ResizeObserver(function () {
+        if (!fitOn) return;
+        eachPanel(function (p) { schedule(p, 0); });
+      });
+      eachPanel(function (p) { if (p.pbody) roBody.observe(p.pbody); });
+    } catch (e) {}
+  }
+  window.addEventListener("resize", function () { scheduleAll(); });
+  window.addEventListener("orientationchange", function () { scheduleAll(); });
+  function scheduleAll() {
+    if (!fitOn) return;
+    eachPanel(function (p) { schedule(p, 30); });
+  }
+
+  /* iframe 로드 때마다 재측정 */
+  eachPanel(function (p) {
+    if (!p.frame) return;
+    p.frame.addEventListener("load", function () {
+      if (!fitOn) return;
+      observeDoc(p);
+      burst(p);
+    });
+  });
+
+  /* 주기적 저부하 재측정 (상태 폴링 등으로 높이가 바뀌는 경우) */
+  setInterval(function () {
+    if (!fitOn || document.hidden) return;
+    measureAll();
+  }, 4000);
+
+  eachPanel(function (p) {
+    observeDoc(p);
+    burst(p);
+  });
+
   function spin(btn) {
     if (!btn) return;
     btn.classList.remove("spinning");
@@ -471,6 +791,14 @@
     if (!frame) return;
     var base = frame.getAttribute("data-base") || frame.getAttribute("src") || "./";
     base = base.split("#")[0].split("?")[0];
+    for (var k = 0; k < panels.length; k++) {
+      if (panels[k].frame === frame) {
+        disconnectDocObservers(panels[k]);
+        clearPanelStyles(panels[k]);
+        if (fitOn) panels[k].panel.setAttribute("data-fit", "pending");
+        break;
+      }
+    }
     frame.src = base + "?r=" + Date.now();
     spin(btn);
   }
@@ -490,6 +818,9 @@
     }
     spin(this);
   });
+
+  /* 초기 상태 동기화 */
+  setFit(true);
 })();
 </script>
 </body>
