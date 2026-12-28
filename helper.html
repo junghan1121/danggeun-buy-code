@@ -2360,6 +2360,70 @@
     });
   }
 
+  /* v36: '표준 멘트 복사' → 상태가 대기(waiting)인 요청이면 문의 중(asking)으로 자동 전환.
+     - 복사(클립보드 + 토스트)는 먼저 기존 그대로 수행하고, 토스트 뒤에 전환 결과를 이어 붙인다.
+     - 이미 대기(waiting)가 아니거나(문의 중·바로구매 열림·거절·종료) 권한 밖이면 상태를 건드리지 않는다.
+     - 같은 요청이 전환 중이면 같은 pushStatus를 두 번 보내지 않는다.
+     - 상태 저장·시트 전송은 기존 상태 버튼과 같은 경로(Dgr.saveItem → Dgr.pushStatus)를 그대로 쓴다. */
+  const autoContactBusy = new Set();
+  function canAutoContact(item) {
+    if (!item || item.status !== "waiting") return false;
+    if (!unlocked || !auth) return false;
+    if (isAdminRole()) return true;
+    const allowedRegions = Array.isArray(auth.regions) ? auth.regions : [];
+    return Dgr.matchesRegions(item.toRegion, allowedRegions);
+  }
+  function autoContactToast(copyOk, tail) {
+    const copyMsg = copyOk ? "표준 멘트 복사됨" : "복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요";
+    Dgr.showToast(tail ? `${copyMsg} · ${tail}` : copyMsg);
+  }
+  async function copyMentAndMarkContacted(item, ment) {
+    const copyOk = await Dgr.copyPlain(ment);
+    if (!canAutoContact(item) || autoContactBusy.has(item.id)) {
+      autoContactToast(copyOk, "");
+      return;
+    }
+    autoContactBusy.add(item.id);
+    item.status = "asking";
+    item.reason = "";
+    Dgr.saveItem(item);
+    confirmDeleteId = null;
+    reasonOpenId = null;
+    renderBoard();
+    autoContactToast(copyOk, "문의 중으로 변경 중…");
+    try {
+      if (item.sample) {
+        autoContactToast(copyOk, "문의 중으로 변경했어요");
+        return;
+      }
+      const res = await Dgr.pushStatus(item);
+      if (res && res.ok) {
+        autoContactToast(copyOk, "문의 중으로 변경했어요");
+        return;
+      }
+      const err = res && res.error ? String(res.error) : "";
+      if (err === "unauthorized" || err === "forbidden_email") {
+        autoContactToast(copyOk, "로그인이 만료됐어요");
+        onPushResult(res, "", item.id);
+        return;
+      }
+      if (err === "forbidden_role" || err === "forbidden_region" || err === "not_found" || err === "invalid_item") {
+        revertFromServer(item.id);
+        const why = err === "forbidden_role" ? "상태를 바꿀 권한이 없어"
+          : err === "forbidden_region" ? "담당 지역 밖 요청이라"
+          : "시트에서 요청을 찾지 못해";
+        setSyncStatus(`${why} 문의 중으로 바꿀 수 없어요.`);
+        autoContactToast(copyOk, `${why} 문의 중으로 바꾸지 못했어요`);
+        return;
+      }
+      /* 네트워크·서버 오류 — pushStatus가 pendingSync를 남겨 새로고침 때 다시 보내므로 기기 상태는 문의 중으로 둔다. */
+      setSyncStatus("상태를 시트로 보내지 못했어요 · 새로고침 때 다시 시도");
+      autoContactToast(copyOk, "문의 중으로 바꾸지 못했어요 · 새로고침 때 다시 시도할게요");
+    } finally {
+      autoContactBusy.delete(item.id);
+    }
+  }
+
   function renderBoard() {
     let items = Dgr.loadAllItems();
     /* v29: 대리인은 담당 지역과 일치하는 요청만 보여 준다(서버가 이미 거르지만, 이 기기 저장소에 남은
@@ -2502,7 +2566,7 @@
       copyBtn.type = "button";
       copyBtn.className = "btn-soft";
       copyBtn.textContent = "표준 멘트 복사";
-      copyBtn.addEventListener("click", () => Dgr.copyWithToast(ment, "표준 멘트 복사됨"));
+      copyBtn.addEventListener("click", () => copyMentAndMarkContacted(item, ment));
       acts.appendChild(copyBtn);
 
       if (item.url) {
