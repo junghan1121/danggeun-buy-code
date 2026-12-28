@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko" data-orient="horizontal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex,nofollow">
+<title>당근 바로구매 · 실시간 2분할</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6F0F'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E당%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem("dgr_theme");
+      if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {}
+    try {
+      var isWide = window.matchMedia && window.matchMedia("(min-width: 900px)").matches;
+      document.documentElement.setAttribute("data-orient", isWide ? "horizontal" : "vertical");
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #7C828C;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --point: #FF6F0F;
+    --blue: #1D4ED8;
+    --line: rgb(17 18 20 / .10);
+    --shadow: 0 1px 2px rgb(17 18 20 / .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #8F96A1;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --point: #FF6F0F;
+      --blue: #60A5FA;
+      --line: rgb(255 255 255 / .10);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #8F96A1;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --point: #FF6F0F;
+    --blue: #60A5FA;
+    --line: rgb(255 255 255 / .10);
+    --shadow: none;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  html { height: 100dvh; overflow: hidden; }
+  body {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* ---------- 상단 미니 툴바 (40px) ---------- */
+  .bar {
+    flex: 0 0 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 10px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    min-width: 0;
+    position: relative;
+    z-index: 2;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: -.015em;
+    white-space: nowrap;
+  }
+  .brand-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--point);
+  }
+  .brand-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .12s ease, transform .08s ease, opacity .12s ease;
+  }
+  .btn:hover { background: var(--fill); }
+  .btn:active { transform: scale(.97); }
+  .btn.btn-key {
+    background: var(--key);
+    color: var(--on-key);
+    border-color: transparent;
+  }
+  .btn.btn-key:hover { opacity: .86; background: var(--key); }
+  .btn .up { font-size: 10px; line-height: 1; }
+  .ico {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--fill);
+  }
+  .seg-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--quiet);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .12s ease, color .12s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .lbl-short { display: none; }
+
+  /* ---------- 2분할 ---------- */
+  .split {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    overflow: hidden;
+  }
+  :root[data-orient="horizontal"] .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  :root[data-orient="vertical"] .split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  :root[data-orient="horizontal"] .panel + .panel { border-left: 1px solid var(--line); }
+  :root[data-orient="vertical"] .panel + .panel { border-top: 1px solid var(--line); }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ground);
+  }
+  .phead {
+    flex: 0 0 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 6px 0 10px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    min-width: 0;
+  }
+  .ptitle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+  }
+  .pdot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .pdot.buyer { background: var(--point); }
+  .pdot.helper { background: var(--blue); }
+  .ptitle .file { color: var(--faint); font-weight: 600; }
+  .spacer { flex: 1 1 auto; min-width: 0; }
+  .pfoot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 2px 10px;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: -.01em;
+    line-height: 1.4;
+    color: var(--faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pacts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .plink {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: var(--quiet);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .12s ease, color .12s ease;
+  }
+  .plink:hover { background: var(--fill); color: var(--text); }
+  .pbtn {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 7px;
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .12s ease, transform .08s ease;
+  }
+  .pbtn:hover { background: var(--fill-strong); }
+  .pbtn:active { transform: scale(.97); }
+  .pbtn .glyph, .btn .glyph { display: inline-block; line-height: 1; }
+  .spinning .ico, .spinning .glyph { animation: spin .55s ease; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .frame {
+    flex: 1 1 auto;
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    background: var(--ground);
+  }
+
+  .bar .btn:focus-visible,
+  .seg-btn:focus-visible,
+  .plink:focus-visible,
+  .pbtn:focus-visible { outline: 2px solid var(--point); outline-offset: 1px; }
+
+  /* ---------- 좁은 화면: 툴바 라벨 축약 ---------- */
+  @media (max-width: 760px) {
+    .lbl-full { display: none; }
+    .lbl-short { display: inline; }
+    .bar { gap: 4px; padding: 0 5px 0 8px; }
+    .bar-actions { gap: 3px; }
+    .btn { padding: 0 6px; }
+    .seg-btn { padding: 0 5px; }
+    .brand { font-size: 12px; }
+  }
+  @media (max-width: 420px) {
+    .brand { font-size: 11.5px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand" title="당근 바로구매 · 실시간 2분할">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <span class="brand-text">당근 바로구매 · 실시간 2분할</span>
+  </div>
+  <div class="bar-actions">
+    <button type="button" class="btn btn-key" id="reload-all" title="두 화면 모두 캐시를 무시하고 새로고침" aria-label="모두 새로고침">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/><path d="M13.8 2.2v3h-3"/></svg>
+      <span class="lbl-full">모두 새로고침</span><span class="lbl-short">전체</span>
+    </button>
+    <div class="seg" role="group" aria-label="분할 방향">
+      <button type="button" class="seg-btn" id="orient-v" data-orient="vertical" aria-pressed="true" title="위/아래 2분할">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11"/><path d="M5 5.5 8 2.5l3 3"/><path d="M5 10.5 8 13.5l3-3"/></svg>
+        <span class="lbl-full">위/아래</span>
+      </button>
+      <button type="button" class="seg-btn" id="orient-h" data-orient="horizontal" aria-pressed="false" title="좌/우 2분할">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11"/><path d="M5.5 5 2.5 8l3 3"/><path d="M10.5 5l3 3-3 3"/></svg>
+        <span class="lbl-full">좌/우</span>
+      </button>
+    </div>
+    <a class="btn" href="./index.html" target="_blank" rel="noopener" title="구매자 화면 전체 열기" aria-label="구매자 화면 전체 열기">
+      <span class="lbl-full">구매자 전체 열기</span><span class="lbl-short">구매자</span><span class="up" aria-hidden="true">↗</span>
+    </a>
+    <a class="btn" href="./helper.html" target="_blank" rel="noopener" title="대리인 보드 전체 열기" aria-label="대리인 보드 전체 열기">
+      <span class="lbl-full">대리인 전체 열기</span><span class="lbl-short">대리인</span><span class="up" aria-hidden="true">↗</span>
+    </a>
+  </div>
+</header>
+
+<main class="split" aria-label="구매자·대리인 실시간 2분할">
+
+  <section class="panel" aria-labelledby="title-buyer">
+    <div class="phead">
+      <span class="ptitle" id="title-buyer"><span class="pdot buyer" aria-hidden="true"></span>구매자 화면 <span class="file">(index.html)</span></span>
+      <span class="spacer" aria-hidden="true"></span>
+      <div class="pacts">
+        <a class="plink" href="./index.html" target="_blank" rel="noopener" title="구매자 화면 새 탭에서 전체 열기">전체 열기 ↗</a>
+        <button type="button" class="pbtn" data-reload="frame-buyer" title="구매자 화면 새로고침" aria-label="구매자 화면 새로고침">새로고침 <span class="glyph" aria-hidden="true">↻</span></button>
+      </div>
+    </div>
+    <iframe id="frame-buyer" class="frame" src="./index.html" data-base="./index.html" title="구매자 화면 (index.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  </section>
+
+  <section class="panel" aria-labelledby="title-helper">
+    <div class="phead">
+      <span class="ptitle" id="title-helper"><span class="pdot helper" aria-hidden="true"></span>대리인 보드 <span class="file">(helper.html)</span></span>
+      <span class="spacer" aria-hidden="true"></span>
+      <div class="pacts">
+        <a class="plink" href="./helper.html" target="_blank" rel="noopener" title="대리인 보드 새 탭에서 전체 열기">전체 열기 ↗</a>
+        <button type="button" class="pbtn" data-reload="frame-helper" title="대리인 보드 새로고침" aria-label="대리인 보드 새로고침">새로고침 <span class="glyph" aria-hidden="true">↻</span></button>
+      </div>
+    </div>
+    <iframe id="frame-helper" class="frame" src="./helper.html" data-base="./helper.html" title="대리인 보드 (helper.html)" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="pfoot" role="note">구글 로그인이 iframe 안에서 막히면 ‘전체 열기’에서 먼저 로그인해 주세요.</div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var mq = window.matchMedia("(min-width: 900px)");
+  var orientBtns = document.querySelectorAll(".seg-btn[data-orient]");
+  var manual = false;
+
+  function setOrient(orient) {
+    root.setAttribute("data-orient", orient);
+    for (var i = 0; i < orientBtns.length; i++) {
+      var b = orientBtns[i];
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-orient") === orient));
+    }
+  }
+  function syncAuto() {
+    if (!manual) setOrient(mq.matches ? "horizontal" : "vertical");
+  }
+
+  syncAuto();
+  if (mq.addEventListener) mq.addEventListener("change", syncAuto);
+  else if (mq.addListener) mq.addListener(syncAuto);
+
+  for (var i = 0; i < orientBtns.length; i++) {
+    orientBtns[i].addEventListener("click", function () {
+      var o = this.getAttribute("data-orient");
+      if (root.getAttribute("data-orient") === o) return;
+      manual = true;
+      setOrient(o);
+    });
+  }
+
+  function spin(btn) {
+    if (!btn) return;
+    btn.classList.remove("spinning");
+    void btn.offsetWidth;
+    btn.classList.add("spinning");
+  }
+  function reloadFrame(frame, btn) {
+    if (!frame) return;
+    var base = frame.getAttribute("data-base") || frame.getAttribute("src") || "./";
+    base = base.split("#")[0].split("?")[0];
+    frame.src = base + "?r=" + Date.now();
+    spin(btn);
+  }
+
+  var perPanel = document.querySelectorAll("[data-reload]");
+  for (var j = 0; j < perPanel.length; j++) {
+    perPanel[j].addEventListener("click", function () {
+      reloadFrame(document.getElementById(this.getAttribute("data-reload")), this);
+    });
+  }
+
+  document.getElementById("reload-all").addEventListener("click", function () {
+    var frames = document.querySelectorAll("iframe.frame[data-base]");
+    for (var k = 0; k < frames.length; k++) {
+      var f = frames[k];
+      reloadFrame(f, document.querySelector('[data-reload="' + f.id + '"]'));
+    }
+    spin(this);
+  });
+})();
+</script>
+</body>
+</html>
