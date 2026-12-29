@@ -53,6 +53,16 @@
  *      verifyMiniappAdminKey_ 를 통과하면 { email:'miniapp-admin', role:'admin', name:'관리자(미니앱)', regions:['*'] }
  *      로 인증한다. add · status_one 공개 경로와 Google ID 토큰(id_token) 인증은 그대로다.
  *      키 값은 어떤 응답·로그에도 담지 않는다.
+ * v38 (배포 v17): 대리인 웹 푸시 알림
+ *      - 새 시트 탭 `푸시구독`(email | endpoint | p256dh | auth | updatedAt)을 없을 때만 만든다.
+ *      - push_config(공개): 공개 VAPID Public Key만 돌려준다(스크립트 속성 VAPID_PUBLIC_KEY).
+ *      - push_subscribe / push_unsubscribe: Google ID 토큰 인증 + 허용 명단(권한 활성 또는 ADMIN/ALLOWED_EMAILS)만 허용.
+ *        같은 email+endpoint 는 upsert, 해제 시 그 행을 삭제한다.
+ *      - add 완료 시: 반경 8km·담당 지역 매칭(matchesRegions_)으로 담당 대리인·관리자를 고르고,
+ *        그들의 푸시구독으로 Cloudflare Worker POST /push/send 를 호출(X-Push-Secret)한다.
+ *        만료 구독(404/410)은 푸시구독 탭에서 자동 정리한다.
+ *        발송 실패는 add 응답에 절대 영향을 주지 않는다(모두 try/catch).
+ *      - 비밀값(PUSH_SHARED_SECRET, VAPID_PRIVATE_KEY)은 스크립트 속성/Worker Secret에만 저장한다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -79,6 +89,14 @@ var GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
 var GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 var MINIAPP_ADMIN_KEY_PROP = 'MINIAPP_ADMIN_KEY';   /* v16 미니앱(피클) 관리자 전용 키 — 스크립트 속성에만 저장 */
 var MINIAPP_ADMIN_KEY_MIN_LEN = 24;
+/* v38: 대리인 웹 푸시 알림 */
+var PUSH_SHEET_NAME = '푸시구독';
+var PUSH_HEADERS = ['email', 'endpoint', 'p256dh', 'auth', 'updatedAt'];
+var PUSH_SHARED_SECRET_PROP = 'PUSH_SHARED_SECRET'; /* Apps Script ↔ Cloudflare Worker 공유 기밀(스크립트 속성) */
+var VAPID_PUBLIC_KEY_PROP = 'VAPID_PUBLIC_KEY';     /* 공개 VAPID Public Key(스크립트 속성) */
+var PUSH_WORKER_URL = 'https://danggeun-meta-proxy.faction-ami.workers.dev/push/send';
+var PUSH_MAX_PER_EMAIL = 10;
+var PUSH_MAX_ROWS = 2000;
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -546,13 +564,14 @@ function canDeleteItem_(auth) {
   return !!(auth && auth.ok && auth.role === 'admin');
 }
 
-/* 요청 시트 — `권한` 탭이 아닌 첫 시트(보통 `시트1`). */
+/* 요청 시트 — `권한`·`푸시구독` 탭이 아닌 첫 시트(보통 `시트1`). */
 function sheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheets = ss.getSheets();
   var sh = null;
   for (var i = 0; i < sheets.length; i++) {
-    if (sheets[i].getName() !== PERM_SHEET_NAME) { sh = sheets[i]; break; }
+    var nm = sheets[i].getName();
+    if (nm !== PERM_SHEET_NAME && nm !== PUSH_SHEET_NAME) { sh = sheets[i]; break; }
   }
   if (!sh) sh = sheets[0];
   if (sh.getLastRow() === 0 || String(sh.getRange(1, 1).getValue()) !== 'id') {
@@ -596,6 +615,249 @@ function permissionSheet_(createIfMissing) {
 function ensurePermissionSheet() {
   var sh = permissionSheet_(true);
   return sh.getName();
+}
+
+/* =====================================================================
+   v38 (배포 v17): 대리인 웹 푸시 알림
+   - 시트 탭 `푸시구독`: email | endpoint | p256dh | auth | updatedAt
+   - 공개 API 는 VAPID Public Key(push_config) 뿐이고, 구독 저장·삭제는 Google ID 토큰이 필수다.
+   - add 완료 시 담당 대리인·관리자 구독으로 Worker POST /push/send 를 호출한다.
+     발송 실패는 절대 add 응답을 실패시키지 않는다.
+   ===================================================================== */
+
+/* v38: `푸시구독` 탭 — 없을 때만 만들고 헤더를 보장한다. */
+function pushSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sh = ss.getSheetByName(PUSH_SHEET_NAME);
+  if (!sh) {
+    if (!createIfMissing) return null;
+    sh = ss.insertSheet(PUSH_SHEET_NAME);
+  }
+  var first = sh.getLastRow() >= 1 ? String(sh.getRange(1, 1).getValue()) : '';
+  if (first !== 'email') {
+    if (sh.getMaxColumns() < PUSH_HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), PUSH_HEADERS.length - sh.getMaxColumns());
+    }
+    sh.getRange(1, 1, 1, PUSH_HEADERS.length).setValues([PUSH_HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/* 편집기에서 한 번 실행해 `푸시구독` 탭 자동 생성을 점검·보장하는 수동 헬퍼. */
+function ensurePushSheet() {
+  var sh = pushSheet_(true);
+  return sh.getName();
+}
+
+/* v38: 푸시 발송을 허용하는 브라우저 푸시 서비스 호스트인지(Worker 의 SSRF 허용 목록과 동일). */
+function isAllowedPushEndpointUrl_(endpoint) {
+  var s = String(endpoint == null ? '' : endpoint).trim();
+  if (!s || s.length > 1000) return false;
+  var m = s.match(/^https:\/\/([^\/?#:]+)(\/[^\s]*)?$/i);
+  if (!m) return false;
+  var host = m[1].toLowerCase();
+  if (host === 'fcm.googleapis.com' || host === 'updates.push.services.mozilla.com' || host === 'wns.windows.com') return true;
+  if (/(^|\.)push\.apple\.com$/.test(host)) return true;
+  if (/(^|\.)notify\.windows\.com$/.test(host)) return true;
+  return false;
+}
+
+/* v38: base64url 키(p256dh·auth) 형식 검증 — 길이 범위와 문자 집합만 확인한다. */
+function validPushKey_(v, minLen, maxLen) {
+  var s = String(v == null ? '' : v).trim();
+  if (s.length < minLen || s.length > maxLen) return '';
+  return /^[A-Za-z0-9_\-]+={0,2}$/.test(s) ? s : '';
+}
+
+/* v38: 푸시구독 탭의 유효한 행 목록. 읽기 실패는 []. */
+function readPushSubscriptions_() {
+  try {
+    var sh = pushSheet_(true);
+    var last = sh.getLastRow();
+    if (last < 2) return [];
+    var values = sh.getRange(2, 1, last - 1, PUSH_HEADERS.length).getValues();
+    var out = [];
+    for (var i = 0; i < values.length; i++) {
+      var email = normEmail_(plain_(values[i][0]));
+      var endpoint = String(plain_(values[i][1])).trim();
+      var p256dh = String(plain_(values[i][2])).trim();
+      var authKey = String(plain_(values[i][3])).trim();
+      if (!email || !isAllowedPushEndpointUrl_(endpoint)) continue;
+      if (!validPushKey_(p256dh, 80, 120) || !validPushKey_(authKey, 16, 64)) continue;
+      out.push({ email: email, endpoint: endpoint, p256dh: p256dh, auth: authKey });
+    }
+    return out;
+  } catch (e) {
+    return [];
+  }
+}
+
+/* v38: 공개 설정 — VAPID Public Key 만 알려준다. */
+function pushConfig_() {
+  var key = scriptProp_(VAPID_PUBLIC_KEY_PROP);
+  if (!key) return { ok: false, error: 'push_not_configured' };
+  return { ok: true, publicKey: key };
+}
+
+/* v38: 구독 저장(같은 email+endpoint 는 upsert). 호출 전에 Google 토큰 인증을 마친다. */
+function pushSubscribe_(auth, sub) {
+  var email = normEmail_(auth && auth.email);
+  if (!email) return json_({ ok: false, error: 'unauthorized' });
+  var src = (sub && typeof sub === 'object') ? sub : {};
+  var endpoint = String(src.endpoint == null ? '' : src.endpoint).trim();
+  var keys = (src.keys && typeof src.keys === 'object') ? src.keys : src;
+  var p256dh = validPushKey_(keys.p256dh, 80, 120);
+  var authKey = validPushKey_(keys.auth, 16, 64);
+  if (!isAllowedPushEndpointUrl_(endpoint) || !p256dh || !authKey) {
+    return json_({ ok: false, error: 'invalid_subscription' });
+  }
+  var sh = pushSheet_(true);
+  var last = sh.getLastRow();
+  var values = last >= 2 ? sh.getRange(2, 1, last - 1, PUSH_HEADERS.length).getValues() : [];
+  var now = Date.now();
+  var foundRow = -1;
+  var mine = [];
+  for (var i = 0; i < values.length; i++) {
+    var rowEmail = normEmail_(plain_(values[i][0]));
+    var rowEndpoint = String(plain_(values[i][1])).trim();
+    if (rowEmail === email && rowEndpoint === endpoint) foundRow = i + 2;
+    if (rowEmail === email) mine.push({ row: i + 2, updatedAt: Number(plain_(values[i][4])) || 0 });
+  }
+  if (foundRow > 0) {
+    /* 같은 기기 구독 갱신 — 키·시각만 바꾼다. */
+    sh.getRange(foundRow, 3, 1, 3).setValues([[p256dh, authKey, now]]);
+    return json_({ ok: true, subscribed: true });
+  }
+  if (values.length >= PUSH_MAX_ROWS) return json_({ ok: false, error: 'full' });
+  if (mine.length >= PUSH_MAX_PER_EMAIL) {
+    /* 한 계정당 구독은 최근 PUSH_MAX_PER_EMAIL 개만 유지한다. */
+    mine.sort(function (a, b) { return a.updatedAt - b.updatedAt; });
+    var drop = mine.slice(0, mine.length - (PUSH_MAX_PER_EMAIL - 1));
+    drop.sort(function (a, b) { return b.row - a.row; });
+    for (var d = 0; d < drop.length; d++) sh.deleteRow(drop[d].row);
+  }
+  sh.appendRow([cell_(email), cell_(endpoint), p256dh, authKey, now]);
+  return json_({ ok: true, subscribed: true });
+}
+
+/* v38: 구독 해제 — 그 email+endpoint 행을 삭제한다. */
+function pushUnsubscribe_(auth, body) {
+  var email = normEmail_(auth && auth.email);
+  if (!email) return json_({ ok: false, error: 'unauthorized' });
+  var endpoint = String(body && body.endpoint != null ? body.endpoint : '').trim();
+  if (!endpoint) return json_({ ok: false, error: 'invalid_subscription' });
+  var sh = pushSheet_(true);
+  var last = sh.getLastRow();
+  if (last < 2) return json_({ ok: true, unsubscribed: true });
+  var values = sh.getRange(2, 1, last - 1, PUSH_HEADERS.length).getValues();
+  var rows = [];
+  for (var i = 0; i < values.length; i++) {
+    if (normEmail_(plain_(values[i][0])) === email && String(plain_(values[i][1])).trim() === endpoint) rows.push(i + 2);
+  }
+  rows.sort(function (a, b) { return b - a; });
+  for (var j = 0; j < rows.length; j++) sh.deleteRow(rows[j]);
+  return json_({ ok: true, unsubscribed: true });
+}
+
+/* v38: 만료된 구독 endpoint 행을 푸시구독 탭에서 정리한다. */
+function removePushEndpoints_(endpoints) {
+  if (!endpoints || !endpoints.length) return 0;
+  var dead = {};
+  for (var i = 0; i < endpoints.length; i++) dead[String(endpoints[i])] = true;
+  var sh = pushSheet_(false);
+  if (!sh) return 0;
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var values = sh.getRange(2, 1, last - 1, PUSH_HEADERS.length).getValues();
+  var rows = [];
+  for (var j = 0; j < values.length; j++) {
+    if (dead[String(plain_(values[j][1])).trim()]) rows.push(j + 2);
+  }
+  rows.sort(function (a, b) { return b - a; });
+  for (var k = 0; k < rows.length; k++) sh.deleteRow(rows[k]);
+  return rows.length;
+}
+
+/* v38: 이 요청 지역을 담당하는 대리인·관리자(권한 탭 active=1 또는 부트스트랩 관리자) 이메일 목록. */
+function pushRecipientEmails_(toRegion) {
+  var out = [];
+  function add(email) {
+    var em = normEmail_(email);
+    if (em && out.indexOf(em) < 0) out.push(em);
+  }
+  var rows = readPermissionRows_();
+  for (var i = 0; i < rows.length; i++) {
+    var em = normEmail_(rows[i][0]);
+    if (!em || !isActiveFlag_(rows[i][4])) continue;
+    var a = permissionRowToAuth_(em, rows[i]);
+    if (!a) continue;
+    if (a.role === 'admin') { add(em); continue; }
+    if (matchesRegions_(toRegion, a.regions, a.radiusKm)) add(em);
+  }
+  var boot = adminBootstrapEmails_();
+  for (var j = 0; j < boot.length; j++) add(boot[j]);
+  return out;
+}
+
+/* v38: 이메일 목록의 구독만 골라 Worker 전송 형식으로 만든다(최대 200개). */
+function pushSubscriptionsForEmails_(emails) {
+  if (!emails || !emails.length) return [];
+  var wanted = {};
+  for (var i = 0; i < emails.length; i++) wanted[normEmail_(emails[i])] = true;
+  var all = readPushSubscriptions_();
+  var out = [];
+  for (var j = 0; j < all.length; j++) {
+    if (!wanted[all[j].email]) continue;
+    out.push({ endpoint: all[j].endpoint, keys: { p256dh: all[j].p256dh, auth: all[j].auth } });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+/* v38: 새 요청 add 완료 시 담당 대리인·관리자에게 웹 푸시를 보낸다.
+   - 실패해도 절대 예외를 밖으로 던지지 않는다(add 응답 보호).
+   - 호출 시점에 doPost 의 ScriptLock 을 이미 잡고 있다. */
+function notifyPush_(item) {
+  try {
+    var secret = scriptProp_(PUSH_SHARED_SECRET_PROP);
+    if (!secret) return;
+    var src = item || {};
+    var emails = pushRecipientEmails_(src.toRegion || '');
+    if (!emails.length) return;
+    var subs = pushSubscriptionsForEmails_(emails);
+    if (!subs.length) return;
+    var code = String(src.code || '');
+    var title = text_(src.title, 80) || '당근 상품 바로구매 요청';
+    var price = text_(src.price, 20);
+    var toRegion = text_(src.toRegion, 60);
+    var bodyText = title + (price ? ' \u00b7 ' + price : '') + (toRegion ? '\n' + toRegion : '');
+    var payload = {
+      title: '\uD83D\uDD14 새 당근 요청' + (code ? ' \u00b7 ' + code : ''),
+      body: bodyText.slice(0, 300),
+      url: HELPER_URL,
+      tag: 'dgr-' + (safeId_(src.id) || code || String(Date.now()))
+    };
+    var resp = UrlFetchApp.fetch(PUSH_WORKER_URL, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'X-Push-Secret': secret },
+      payload: JSON.stringify({ subscriptions: subs, payload: payload }),
+      muteHttpExceptions: true
+    });
+    var rc = resp.getResponseCode();
+    if (rc < 200 || rc >= 300) {
+      try { console.error('push_send_http_' + rc); } catch (e1) {}
+      return;
+    }
+    var data = null;
+    try { data = JSON.parse(resp.getContentText()); } catch (e2) {}
+    if (data && Object.prototype.toString.call(data.expiredEndpoints) === '[object Array]' && data.expiredEndpoints.length) {
+      removePushEndpoints_(data.expiredEndpoints);
+    }
+  } catch (e) {
+    try { console.error('push_notify_failed: ' + String((e && e.message) || e)); } catch (e3) {}
+  }
 }
 
 /* 권한 탭의 데이터 행(2행부터). 읽기 실패는 [] — 부트스트랩 관리자만 통과하고 나머지는 잠긴다(안전). */
@@ -829,6 +1091,8 @@ function doGet(e) {
     var action = p.action || 'list';
     /* v32: 공개 읽기 전용 단건 조회. action 이 status_one 이면 로그인 없이 viewToken으로 1건만. */
     if (action === 'status_one') return statusOne_(p.token, cb);
+    /* v38: 공개 설정 — VAPID Public Key만 로그인 없이 돌려준다. */
+    if (action === 'push_config') return json_(pushConfig_(), cb);
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
     /* v28/v29: GET 목록 조회도 Google ID 토큰 + 권한 확인 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized.
        v16: 쿼리 파라미터 adminKey 가 유효하면 미니앱 관리자로 인증한다. */
@@ -850,6 +1114,21 @@ function doPost(e) {
 
     /* v32: 공개 읽기 전용 단건 상태 조회 — viewToken(token)이 일치하는 요청 1건만 최소 필드로. 로그인 불필요. */
     if (action === 'status_one') return statusOne_(body.token);
+    /* v38: 공개 설정 — VAPID Public Key만. */
+    if (action === 'push_config') return json_(pushConfig_());
+    /* v38: 웹 푸시 구독 저장·해제 — Google ID 토큰 인증 + 허용 명단(권한 active 또는 ADMIN/ALLOWED_EMAILS)만 허용. */
+    if (action === 'push_subscribe' || action === 'push_unsubscribe') {
+      var authPush = getAuthContext(body.id_token);
+      if (!authPush.ok) return json_(authPush);
+      var pushLock = LockService.getScriptLock();
+      if (!pushLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        if (action === 'push_subscribe') return pushSubscribe_(authPush, body.subscription || body);
+        return pushUnsubscribe_(authPush, body);
+      } finally {
+        pushLock.releaseLock();
+      }
+    }
 
     /* v29/v16: whoami — 로그인한 계정(또는 유효한 adminKey 의 미니앱 관리자)의 권한 문맥만 돌려준다(다른 사용자 행·권한 명단은 내려주지 않음). */
     if (action === 'whoami') {
@@ -967,6 +1246,14 @@ function add_(sh, rows, src, now) {
     viewToken
   ];
   sh.appendRow(row);
+  /* v38: 새 요청 알림 — 담당 대리인·관리자에게 웹 푸시 발송(실패해도 add 응답은 그대로 성공). */
+  notifyPush_({
+    id: id,
+    code: code,
+    title: text_(src.title, 120) || '당근 상품 바로구매 요청',
+    price: text_(src.price, 30),
+    toRegion: text_(src.toRegion, 60)
+  });
   return json_({ ok: true, id: id, code: code, viewToken: viewToken });
 }
 

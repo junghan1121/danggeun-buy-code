@@ -11,6 +11,11 @@
  * 엔드포인트
  *   GET /?url=<당근 상품 URL>   → { ok:true, title, region, rawRegion, regionParts, price, image, ... }
  *   GET /health                 → { ok:true, service:"danggeun-meta-proxy" }
+ *   POST /push/send             → 대리인 웹 푸시 발송 (X-Push-Secret + Web Crypto RFC 8291/8292)
+ *        본문: { subscriptions:[{ endpoint, keys:{ p256dh, auth } }], payload:{ title, body, url, tag } }
+ *        응답: { ok, sent, failed, expiredEndpoints }
+ *        필요한 Worker Secret: PUSH_SHARED_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
+ *        (값은 Git·응답·로그 어디에도 남기지 않는다)
  *
  * 보안 / 제한
  *   - `?url=` 은 https://www.daangn.com 또는 https://daangn.com 의
@@ -34,13 +39,19 @@ const UPSTREAM_HEADERS = {
 };
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     const cors = corsHeaders(origin);
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
+    }
+    if (url.pathname === "/push/send") {
+      if (request.method !== "POST") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, { "Cache-Control": "no-store" });
+      }
+      return handlePushSend(request, env);
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, cors);
@@ -454,3 +465,327 @@ function cleanText(s) {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/* ------------------------------------------------------------------ */
+/* POST /push/send — 대리인 웹 푸시                                      */
+/*   RFC 8291 (aes128gcm) 암호화 + RFC 8292 (VAPID ES256) 서명을        */
+/*   Web Crypto API만으로 구현한다(외부 패키지 없음).                    */
+/*   필요한 Worker Secret: PUSH_SHARED_SECRET, VAPID_PUBLIC_KEY,        */
+/*   VAPID_PRIVATE_KEY, VAPID_SUBJECT                                   */
+/* ------------------------------------------------------------------ */
+
+const PUSH_EXACT_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "wns.windows.com"
+]);
+const PUSH_SUFFIX_HOSTS = [".push.apple.com", ".notify.windows.com"];
+const PUSH_MAX_SUBSCRIPTIONS = 200;
+const PUSH_MAX_ENDPOINT_LEN = 1000;
+const PUSH_DEFAULT_URL = "https://junghan1121.github.io/danggeun-buy-code/helper.html";
+const PUSH_ALLOWED_URL_PREFIX = "https://junghan1121.github.io/danggeun-buy-code/";
+const PUSH_TTL_SECONDS = 86400;
+const PUSH_FETCH_TIMEOUT_MS = 10000;
+const utf8Encoder = new TextEncoder();
+
+function isAllowedPushEndpoint(raw) {
+  const s = String(raw == null ? "" : raw).trim();
+  if (!s || s.length > PUSH_MAX_ENDPOINT_LEN) return null;
+  let u;
+  try {
+    u = new URL(s);
+  } catch (_) {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  if (u.username || u.password || u.port) return null;
+  const host = u.hostname.toLowerCase();
+  if (PUSH_EXACT_HOSTS.has(host)) return u;
+  for (const suffix of PUSH_SUFFIX_HOSTS) {
+    if (host.length > suffix.length && host.endsWith(suffix)) return u;
+  }
+  return null;
+}
+
+function constantTimeEqualStr(a, b) {
+  const sa = String(a == null ? "" : a);
+  const sb = String(b == null ? "" : b);
+  let diff = sa.length ^ sb.length;
+  const len = Math.max(sa.length, sb.length);
+  for (let i = 0; i < len; i++) {
+    const ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    const cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
+
+function b64urlEncode(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function b64urlDecode(str) {
+  const s = String(str == null ? "" : str).trim();
+  if (!s || !/^[A-Za-z0-9_-]+={0,2}$/.test(s)) return null;
+  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  try {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+function concatBytes(...parts) {
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const p of parts) {
+    out.set(p, offset);
+    offset += p.length;
+  }
+  return out;
+}
+
+async function hmacSha256(keyBytes, dataBytes) {
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, dataBytes));
+}
+
+/* RFC 5869 HKDF(SHA-256) — Web Crypto에 HKDF가 없는 환경에서도 동작하도록 HMAC으로 직접 구현 */
+async function hkdfSha256(ikm, salt, info, length) {
+  const saltBytes = salt && salt.length ? salt : new Uint8Array(32);
+  const prk = await hmacSha256(saltBytes, ikm);
+  const infoBytes = typeof info === "string" ? utf8Encoder.encode(info) : info;
+  const out = new Uint8Array(length);
+  let t = new Uint8Array(0);
+  let pos = 0;
+  let counter = 1;
+  while (pos < length && counter <= 255) {
+    const input = new Uint8Array(t.length + infoBytes.length + 1);
+    input.set(t, 0);
+    input.set(infoBytes, t.length);
+    input[input.length - 1] = counter;
+    t = await hmacSha256(prk, input);
+    const take = Math.min(t.length, length - pos);
+    out.set(t.subarray(0, take), pos);
+    pos += take;
+    counter++;
+  }
+  return out;
+}
+
+/* RFC 8291 §3.4 + RFC 8188 aes128gcm 단일 레코드 암호화 */
+async function encryptWebPush(plaintextBytes, uaPublicBytes, authSecretBytes, options) {
+  const opts = options || {};
+  const senderKeyPair = opts.senderKeyPair || (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]));
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey("raw", senderKeyPair.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPublicBytes, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const ecdhSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, senderKeyPair.privateKey, 256));
+  const keyInfo = concatBytes(utf8Encoder.encode("WebPush: info\u0000"), uaPublicBytes, asPublic);
+  const ikm = await hkdfSha256(ecdhSecret, authSecretBytes, keyInfo, 32);
+  const salt = opts.salt ? new Uint8Array(opts.salt) : crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdfSha256(ikm, salt, utf8Encoder.encode("Content-Encoding: aes128gcm\u0000"), 16);
+  const nonce = await hkdfSha256(ikm, salt, utf8Encoder.encode("Content-Encoding: nonce\u0000"), 12);
+  const padded = new Uint8Array(plaintextBytes.length + 1);
+  padded.set(plaintextBytes, 0);
+  padded[plaintextBytes.length] = 0x02; // 단일 레코드의 마지막 구분자
+  const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["encrypt"]);
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, tagLength: 128 }, aesKey, padded));
+  const header = new Uint8Array(16 + 4 + 1 + 65);
+  header.set(salt, 0);
+  new DataView(header.buffer).setUint32(16, 4096, false);
+  header[20] = 65;
+  header.set(asPublic, 21);
+  return { body: concatBytes(header, ciphertext), senderPublicKey: asPublic, salt };
+}
+
+async function importVapidSigningKey(env) {
+  const pub = b64urlDecode(env && env.VAPID_PUBLIC_KEY);
+  const priv = b64urlDecode(env && env.VAPID_PRIVATE_KEY);
+  if (!pub || pub.length !== 65 || pub[0] !== 0x04 || !priv || priv.length !== 32) {
+    throw new Error("vapid_key_invalid");
+  }
+  const jwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: b64urlEncode(pub.subarray(1, 33)),
+    y: b64urlEncode(pub.subarray(33, 65)),
+    d: b64urlEncode(priv),
+    ext: true
+  };
+  return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+
+/* RFC 8292 VAPID: Authorization: vapid t=<ES256 JWT>, k=<public key> */
+async function createVapidAuthorization(endpointUrl, env, signingKeyPromise, nowSec) {
+  const now = Number.isFinite(nowSec) ? nowSec : Math.floor(Date.now() / 1000);
+  const header = b64urlEncode(utf8Encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const claims = b64urlEncode(
+    utf8Encoder.encode(
+      JSON.stringify({
+        aud: endpointUrl.origin,
+        exp: now + 12 * 3600,
+        iat: now - 60,
+        sub: String((env && env.VAPID_SUBJECT) || "mailto:faction.ami@gmail.com")
+      })
+    )
+  );
+  const signingInput = `${header}.${claims}`;
+  const key = await signingKeyPromise;
+  const signature = new Uint8Array(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8Encoder.encode(signingInput))
+  );
+  return `vapid t=${signingInput}.${b64urlEncode(signature)}, k=${env.VAPID_PUBLIC_KEY}`;
+}
+
+function clampText(v, max) {
+  return String(v == null ? "" : v)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+function sanitizePushPayload(raw) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  const title = clampText(p.title, 120) || "당근 대리인 보드";
+  const body = String(p.body == null ? "" : p.body)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, " ")
+    .trim()
+    .slice(0, 400);
+  let url = String(p.url == null ? "" : p.url).trim();
+  if (!url.startsWith(PUSH_ALLOWED_URL_PREFIX) || /[\s"'<>]/.test(url)) url = PUSH_DEFAULT_URL;
+  const tag = String(p.tag == null ? "" : p.tag).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "dgr-new-request";
+  return { title, body, url, tag };
+}
+
+function parsePushSubscription(sub) {
+  if (!sub || typeof sub !== "object") return null;
+  const u = isAllowedPushEndpoint(sub.endpoint);
+  if (!u) return null;
+  const keys = sub.keys && typeof sub.keys === "object" ? sub.keys : sub;
+  const p256dh = b64urlDecode(keys.p256dh);
+  const auth = b64urlDecode(keys.auth);
+  if (!p256dh || p256dh.length !== 65 || p256dh[0] !== 0x04) return null;
+  if (!auth || auth.length < 16) return null;
+  return { endpoint: String(sub.endpoint).trim(), url: u, p256dh, auth };
+}
+
+async function sendPushToSubscription(parsed, plaintextBytes, env, signingKeyPromise) {
+  try {
+    const encrypted = await encryptWebPush(plaintextBytes, parsed.p256dh, parsed.auth);
+    const authorization = await createVapidAuthorization(parsed.url, env, signingKeyPromise);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PUSH_FETCH_TIMEOUT_MS);
+    let res;
+    try {
+      res = await fetch(parsed.endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: authorization,
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          TTL: String(PUSH_TTL_SECONDS),
+          Urgency: "high"
+        },
+        body: encrypted.body,
+        redirect: "manual",
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 200 || res.status === 201 || res.status === 202) {
+      return { outcome: "sent", endpoint: parsed.endpoint };
+    }
+    if (res.status === 404 || res.status === 410) {
+      return { outcome: "expired", endpoint: parsed.endpoint };
+    }
+    return { outcome: "failed", endpoint: parsed.endpoint };
+  } catch (_) {
+    return { outcome: "failed", endpoint: parsed.endpoint };
+  }
+}
+
+async function handlePushSend(request, env) {
+  const noStore = { "Cache-Control": "no-store" };
+  const expectedSecret = String((env && env.PUSH_SHARED_SECRET) || "");
+  const providedSecret = request.headers.get("X-Push-Secret") || "";
+  if (!expectedSecret) {
+    return jsonResponse({ ok: false, error: "push_not_configured" }, 500, noStore);
+  }
+  if (!providedSecret) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, noStore);
+  }
+  if (!constantTimeEqualStr(providedSecret, expectedSecret)) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, noStore);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, noStore);
+  }
+  const rawSubs = body && Array.isArray(body.subscriptions) ? body.subscriptions.slice(0, PUSH_MAX_SUBSCRIPTIONS) : [];
+  const payload = sanitizePushPayload(body && body.payload);
+  if (!rawSubs.length) {
+    return jsonResponse({ ok: true, sent: 0, failed: 0, expiredEndpoints: [] }, 200, noStore);
+  }
+  if (!(env && env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY)) {
+    return jsonResponse({ ok: false, error: "push_not_configured" }, 500, noStore);
+  }
+  let signingKeyPromise;
+  try {
+    signingKeyPromise = importVapidSigningKey(env);
+    await signingKeyPromise;
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "push_not_configured" }, 500, noStore);
+  }
+  const plaintextBytes = utf8Encoder.encode(JSON.stringify(payload));
+  if (plaintextBytes.length > 3800) {
+    return jsonResponse({ ok: false, error: "payload_too_large" }, 400, noStore);
+  }
+  const results = await Promise.all(
+    rawSubs.map((sub) => {
+      const parsed = parsePushSubscription(sub);
+      if (!parsed) return Promise.resolve({ outcome: "blocked", endpoint: "" });
+      return sendPushToSubscription(parsed, plaintextBytes, env, signingKeyPromise);
+    })
+  );
+  let sent = 0;
+  let failed = 0;
+  let blocked = 0;
+  const expired = new Set();
+  for (const r of results) {
+    if (r.outcome === "sent") {
+      sent++;
+    } else {
+      failed++;
+      if (r.outcome === "expired") expired.add(r.endpoint);
+      else if (r.outcome === "blocked") blocked++;
+    }
+  }
+  const out = { ok: true, sent, failed, expiredEndpoints: Array.from(expired) };
+  if (blocked) out.blocked = blocked;
+  return jsonResponse(out, 200, noStore);
+}
+
+/* 로컬 단위 테스트용 내부 함수 노출(Worker 핸들러 동작에는 영향 없음) */
+export const __pushTest = {
+  encryptWebPush,
+  createVapidAuthorization,
+  importVapidSigningKey,
+  hkdfSha256,
+  b64urlEncode,
+  b64urlDecode,
+  isAllowedPushEndpoint,
+  sanitizePushPayload
+};

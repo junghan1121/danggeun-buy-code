@@ -6,6 +6,12 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="대리인 보드">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/bunny-carrot-box.png">
 <title>당근 바로구매 대리인 보드</title>
 <meta name="description" content="구매자 페이지에서 올린 당근 바로구매 요청을 모아 보는 대리인 전용 보드. 카톡 전달, 표준 멘트 복사, 상품 링크 열기, 상태 변경과 삭제를 한 화면에서 처리합니다.">
 <meta property="og:title" content="당근 바로구매 대리인 보드">
@@ -226,6 +232,30 @@
   }
   .account-btn:hover { color: var(--text); }
   .account-btn:active { transform: scale(.97); }
+  /* v17: 웹 푸시 알림 켜기/끄기 버튼 · 1줄 안내 */
+  .push-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    white-space: nowrap;
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .push-btn:hover { color: var(--text); }
+  .push-btn:active { transform: scale(.97); }
+  .push-btn:disabled { opacity: .55; cursor: default; }
+  .push-btn[aria-pressed="true"] { background: var(--green-bg); color: var(--green); border-color: transparent; }
+  .identity-row .push-btn { margin-left: auto; }
+  .identity-row .push-btn:not(.hidden) ~ .account-btn { margin-left: 0; }
+  .push-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--quiet); }
   /* v29: 역할 배지(관리자/대리인) + 담당 지역 pill + 로그아웃 — 보드 상단 한 줄 */
   .identity-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
   .identity-row .account-btn { margin-left: auto; min-height: 34px; }
@@ -1195,8 +1225,10 @@
   <div class="identity-row" id="identity-row">
     <span class="role-badge hidden" id="role-badge"></span>
     <span class="region-pill hidden" id="region-pill"></span>
+    <button type="button" class="push-btn hidden" id="btn-push" aria-pressed="false">🔔 알림 켜기</button>
     <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
   </div>
+  <p class="push-hint hidden" id="push-hint" role="status"></p>
   <div class="filter-row" role="group" aria-label="상태 필터">
     <button type="button" class="chip" data-filter="all" aria-pressed="true">전체 <span class="chip-n">0</span></button>
     <button type="button" class="chip" data-filter="waiting" aria-pressed="false">대기 <span class="chip-n">0</span></button>
@@ -1404,6 +1436,9 @@
     auth = null;
     setAccountLabel("");
     applyRoleUi();
+    pushSubscribed = false;
+    if (pushBtnEl) pushBtnEl.classList.add("hidden");
+    setPushHint("");
     showLockScreen();
     setLockError(message || "");
   }
@@ -1425,6 +1460,7 @@
     lastPullAt = Date.now();
     // 밀려 있던 변경(대리인 보드에서 만든 상태·삭제)이 있으면 이어서 보낸다.
     Dgr.flushPending().catch(() => {});
+    refreshPushUi().catch(() => {});
   }
 
   /* Google 로그인 응답 — ID 토큰을 서버(whoami)로 먼저 확인한 뒤에만 저장하고 보드를 연다. */
@@ -2715,6 +2751,196 @@
       list.appendChild(card);
     }
   }
+
+  /* =====================================================================
+     v17: 대리인 웹 푸시 알림 (PWA Service Worker + VAPID)
+     - [알림 켜기] 한 번 → 담당 지역 새 요청이 등록되면 폰 상단 알림.
+     - 구독 저장/해제는 Apps Script(push_subscribe / push_unsubscribe, Google ID 토큰 인증).
+     - 공개 VAPID 키는 push_config 로 받아온다.
+     ===================================================================== */
+  const pushBtnEl = $("btn-push");
+  const pushHintEl = $("push-hint");
+  let pushBusy = false;
+  let pushSubscribed = false;
+  let swRegistrationPromise = null;
+  const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandaloneMode = (() => {
+    try { return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true; } catch { return false; }
+  })();
+  const pushApiSupported = ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window) && window.isSecureContext !== false;
+
+  function setPushHint(msg) {
+    if (!pushHintEl) return;
+    pushHintEl.textContent = msg || "";
+    pushHintEl.classList.toggle("hidden", !msg);
+  }
+  function renderPushButton() {
+    if (!pushBtnEl) return;
+    if (!pushApiSupported) { pushBtnEl.classList.add("hidden"); return; }
+    pushBtnEl.classList.remove("hidden");
+    pushBtnEl.setAttribute("aria-pressed", pushSubscribed ? "true" : "false");
+    pushBtnEl.textContent = pushSubscribed ? "🔔 알림 켜짐" : "🔔 알림 켜기";
+    pushBtnEl.title = pushSubscribed ? "눌러서 알림 끄기" : "새 요청이 오면 폰으로 알려드려요";
+  }
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  async function pushApi(payload) {
+    try {
+      const res = await fetch(Dgr.SYNC_CONFIG.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload),
+        redirect: "follow",
+        credentials: "omit",
+        cache: "no-store"
+      });
+      if (!res || !res.ok) return { ok: false, error: "http_" + (res ? res.status : 0) };
+      try { return await res.json(); } catch { return { ok: false, error: "bad_payload" }; }
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
+  async function ensureSwRegistration() {
+    if (!pushApiSupported) throw new Error("push_unsupported");
+    if (!swRegistrationPromise) {
+      swRegistrationPromise = navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((e) => {
+        swRegistrationPromise = null;
+        throw e;
+      });
+    }
+    return swRegistrationPromise;
+  }
+  async function fetchPushPublicKey() {
+    const res = await pushApi({ action: "push_config" });
+    if (!res || !res.ok || !res.publicKey) throw new Error((res && res.error) || "push_not_configured");
+    return res.publicKey;
+  }
+  async function subscribePayloadFrom(sub) {
+    const json = sub && typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+    return {
+      endpoint: json && json.endpoint ? json.endpoint : "",
+      keys: { p256dh: json && json.keys ? json.keys.p256dh : "", auth: json && json.keys ? json.keys.auth : "" }
+    };
+  }
+  function pushTokenOrLock() {
+    const token = Dgr.getIdToken();
+    if (!token || !Dgr.isTokenFresh(token)) { lockNow(EXPIRED_MSG); return ""; }
+    return token;
+  }
+
+  async function refreshPushUi() {
+    if (isIOSDevice && !isStandaloneMode) {
+      // iOS 사파리 탭에서는 홈 화면에 추가(standalone)해야 웹 푸시를 켤 수 있다.
+      pushSubscribed = false;
+      if (pushBtnEl) pushBtnEl.classList.add("hidden");
+      setPushHint("아이폰은 공유 → 홈 화면에 추가 후 켜 주세요.");
+      return;
+    }
+    if (!pushApiSupported) {
+      pushSubscribed = false;
+      renderPushButton();
+      setPushHint("이 기기에서는 알림을 지원하지 않아요.");
+      return;
+    }
+    try {
+      const reg = await ensureSwRegistration();
+      const sub = await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === "granted") {
+        pushSubscribed = true;
+        renderPushButton();
+        // 로그인한 계정·기기 구독이 서버에 남아 있도록 조용히 upsert (이미 있으면 키만 갱신)
+        const token = Dgr.getIdToken();
+        if (token && Dgr.isTokenFresh(token)) {
+          const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
+          if (res && res.ok) { setPushHint(""); return; }
+        }
+        setPushHint("");
+        return;
+      }
+      pushSubscribed = false;
+    } catch (_) {
+      pushSubscribed = false;
+    }
+    renderPushButton();
+  }
+
+  async function turnOnPush() {
+    const token = pushTokenOrLock();
+    if (!token) return;
+    if (Notification.permission === "denied") {
+      setPushHint("브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
+      return;
+    }
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permission !== "granted") {
+      setPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
+      return;
+    }
+    const publicKey = await fetchPushPublicKey();
+    const reg = await ensureSwRegistration();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+    }
+    const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
+    if (res && res.ok) {
+      pushSubscribed = true;
+      renderPushButton();
+      setPushHint("");
+      Dgr.showToast("새 요청이 오면 알림으로 알려드릴게요");
+      return;
+    }
+    if (res && res.error === "unauthorized") { lockNow(EXPIRED_MSG); return; }
+    if (res && res.error === "forbidden_email") { lockNow(FORBIDDEN_MSG); return; }
+    setPushHint("알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+
+  async function turnOffPush() {
+    const token = Dgr.getIdToken();
+    try {
+      const reg = await ensureSwRegistration();
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const payload = await subscribePayloadFrom(sub);
+        if (token && Dgr.isTokenFresh(token)) {
+          await pushApi({ action: "push_unsubscribe", id_token: token, endpoint: payload.endpoint });
+        }
+        await sub.unsubscribe();
+      }
+      pushSubscribed = false;
+      renderPushButton();
+      setPushHint("");
+      Dgr.showToast("알림을 껐어요");
+    } catch (_) {
+      setPushHint("알림을 끄지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+  }
+
+  async function handlePushClick() {
+    if (pushBusy) return;
+    pushBusy = true;
+    if (pushBtnEl) pushBtnEl.disabled = true;
+    try {
+      if (pushSubscribed) await turnOffPush();
+      else await turnOnPush();
+    } catch (e) {
+      const name = e && e.name ? String(e.name) : "";
+      if (name === "NotAllowedError") setPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
+      else if (name === "InvalidStateError" || name === "AbortError") setPushHint("알림을 켜지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.");
+      else if (String(e && e.message) === "push_not_configured") setPushHint("알림 설정이 아직 준비되지 않았어요.");
+      else setPushHint("알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      pushBusy = false;
+      if (pushBtnEl) pushBtnEl.disabled = false;
+    }
+  }
+  if (pushBtnEl) pushBtnEl.addEventListener("click", handlePushClick);
 
   /* ---------- wiring: filter chips ---------- */
   document.querySelectorAll(".filter-row .chip").forEach(btn => {

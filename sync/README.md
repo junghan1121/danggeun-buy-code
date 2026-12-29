@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v37 · 배포 버전 16)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v38 · 배포 버전 17)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -54,6 +54,20 @@
 
 **관리자 부트스트랩 안전장치**: 권한 탭에 행이 없거나 비활성이어도 스크립트 속성 `ADMIN_EMAILS`(소유자 이메일만 소문자 콤마 목록)에 있는 이메일은 항상 `admin`으로 인정합니다. `ADMIN_EMAILS`가 비어 있으면 v28의 `ALLOWED_EMAILS`를 대신 씁니다. 둘 다 비어 있으면 권한 탭만으로 판단합니다. 소유자가 자기 행을 잘못 고쳐도 잠기지 않게 하려는 장치이니, 운영 계정 이메일은 `ADMIN_EMAILS`에만 남겨 두세요(공개 문서·코드·저장소에 적지 않음).
 
+## 웹 푸시 구독 탭 (`푸시구독`) — 대리인 알림 (v38)
+
+새 요청이 등록되면 담당 대리인·관리자의 폰으로 **웹 푸시**를 보냅니다(앱 설치·텔레그램 없이 `helper.html`에서 `🔔 알림 켜기` 한 번). 구독 정보는 같은 스프레드시트의 **`푸시구독`** 탭에 저장되고, 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensurePushSheet`).
+
+| A | B | C | D | E |
+| --- | --- | --- | --- | --- |
+| email | endpoint | p256dh | auth | updatedAt |
+
+- `email` — 구독한 Google 계정(소문자). 서버가 ID 토큰에서 읽은 값만 쓴다.
+- `endpoint` — 브라우저 푸시 서비스 주소. **https + 허용 호스트**(`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `wns.windows.com`, `*.push.apple.com`, `*.notify.windows.com`)만 저장·송신한다.
+- `p256dh` · `auth` — 브라우저가 만든 구독 공개키·인증 비밀(base64url).
+- `updatedAt` — 마지막 구독 갱신 시각(ms). 같은 `email + endpoint`는 새 행을 만들지 않고 키·시각만 덮어쓴다(upsert). 한 계정당 최대 10대 기기, 전체 2,000행 상한.
+- 발송 실패해도 `add` 응답은 절대 실패하지 않는다. Worker가 돌려준 `expiredEndpoints`(HTTP 404/410)는 `푸시구독` 탭에서 자동 삭제한다.
+
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
 - `add`(구매자 요청 등록)만 공개입니다. `whoami`·`list`·`status`·`delete`는 **Google Sign-In ID 토큰(`id_token`)** 이 필요합니다.
@@ -66,6 +80,8 @@
   - `ADMIN_EMAILS` — v29 관리자 부트스트랩 이메일(소문자 콤마 목록). 비어 있으면 `ALLOWED_EMAILS`를 대신 씁니다.
   - `ALLOWED_EMAILS` — v28 허용 명단. v29부터는 `ADMIN_EMAILS`가 비어 있을 때만 관리자 부트스트랩으로 쓰입니다(대리인은 `권한` 탭에 넣습니다).
   - `MINIAPP_ADMIN_KEY` — v16 미니앱(피클) 관리자 전용 키(24자 이상 랜덤 문자열). 값은 저장소·문서·코드에 적지 않고 스크립트 속성에만 둡니다.
+  - `PUSH_SHARED_SECRET` — v38 Apps Script → Cloudflare Worker `POST /push/send` 호출에 쓰는 공유 기밀(`X-Push-Secret` 헤더). 값은 스크립트 속성과 Worker Secret에만 둡니다.
+  - `VAPID_PUBLIC_KEY` — v38 공개 VAPID Public Key(P-256 uncompressed point, base64url 87자). `push_config`로 이 값만 공개로 내려줍니다. `VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`는 Worker Secret에만 둡니다(Apps Script에는 두지 않음).
 - 공개 `helper.html`/`shared.js`에는 **OAuth 웹 클라이언트 ID**(공개 식별자)만 들어 있습니다. 클라이언트 보안 비밀번호·허용 이메일·개인 메일 주소는 저장소에 넣지 않습니다.
 
 ## API
@@ -91,11 +107,21 @@
    (admin 은 아무 요청 · agent 는 담당 지역과 일치하는 요청만 · 아니면 forbidden_region)
 { "action": "delete", "id_token": "<Google ID token>", "id": "req_…" }
    (admin 전용 · agent 는 forbidden_role)
+
+{ "action": "push_config" }
+→ { "ok": true, "publicKey": "<VAPID Public Key>" }   (공개 · 로그인 불필요 · 공개 키만)
+{ "action": "push_subscribe", "id_token": "<Google ID token>", "subscription": { "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } } }
+→ { "ok": true, "subscribed": true }                 (Google ID 토큰 필수 · adminKey 불가 · 허용 명단만 · 같은 email+endpoint upsert)
+{ "action": "push_unsubscribe", "id_token": "<Google ID token>", "endpoint": "https://…" }
+→ { "ok": true, "unsubscribed": true }               (그 email+endpoint 행 삭제)
+   (허용되지 않는 호스트·형식 → invalid_subscription)
 ```
 
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
 
 **GET** `?action=status_one&token=<viewToken>[&callback=fn]` (v32 · 공개 단건 상태 조회 — 로그인 불필요, 응답은 POST `status_one`과 같고 `callback`을 붙이면 JSONP)
+
+**GET** `?action=push_config[&callback=fn]` (v38 · 공개 · VAPID Public Key만)
 
 - `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
 - 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
@@ -105,9 +131,9 @@
 
 응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|forbidden_email|forbidden_role|forbidden_region|invalid_item|invalid_token|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)
 
-## 새 요청 알림 — v35.1에서 모두 제거
+## 새 요청 알림 — v35.1 카톡·메일 제거 → v38 웹 푸시(대리인)
 
-v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 (새 요청은 시트·관리자 보드에서 확인). `notifyNew_`·`MailApp`·카카오 메모 발송 코드(`sendKakaoMemo_`·`kakaoAccessToken_`·`kakaoSendTextMemo_`·`testKakaoMemo`·`testNotifyMail`)와 스크립트 속성 `NOTIFY_TO`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REFRESH_TOKEN`은 쓰지 않습니다. `action:"add"`는 시트에 행을 저장하고 응답만 돌려줍니다.
+v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제거했습니다(`notifyNew_`·`MailApp`·카카오 메모 발송 코드와 스크립트 속성 `NOTIFY_TO`·`KAKAO_*`는 쓰지 않음). v38부터는 `action:"add"` 완료 시 담당 대리인·관리자에게 **웹 푸시**만 보냅니다: `pushRecipientEmails_`(권한 탭 active=1 + 부트스트랩 관리자, admin은 전체 · agent는 `matchesRegions_` 반경 8km/문자열 매칭) → `푸시구독` 탭에서 구독 조회 → Cloudflare Worker `POST /push/send`에 `X-Push-Secret` + `{ subscriptions, payload:{ title, body, url, tag } }` 전송(`muteHttpExceptions: true`, 실패해도 `add`는 그대로 성공). 만료 구독(`expiredEndpoints`)은 자동 정리합니다.
 
 ## 안전장치 (Code.gs)
 
@@ -124,6 +150,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 
 - **v32 구매자 실시간 상태·전용 조회 링크**: 요청을 저장할 때 `Dgr.generateViewToken()`(crypto.getRandomValues, 24~32자)으로 만든 `viewToken`을 항목(`dgr_item_<id>`)에 함께 저장하고 `add`로 보냅니다(응답의 `viewToken`이 다르면 그 값으로 맞춤). 구매자 페이지는 `list`를 부르지 않고, `viewToken`이 있는 `내 요청`(대기·문의 중, 또는 최근 1시간 내 바뀐 최종 상태)을 화면이 보일 때만 10초마다 `status_one`으로 최대 5건까지 확인해 상태 배지를 바로 갱신합니다. `대기`/`문의 중` → `opened`가 되면 토스트 `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [XXXX]를 보내 주세요`와 초록 강조가 뜹니다. 발급 배너의 `조회 링크 복사`는 `https://junghan1121.github.io/danggeun-buy-code/?t=<viewToken>`을 클립보드에 복사합니다. 이 링크로 열면(localStorage가 비어 있어도) 맨 위 `내 요청 상태` 카드가 `status_one`으로 그 요청 1건만 보여 주고 10초마다 자동 확인하며, 토큰이 잘못됐거나 삭제된 요청이면 `요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.`를 보여 줍니다.
 - **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인(v28·v29): Google Identity Services(`https://accounts.google.com/gsi/client`)의 `Google 계정으로 로그인` 버튼으로 로그인하고, 받은 ID 토큰을 `whoami` → `list`로 서버 확인한 뒤에만 보드를 엽니다. 확인 전에는 요청 카드·시트 데이터를 그리지 않습니다. ID 토큰은 `sessionStorage`(`dgr_google_id_token`)에만 보관하며(탭을 닫으면 사라짐) 만료되면 `로그인이 만료됐어요. 다시 로그인해 주세요.` 안내와 함께 잠금 화면으로 돌아갑니다. `forbidden_email`이면 `접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.` + `다른 계정으로 로그인` 버튼, 헤더의 계정 버튼(`로컬파트 · 로그아웃`)으로 로그아웃합니다.
+  - **v17 웹 푸시**: 로그인 후 상단에 작은 **`🔔 알림 켜기` / `🔔 알림 켜짐`** 버튼이 보입니다. 누르면 `manifest.json`·`sw.js` 서비스 워커를 등록하고 `push_config`의 공개키로 `pushManager.subscribe()` → `push_subscribe`로 구독을 저장합니다. 끌 때는 `push_unsubscribe` + `subscription.unsubscribe()`입니다. 아이폰 사파리 탭처럼 홈 화면 추가 전에는 `아이폰은 공유 → 홈 화면에 추가 후 켜 주세요.` 1줄 안내만 보여 줍니다. `sw.js`는 `push` 이벤트의 JSON(`title`·`body`·`url`·`tag`)으로 알림을 띄우고, 누르면 `helper.html` 탭을 포커스/열기만 합니다(캐시·오프라인 fetch 없음).
   - **v29 화면**: `whoami` 응답의 `{ email, role, name, regions }`을 메모리에만 두고 화면을 가릅니다. `admin`은 `관리자` 배지 + 전체 보드(삭제·`👥 대리인 관리`·`배정 가능` 칩·카톡 전달·상태/사유·구매자 안내). `agent`는 `대리인` 배지 + `담당 지역: …` pill + 보드에서 **`이 요청 삭제`·`👥 대리인 관리` 패널·`배정 가능` 칩을 숨기고**, 담당 지역과 일치하는 요청만 표시합니다(`Dgr.matchesRegions` — 서버 규칙의 화면용 사본). 담당 지역에 요청이 없으면 `아직 …에 들어온 요청이 없어요.` 빈 화면을 보여 줍니다. `forbidden_role`·`forbidden_region` 응답은 안내 문구를 띄우고 기기 값을 서버 값으로 되돌립니다.
   - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.
   - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 `id_token`과 함께 시트에도 반영합니다.
@@ -136,6 +163,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림 모두 제거 
 2. **배포 → 배포 관리 → 연필(수정) → 버전: `새 버전` → 배포**. (같은 배포이므로 `/exec` URL은 그대로)
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
+5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
 
 ## 한계 / 주의
 

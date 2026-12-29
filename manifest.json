@@ -1,0 +1,25 @@
+{
+  "name": "당근 바로구매 대리인 보드",
+  "short_name": "대리인 보드",
+  "description": "구매자 페이지에서 올린 당근 바로구매 요청을 모아 보는 대리인 전용 보드",
+  "lang": "ko",
+  "start_url": "./helper.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#FF6F0F",
+  "icons": [
+    {
+      "src": "assets/bunny-carrot-box.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/bunny-carrot-box.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

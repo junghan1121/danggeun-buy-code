@@ -15,7 +15,33 @@
 GET /?url=<당근 상품 URL>      → 매물 메타 JSON
 GET /health                   → { "ok": true, "service": "danggeun-meta-proxy", "time": "..." }
 OPTIONS /                     → CORS preflight (204)
+POST /push/send               → 대리인 웹 푸시 발송 (X-Push-Secret 필요 · 아래 절)
 ```
+
+### POST /push/send — 대리인 웹 푸시 (RFC 8291 · RFC 8292)
+
+Apps Script가 새 요청(`action:"add"`)을 저장한 뒤 담당 대리인·관리자의 구독으로 이 엔드포인트를 부릅니다.
+
+- 요청 헤더: `X-Push-Secret: <PUSH_SHARED_SECRET>` (누락 401 `unauthorized`, 불일치 403 `forbidden` · 상수 시간 비교)
+- 요청 본문:
+  ```json
+  { "subscriptions": [ { "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } } ],
+    "payload": { "title": "…", "body": "…", "url": "https://junghan1121.github.io/danggeun-buy-code/helper.html", "tag": "dgr-<id>" } }
+  ```
+- 응답: `{ "ok": true, "sent": 1, "failed": 0, "expiredEndpoints": ["https://…"] }` (허용되지 않은 endpoint는 보내지 않고 `failed`/`blocked`로 셈)
+- 빈 구독 배열 `{ "subscriptions": [], "payload": {…} }`은 200 `{ ok:true, sent:0, failed:0, expiredEndpoints:[] }`.
+- 구현: **순수 Web Crypto API**로 RFC 8291 `aes128gcm` 암호화(ECDH P-256 + HKDF-SHA-256 + AES-128-GCM, 단일 레코드) + RFC 8292 VAPID ES256 JWT(`Authorization: vapid t=…, k=…`). 외부 패키지 없음. `TTL: 86400`, `Urgency: high`.
+- **SSRF 방지**: 발송 endpoint는 `https`이고 다음 호스트만 허용합니다 — `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `wns.windows.com`, `*.push.apple.com`, `*.notify.windows.com`. 포트·사용자 정보가 있는 주소와 리다이렉트(`redirect: manual`)는 거절합니다. `payload.url`은 `https://junghan1121.github.io/danggeun-buy-code/` 아래 주소만 허용합니다.
+- **필요한 Worker Secret**: `PUSH_SHARED_SECRET`, `VAPID_PUBLIC_KEY`(base64url 87자), `VAPID_PRIVATE_KEY`(base64url 43자), `VAPID_SUBJECT`(예: `mailto:faction.ami@gmail.com`). 값은 Worker Secret과 금고에만 두고 저장소·응답·로그에 남기지 않습니다.
+- Worker 배포 예시(임시 API 토큰으로 secret 등록 후 삭제):
+  ```bash
+  # 시크릿(예)
+  curl -X PUT "https://api.cloudflare.com/client/v4/accounts/6c6a62fab9cf889aded665648cbb3919/workers/scripts/danggeun-meta-proxy/secrets" \
+    -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"name":"PUSH_SHARED_SECRET","text":"<값>","type":"secret_text"}'
+  # 코드 배포는 아래 '수정·재배포 방법'과 동일
+  ```
+
 
 성공 응답 예시:
 
@@ -52,6 +78,7 @@ OPTIONS /                     → CORS preflight (204)
 - **SSRF 방지**: `?url=` 은 `https://www.daangn.com` 또는 `https://daangn.com` 의
   `/kr/buy-sell/...`, `/buy-sell/...`, `/kr/articles/...`, `/articles/...` 경로만 허용합니다.
   쿼리·해시·계정·포트는 버리고 정규화한 경로로만 요청하며, 리다이렉트가 당근 밖으로 나가면 차단합니다.
+- **푸시 SSRF 방지**: `POST /push/send`는 `PUSH_SHARED_SECRET` 검증을 통과한 요청만 처리하고 위 허용 호스트에만 보냅니다.
 - **CORS**: `Access-Control-Allow-Origin: https://junghan1121.github.io` 만 응답에 붙습니다. (OPTIONS 204)
 - **캐시**: 성공 응답에 `Cache-Control: public, max-age=300`, 상위 당근 요청에도 `cacheTtl: 300`을 적용해 중복 호출을 줄입니다.
 
