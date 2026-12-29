@@ -13,11 +13,12 @@
  *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source, viewToken? } }
  *                                                              (공개 — 구매자 요청 등록, 토큰 불필요 · 응답 { ok:true, id, code, viewToken })
  *   { action: "status_one", token }                              (v32 · 공개 읽기 전용 단건 조회)
- *   { action: "whoami", id_token }                               → { ok:true, email, role, name, regions }
- *   { action: "list",   id_token }                               → { ok, count, items:[...], serverTime }
- *   { action: "status", id_token, id, status, reason? }   status ∈ waiting | asking | opened | closed
+ *   { action: "whoami", id_token | adminKey }                     → { ok:true, email, role, name, regions }
+ *   { action: "list",   id_token | adminKey }                     → { ok, count, items:[...], serverTime }
+ *   { action: "status", id_token | adminKey, id, status, reason? }   status ∈ waiting | asking | opened | closed
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
- *   { action: "delete", id_token, id }                           (관리자 전용)
+ *   { action: "delete", id_token | adminKey, id }                 (관리자 전용)
+ *   (v16: adminKey 가 유효하면 Google ID 토큰 없이 관리자로 인증 · 응답에 키 값은 절대 담지 않음)
  *
  * v21: 시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
  * v28: 관리자 PIN 인증 제거 — Google Sign-In ID 토큰(id_token) 검증(tokeninfo: HTTP 200 · aud · iss · email_verified · exp).
@@ -47,6 +48,11 @@
  * v37: 동네 최대 2곳 + 반경 8km 직선거리(Haversine) 자동 배정 — 기존 regions 문자열 매칭 100% 유지 +
  *      주요 시/도·구/군/시 중심 좌표(REGION_COORDS_)로 8km 이내 자동 일치. `권한` 탭에 radiusKm 열(선택)이
  *      있으면 그 값을, 없으면 기본 8km 를 쓴다(시트 구조 변경 0).
+ * v16: 미니앱(피클) 관리자 인증 — 스크립트 속성 MINIAPP_ADMIN_KEY(24자 이상).
+ *      list · status · delete · whoami 에서 adminKey(POST 본문 또는 GET 쿼리)가
+ *      verifyMiniappAdminKey_ 를 통과하면 { email:'miniapp-admin', role:'admin', name:'관리자(미니앱)', regions:['*'] }
+ *      로 인증한다. add · status_one 공개 경로와 Google ID 토큰(id_token) 인증은 그대로다.
+ *      키 값은 어떤 응답·로그에도 담지 않는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -71,6 +77,8 @@ var ALLOWED_EMAILS_PROP = 'ALLOWED_EMAILS';   /* v28 허용 명단 — v29부터
 var ADMIN_EMAILS_PROP = 'ADMIN_EMAILS';       /* v29 관리자 부트스트랩 이메일(소문자, 콤마 구분) */
 var GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
 var GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+var MINIAPP_ADMIN_KEY_PROP = 'MINIAPP_ADMIN_KEY';   /* v16 미니앱(피클) 관리자 전용 키 — 스크립트 속성에만 저장 */
+var MINIAPP_ADMIN_KEY_MIN_LEN = 24;
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -80,6 +88,33 @@ function scriptProp_(key) {
   } catch (e) {
     return '';
   }
+}
+
+/* v16: 상수 시간 문자열 비교 — 길이·내용이 어디서 달라도 같은 순서로 끝까지 비교한다. */
+function constantTimeEquals_(a, b) {
+  var sa = String(a);
+  var sb = String(b);
+  var diff = sa.length ^ sb.length;
+  var len = Math.max(sa.length, sb.length);
+  for (var i = 0; i < len; i++) {
+    var ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    var cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= (ca ^ cb);
+  }
+  return diff === 0;
+}
+
+/* v16: 미니앱(피클) 관리자 전용 키 검증.
+   - 스크립트 속성 MINIAPP_ADMIN_KEY 와 비교한다. 양쪽 모두 문자열이고 24자 이상이어야 하며
+     아니면 항상 false(속성이 비어 있으면 이 인증 경로는 잠긴다).
+   - 키 값은 로그·응답에 남기지 않는다. */
+function verifyMiniappAdminKey_(key) {
+  if (typeof key !== 'string') return false;
+  var provided = key.trim();
+  if (provided.length < MINIAPP_ADMIN_KEY_MIN_LEN) return false;
+  var stored = scriptProp_(MINIAPP_ADMIN_KEY_PROP);
+  if (!stored || stored.length < MINIAPP_ADMIN_KEY_MIN_LEN) return false;
+  return constantTimeEquals_(provided, stored);
 }
 
 function parseEmailList_(raw) {
@@ -615,6 +650,24 @@ function getAuthContext(idToken) {
   return resolveAuth_(email, row, adminBootstrapEmails_());
 }
 
+/* v16: 미니앱(피클) 전용 관리자 권한 문맥 — adminKey 가 유효할 때만 돌려준다. */
+function miniappAdminAuth_() {
+  return { ok: true, email: 'miniapp-admin', role: 'admin', name: '관리자(미니앱)', regions: ['*'], radiusKm: COORD_RADIUS_DEFAULT_ };
+}
+
+/* v16: Google ID 토큰 또는 미니앱 adminKey 로 권한 문맥을 만든다.
+   - adminKey 가 유효하면 Google ID 토큰 없이 관리자로 인증한다.
+   - adminKey 가 있는데 틀렸고 id_token 도 없으면 unauthorized(키 값은 응답·로그에 남기지 않음).
+   - adminKey 가 없으면 기존 Google ID 토큰 검증(getAuthContext)을 그대로 쓴다. */
+function getAuthContextWithAdminKey_(idToken, adminKey) {
+  var rawKey = typeof adminKey === 'string' ? adminKey.trim() : '';
+  if (rawKey) {
+    if (verifyMiniappAdminKey_(rawKey)) return miniappAdminAuth_();
+    if (!idToken) return { ok: false, error: 'unauthorized' };
+  }
+  return getAuthContext(idToken);
+}
+
 function text_(v, max) {
   var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   return s.length > max ? s.slice(0, max) : s;
@@ -777,8 +830,9 @@ function doGet(e) {
     /* v32: 공개 읽기 전용 단건 조회. action 이 status_one 이면 로그인 없이 viewToken으로 1건만. */
     if (action === 'status_one') return statusOne_(p.token, cb);
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
-    /* v28/v29: GET 목록 조회도 Google ID 토큰 + 권한 확인 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized. */
-    var authGet = getAuthContext(p.id_token);
+    /* v28/v29: GET 목록 조회도 Google ID 토큰 + 권한 확인 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized.
+       v16: 쿼리 파라미터 adminKey 가 유효하면 미니앱 관리자로 인증한다. */
+    var authGet = getAuthContextWithAdminKey_(p.id_token, p.adminKey);
     if (!authGet.ok) return json_(authGet, cb);
     return listResponse_(cb, authGet);
   } catch (err) {
@@ -791,27 +845,29 @@ function doPost(e) {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
     var body = raw ? JSON.parse(raw) : {};
     var action = String(body.action || '');
+    /* v16: 미니앱(피클) 관리자 키 — POST 본문 또는 쿼리 파라미터 adminKey */
+    var adminKey = body.adminKey != null ? body.adminKey : ((e && e.parameter && e.parameter.adminKey) || '');
 
     /* v32: 공개 읽기 전용 단건 상태 조회 — viewToken(token)이 일치하는 요청 1건만 최소 필드로. 로그인 불필요. */
     if (action === 'status_one') return statusOne_(body.token);
 
-    /* v29: whoami — 로그인한 계정의 권한 문맥만 돌려준다(다른 사용자 행·권한 명단은 내려주지 않음). */
+    /* v29/v16: whoami — 로그인한 계정(또는 유효한 adminKey 의 미니앱 관리자)의 권한 문맥만 돌려준다(다른 사용자 행·권한 명단은 내려주지 않음). */
     if (action === 'whoami') {
-      var authWho = getAuthContext(body.id_token);
+      var authWho = getAuthContextWithAdminKey_(body.id_token, adminKey);
       if (!authWho.ok) return json_(authWho);
       return json_({ ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: authWho.radiusKm });
     }
-    /* v29: 목록 조회 — admin 전체 / agent 담당 지역만 서버 필터. */
+    /* v29/v16: 목록 조회 — admin 전체 / agent 담당 지역만 서버 필터. */
     if (action === 'list') {
-      var authList = getAuthContext(body.id_token);
+      var authList = getAuthContextWithAdminKey_(body.id_token, adminKey);
       if (!authList.ok) return json_(authList);
       return listResponse_('', authList);
     }
     /* v29: status 는 역할·지역을 실행 안에서 확인하고, delete 는 관리자만이다.
-       PIN 파라미터는 받지 않는다(id_token 이 없으면 unauthorized). */
+       PIN 파라미터는 받지 않는다(id_token 이나 유효한 adminKey 가 없으면 unauthorized). */
     var auth = null;
     if (action === 'status' || action === 'delete') {
-      auth = getAuthContext(body.id_token);
+      auth = getAuthContextWithAdminKey_(body.id_token, adminKey);
       if (!auth.ok) return json_(auth);
       if (action === 'delete' && !canDeleteItem_(auth)) return json_({ ok: false, error: 'forbidden_role' });
     } else if (action !== 'add') {

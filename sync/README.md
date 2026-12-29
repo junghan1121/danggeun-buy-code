@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v37 · 배포 버전 15)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v37 · 배포 버전 16)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -60,10 +60,12 @@
 - 토큰 검증(`verifyGoogleIdToken_`): `https://oauth2.googleapis.com/tokeninfo?id_token=…` 호출 → HTTP 200, `aud === GOOGLE_CLIENT_ID`, `iss`가 `accounts.google.com`/`https://accounts.google.com`, `email_verified` 참, `exp`(초) 미경과. 모두 통과해야 유효한 Google 토큰입니다. 토큰이 없거나 무효·만료·다른 앱 대상 → `{"ok":false,"error":"unauthorized"}`.
 - 권한 판정(`getAuthContext`): 토큰의 이메일(소문자)로 `권한` 탭의 활성 행을 찾아 `{ email, role, name, regions }`를 만듭니다. 활성 행이 없거나 비활성이면 `ADMIN_EMAILS` 부트스트랩 관리자만 통과하고, 그 밖은 `{"ok":false,"error":"forbidden_email"}`(권한 명단·다른 사용자 행은 응답에 담지 않습니다).
 - **PIN 인증은 v28에서 완전히 제거**했습니다. 예전 `pin` 파라미터를 보내도 `unauthorized`입니다(`id_token`이 없으므로 약한 PIN 우회 경로 없음).
+- **v16 — 미니앱(피클) 관리자 전용 키 `adminKey`**: `whoami`·`list`·`status`·`delete`는 Google ID 토큰(`id_token`) 대신 `adminKey`(POST 본문 또는 GET 쿼리 파라미터)로도 인증할 수 있습니다. 스크립트 속성 `MINIAPP_ADMIN_KEY`(24자 이상)와 상수 시간 비교(`verifyMiniappAdminKey_`)로 일치할 때만 `{ email: 'miniapp-admin', role: 'admin', name: '관리자(미니앱)', regions: ['*'] }` 관리자 권한을 줍니다. 속성이 비어 있거나 짧으면 이 경로는 항상 거절되고, 키 값은 응답·로그에 담지 않습니다. `add`·`status_one` 공개 경로와 Google ID 토큰 인증은 그대로입니다.
 - 설정 값은 모두 **Apps Script 프로젝트 설정 → 스크립트 속성**에만 둡니다(코드·HTML·저장소에 하드코딩 없음):
   - `GOOGLE_CLIENT_ID` — Google Cloud OAuth 2.0 **웹 클라이언트 ID**(공개 식별자). 승인된 JavaScript 원본: `https://junghan1121.github.io`. 클라이언트 보안 비밀번호는 쓰지 않습니다(GIS ID 토큰 흐름에는 필요 없음).
   - `ADMIN_EMAILS` — v29 관리자 부트스트랩 이메일(소문자 콤마 목록). 비어 있으면 `ALLOWED_EMAILS`를 대신 씁니다.
   - `ALLOWED_EMAILS` — v28 허용 명단. v29부터는 `ADMIN_EMAILS`가 비어 있을 때만 관리자 부트스트랩으로 쓰입니다(대리인은 `권한` 탭에 넣습니다).
+  - `MINIAPP_ADMIN_KEY` — v16 미니앱(피클) 관리자 전용 키(24자 이상 랜덤 문자열). 값은 저장소·문서·코드에 적지 않고 스크립트 속성에만 둡니다.
 - 공개 `helper.html`/`shared.js`에는 **OAuth 웹 클라이언트 ID**(공개 식별자)만 들어 있습니다. 클라이언트 보안 비밀번호·허용 이메일·개인 메일 주소는 저장소에 넣지 않습니다.
 
 ## API
@@ -71,7 +73,7 @@
 **POST** — `Content-Type: text/plain;charset=utf-8` + 본문 JSON (preflight를 피하려고 text/plain 사용)
 
 ```json
-{ "action": "whoami", "id_token": "<Google ID token>" }
+{ "action": "whoami", "id_token": "<Google ID token>" }  또는  { "action": "whoami", "adminKey": "<미니앱 관리자 키>" }
 → { "ok": true, "email": "user@example.com", "role": "admin | agent", "name": "관리자 | 표시 이름", "regions": ["*"] | ["대구 수성구", "경북 경주시"], "radiusKm": 8 }
    (권한 없음 → forbidden_email, 토큰 문제 → unauthorized · 자기 정보만 내려줌)
 
