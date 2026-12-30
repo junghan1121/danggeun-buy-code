@@ -21,7 +21,7 @@
 
 - `status` ∈ `waiting`(대기) · `asking`(문의 중) · `opened`(열림 성공) · `closed`(거절·종료)
 - `deleted` 가 `1`이면 삭제된 요청(관리자 보드 삭제 → 행을 지우지 않고 표시만). 목록·조회에서 빠집니다.
-- `reason`(v21, P열) — 거절 사유: `무응답` · `거절` · `판매 완료` · `기타` 또는 빈 문자열. `code`가 시트에 처음 열릴 때 P1 헤더가 없으면 스크립트가 자동으로 `reason`을 채웁니다. `status`가 `closed`일 때만 저장되고 다른 상태로 바뀌면 비워집니다.
+- `reason`(v21, P열) — 거절 사유: `무응답` · `거절` · `판매 완료` · `기타` · (v41 자동 감지) `당근 판매완료 자동 감지` · `당근 게시글 삭제 자동 감지` 또는 빈 문자열. `code`가 시트에 처음 열릴 때 P1 헤더가 없으면 스크립트가 자동으로 `reason`을 채웁니다. `status`가 `closed`일 때만 저장되고 다른 상태로 바뀌면 비워집니다.
 - `viewToken`(v32, Q열) — `?t=<viewToken>` 전용 조회 링크와 `status_one` 단건 조회에 쓰는 20~64자 추측 불가 토큰(영문·숫자·`-`·`_`). `code`가 시트에 처음 열릴 때 Q1 헤더가 없으면 스크립트가 자동으로 채웁니다(기존 A~P열 순서·데이터는 그대로). 4자리 `code`는 조회 키가 아닙니다. `list` 응답에는 담지 않습니다.
 - `createdAt`은 시트가 날짜로 인식해 Date 셀이 되므로 서버가 `M/d HH:mm` 문자열로 되돌려 줍니다.
 - `title` 등 문자열이 `= + - @`로 시작하면 시트 수식 주입을 막으려고 앞에 `'`를 붙여 저장하고 읽을 때 뗍니다.
@@ -87,6 +87,25 @@
 - 발송 실패(네트워크·HTTP 4xx/5xx)는 모두 try/catch로 막아 `add` 응답에 영향을 주지 않습니다. 봇 토큰은 스크립트 속성에만 있고 로그·응답에 남기지 않습니다.
 - 설정 후 편집기에서 `testTelegramNotify()`를 한 번 실행하면 테스트 메시지가 갑니다(`telegram_sent` / `telegram_not_configured` 반환).
 
+## 당근 매물 상태 자동 감지 (v41)
+
+스크립트 트리거(시간 기반 · 30분마다)가 `checkListingStatusesNow()`를 실행해, 아직 진행 중(`waiting` · `asking` · `opened`)이고 삭제 표시(`deleted`)가 아닌 요청의 당근 매물 링크를 확인합니다.
+
+- 대상: `deleted != 1` · `status`가 `waiting`/`asking`/`opened` · `link`가 `https://www.daangn.com/articles/<id>`(또는 `/kr/buy-sell/<슬러그>-<id>/`)인 행. 1회 최대 20건, 요청 간 350ms 대기, `muteHttpExceptions: true`, 일반 모바일 Chrome User-Agent(도구 이름 없음).
+- 파싱: 공개 매물 HTML 본문의 `"product":{...}` JSON 블록 안 `status`만 읽습니다(`dbId`가 링크의 글 번호와 다르면 불확실로 보고 건너뜀). 연관 상품의 `Closed`/`Reserved`에는 속지 않습니다.
+- 처리 규칙:
+
+| 감지 | 결과 |
+| --- | --- |
+| `status: Closed` | `status=closed` · `reason=당근 판매완료 자동 감지` · `updatedAt` 갱신 |
+| HTTP 404/410, 또는 상품 JSON이 없고 삭제 안내 문구(`매물을 찾을 수 없어요` 등) | `status=closed` · `reason=당근 게시글 삭제 자동 감지` · `updatedAt` 갱신 |
+| `status: Reserved` | 자동 종료하지 않음(상태·사유·`updatedAt` 그대로, 실행 로그만 남김) |
+| `status: Ongoing` · HTTP 오류 · 타임아웃 · 빈 응답 · 파싱 불확실 | 아무것도 바꾸지 않음 |
+
+- 상태를 쓰기 전에 스크립트 잠금을 잡고 시트를 다시 읽어, 확인하는 사이 사람이 상태나 `updatedAt`을 바꾼 행은 덮어쓰지 않습니다.
+- 실제로 `closed`로 바뀐 건이 있을 때만 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 모두 설정돼 있으면 텔레그램 알림 1통을 보냅니다(인라인 버튼은 `대리인 보드 열기` 1개, 실패는 격리).
+- 편집기에서 `checkListingStatusesNow()`를 한 번 실행하면 반환 요약과 `listing_status_check {...}` 로그로 확인 결과를 볼 수 있습니다.
+
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
 - `add`(구매자 요청 등록)만 공개입니다. `whoami`·`list`·`status`·`delete`는 **Google Sign-In ID 토큰(`id_token`)** 이 필요합니다.
@@ -148,7 +167,7 @@
 - `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
 - 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
 
-- `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
+- `status` 요청의 `reason`은 선택 필드입니다. `무응답` · `거절` · `판매 완료` · `기타` · (v41 자동 감지) `당근 판매완료 자동 감지` · `당근 게시글 삭제 자동 감지` 또는 `""`(해제)만 허용하고, 그 밖의 값은 `invalid_item`으로 거절합니다. `reason`을 생략하면 `closed`일 때 기존 값을 유지합니다.
 - 목록 응답의 각 item에는 `reason`(없으면 `""`)이 함께 옵니다.
 
 응답: `{"ok":true,…}` / `{"ok":false,"error":"unauthorized|forbidden_email|forbidden_role|forbidden_region|invalid_item|invalid_token|duplicate_code|not_found|full|rate_limited|busy|unknown_action|server_error"}` / `{"ok":true,"duplicate":true}` (이미 같은 id가 있으면 덮어쓰지 않음)

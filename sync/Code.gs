@@ -74,6 +74,13 @@
  *        공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
  *      - 관리자 전용 액션 helper_token / helper_token_revoke (Google 관리자 또는 adminKey)
  *        · 편집기 수동 함수 generateHelperToken · revokeHelperToken · testTelegramNotify.
+ * v41 (배포 v20): 당근 매물 상태(판매완료·삭제) 자동 감지 — checkListingStatusesNow (시간 기반 트리거 30분)
+ *      - 공개 매물 페이지(https://www.daangn.com/articles/{id}) HTML 의 본문 "product":{...} JSON 안
+ *        status(Ongoing | Reserved | Closed)만 읽는다. 연관 상품의 Closed/Reserved 는 보지 않는다.
+ *      - Closed → status 'closed' + reason '당근 판매완료 자동 감지' · HTTP 404/명확한 삭제 문구 →
+ *        status 'closed' + reason '당근 게시글 삭제 자동 감지' · updatedAt 갱신.
+ *      - Reserved 는 자동 종료하지 않고 Ongoing·오류·파싱 불확실도 아무것도 바꾸지 않는다.
+ *      - 1회 최대 20건 · 요청 간 350ms 대기 · 실제로 종료된 건이 있을 때만 텔레그램 1통(버튼 1개).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -84,6 +91,10 @@ var HEADERS = ['id', 'code', 'createdAt', 'ts', 'status', 'title', 'price', 'ima
 var VIEW_TOKEN_COL = 17;
 var VIEW_TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 var REASONS = ['무응답', '거절', '판매 완료', '기타'];
+/* v41: 자동 감지 종료 사유 — checkListingStatusesNow 가 기록한다. 수동 사유 칩(REASONS)에는 넣지 않는다. */
+var LISTING_CLOSED_REASON = '당근 판매완료 자동 감지';
+var LISTING_DELETED_REASON = '당근 게시글 삭제 자동 감지';
+var LISTING_AUTO_REASONS = [LISTING_CLOSED_REASON, LISTING_DELETED_REASON];
 var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
 var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
 var MAX_ROWS = 2000;
@@ -1371,13 +1382,13 @@ function safeStatus_(v) {
   return STATUSES.indexOf(s) >= 0 ? s : '';
 }
 function safeReason_(v) {
-  var s = text_(v, 12);
-  return REASONS.indexOf(s) >= 0 ? s : '';
+  var s = text_(v, 24);
+  return REASONS.indexOf(s) >= 0 || LISTING_AUTO_REASONS.indexOf(s) >= 0 ? s : '';
 }
 /* 보낸 reason 값 자체가 화이트리스트 밖이면 거절한다. 빈 문자열·누락은 허용(해제). */
 function isValidReason_(v) {
-  var s = text_(v, 12);
-  return s === '' || REASONS.indexOf(s) >= 0;
+  var s = text_(v, 24);
+  return s === '' || REASONS.indexOf(s) >= 0 || LISTING_AUTO_REASONS.indexOf(s) >= 0;
 }
 
 function readRows_(sh) {
@@ -1735,4 +1746,239 @@ function remove_(sh, rows, body, now) {
 function testUrlFetch() {
   var resp = UrlFetchApp.fetch(GOOGLE_TOKENINFO_URL + 'invalid', { method: 'get', muteHttpExceptions: true });
   return 'tokeninfo_http_' + resp.getResponseCode();
+}
+
+/* =====================================================================
+   v41: 당근 매물 상태 자동 감지 — checkListingStatusesNow (30분 트리거)
+   - 대상: deleted != 1 · status ∈ waiting/asking/opened · https://www.daangn.com/... 링크가 있는 행.
+   - 1회 최대 20건 · 요청 간 350ms 대기 · muteHttpExceptions.
+   - 본문 "product":{...} JSON 의 status 만 읽는다(연관 상품의 Closed/Reserved 에 속지 않음).
+     Closed → closed + '당근 판매완료 자동 감지' / 404·삭제 문구 → closed + '당근 게시글 삭제 자동 감지'
+     Reserved → 상태 유지(자동 종료 안 함) / Ongoing·오류·파싱 불확실 → 무변경.
+   - 실제로 종료된 건이 있을 때만 TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 가 있으면 텔레그램 1통.
+   ===================================================================== */
+var LISTING_FETCH_MAX = 20;
+var LISTING_FETCH_DELAY_MS = 350;
+var LISTING_ARTICLE_URL_BASE = 'https://www.daangn.com/articles/';
+/* 일반 모바일 Chrome 웹 요청 — User-Agent 에 도구·서비스 이름을 넣지 않는다. */
+var LISTING_USER_AGENT = 'Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+/* 상품 JSON 이 없을 때만 보는 삭제·미존재 안내 문구. */
+var LISTING_DELETED_TEXT_RE = /(매물을 찾을 수 없어요|삭제된 게시글|삭제된 매물|게시글이 삭제|게시글을 찾을 수 없|존재하지 않는 게시글|존재하지 않는 매물)/;
+
+/* 링크에서 당근 글 번호만 뽑는다 — 없거나 daangn.com 이 아니면 ''.
+   지원: https://www.daangn.com/articles/<id>?share=true · https://www.daangn.com/kr/buy-sell/<슬러그>-<id>/ */
+function listingArticleIdFromLink_(link) {
+  var u = url_(link);
+  if (!u) return '';
+  var m = /^https:\/\/(?:www\.)?daangn\.com\/(?:articles\/(\d{5,20})(?:[/?#]|$)|kr\/buy-sell\/(?:[^?#]*?-)?(\d{5,20})\/?(?:[?#]|$))/i.exec(u);
+  if (!m) return '';
+  return m[1] || m[2] || '';
+}
+
+/* 본문 "product":{...} JSON 블록을 중괄호 깊이로 잘라 JSON.parse — 없거나 깨지면 null. */
+function extractProductJsonFromHtml_(html) {
+  var h = String(html == null ? '' : html);
+  if (!h) return null;
+  var m = /"product"\s*:\s*\{/.exec(h);
+  if (!m) return null;
+  var start = m.index + m[0].length - 1;
+  var depth = 0;
+  var inStr = false;
+  var esc = false;
+  var end = -1;
+  for (var i = start; i < h.length; i++) {
+    var ch = h.charAt(i);
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  if (end < 0) return null;
+  try {
+    var obj = JSON.parse(h.slice(start, end + 1));
+    return obj && typeof obj === 'object' ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* (순수) 매물 HTML → { ok:true, status:'Ongoing'|'Reserved'|'Closed' } | { ok:false, error }.
+   dbId 가 본문 글 번호와 다르면 다른 글로 판단해 불확실(무변경)로 돌려준다. */
+function parseListingStatusFromHtml_(html, articleId) {
+  var product = extractProductJsonFromHtml_(html);
+  if (!product) return { ok: false, error: 'no_product_json' };
+  var dbId = String(product.dbId == null ? '' : product.dbId).trim();
+  if (articleId && dbId && dbId !== String(articleId)) return { ok: false, error: 'dbid_mismatch' };
+  var status = String(product.status == null ? '' : product.status).trim();
+  if (status !== 'Ongoing' && status !== 'Reserved' && status !== 'Closed') return { ok: false, error: 'unknown_status' };
+  return { ok: true, status: status };
+}
+
+/* (공개 웹) 매물 1건 확인 → { ok:true, outcome:'ongoing'|'reserved'|'closed'|'deleted' } | { ok:false, error }.
+   404/410 은 삭제 · 2xx 는 본문의 product.status 우선 · 상품 JSON 이 없고 삭제 문구가 있을 때만 삭제. */
+function fetchListingOutcome_(articleId) {
+  var url = LISTING_ARTICLE_URL_BASE + encodeURIComponent(String(articleId));
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: {
+      'User-Agent': LISTING_USER_AGENT,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.5'
+    },
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var code = resp ? resp.getResponseCode() : 0;
+  if (code === 404 || code === 410) return { ok: true, outcome: 'deleted' };
+  if (code < 200 || code >= 300) return { ok: false, error: 'http_' + code };
+  var body = '';
+  try { body = resp.getContentText() || ''; } catch (e1) { return { ok: false, error: 'empty_body' }; }
+  if (!body) return { ok: false, error: 'empty_body' };
+  var parsed = parseListingStatusFromHtml_(body, articleId);
+  if (parsed.ok) {
+    if (parsed.status === 'Closed') return { ok: true, outcome: 'closed' };
+    if (parsed.status === 'Reserved') return { ok: true, outcome: 'reserved' };
+    return { ok: true, outcome: 'ongoing' };
+  }
+  /* 상품 JSON 이 없을 때만 삭제 안내 문구를 본다(연관 상품 JSON·주변 문구 오탐 방지). */
+  if (parsed.error === 'no_product_json' && LISTING_DELETED_TEXT_RE.test(body)) return { ok: true, outcome: 'deleted' };
+  return { ok: false, error: parsed.error || 'unparsed' };
+}
+
+/* (순수) 자동 종료 알림 문구 — 종료된 건들을 한 통에 모아 보여 준다(버튼: 대리인 보드 열기 1개). */
+function buildListingClosedTelegramMessage_(changes) {
+  var items = changes || [];
+  var lines = [];
+  lines.push('<b>[당근 매물 종료 감지]</b>');
+  for (var i = 0; i < items.length && i < 10; i++) {
+    var it = items[i] || {};
+    var label = it.reason === LISTING_DELETED_REASON ? '삭제됨' : '판매완료';
+    lines.push('· ' + escapeTelegramHtml_(String(it.code == null ? '' : it.code)) + ' ' + escapeTelegramHtml_(text_(it.title, 40) || '당근 상품') + ' → ' + label);
+  }
+  if (items.length > 10) lines.push('외 ' + (items.length - 10) + '건');
+  lines.push('요청 상태를 자동으로 종료 처리했습니다.');
+  return {
+    text: lines.join('\n'),
+    reply_markup: { inline_keyboard: [[{ text: '대리인 보드 열기', url: HELPER_URL }]] }
+  };
+}
+
+/* 실제로 종료된 건이 있을 때만 텔레그램 1통(설정 없으면 조용히 스킵 · 실패는 격리). */
+function notifyListingClosedTelegram_(changes) {
+  try {
+    var botToken = scriptProp_(TELEGRAM_BOT_TOKEN_PROP);
+    var chatId = scriptProp_(TELEGRAM_CHAT_ID_PROP);
+    if (!botToken || !chatId) return;
+    if (!changes || !changes.length) return;
+    sendTelegramMessage_(chatId, buildListingClosedTelegramMessage_(changes));
+  } catch (e) {
+    try { console.error('listing_telegram_failed: ' + String((e && e.message) || e)); } catch (e2) {}
+  }
+}
+
+/* 30분 트리거 함수 — 살아 있는 요청의 당근 매물 상태를 확인해 판매완료·삭제 건만 종료 처리한다.
+   반환: 요약 객체({ checked, closed, deleted, reserved, ongoing, errors, changed[...] }).
+   편집기에서 수동 실행해도 같은 요약이 실행 로그에 남는다. */
+function checkListingStatusesNow() {
+  var summary = { checked: 0, closed: 0, deleted: 0, reserved: 0, ongoing: 0, skipped: 0, errors: 0, changed: [] };
+  try {
+    var sh = sheet_();
+    var rows = readRows_(sh);
+    var candidates = [];
+    for (var i = 0; i < rows.length && candidates.length < LISTING_FETCH_MAX; i++) {
+      var r = rows[i];
+      if (isDeleted_(r)) continue;
+      var st = safeStatus_(r[4]) || 'waiting';
+      if (st === 'closed') continue;
+      var articleId = listingArticleIdFromLink_(plain_(r[8]));
+      if (!articleId) continue;
+      candidates.push({
+        id: plain_(r[0]),
+        code: String(r[1] == null ? '' : r[1]),
+        title: plain_(r[5]),
+        status: st,
+        updatedAt: Number(r[13]) || 0,
+        articleId: articleId
+      });
+    }
+
+    var pending = [];
+    for (var c = 0; c < candidates.length; c++) {
+      var cand = candidates[c];
+      summary.checked++;
+      try {
+        var res = fetchListingOutcome_(cand.articleId);
+        if (res.ok && res.outcome === 'closed') {
+          pending.push({ cand: cand, reason: LISTING_CLOSED_REASON });
+        } else if (res.ok && res.outcome === 'deleted') {
+          pending.push({ cand: cand, reason: LISTING_DELETED_REASON });
+        } else if (res.ok && res.outcome === 'reserved') {
+          summary.reserved++;
+          try { console.log('listing_reserved ' + cand.code + ' ' + cand.articleId); } catch (e2) {}
+        } else if (res.ok) {
+          summary.ongoing++;
+        } else {
+          summary.skipped++;
+          try { console.log('listing_check_skip ' + cand.code + ' ' + (res.error || 'unknown')); } catch (e3) {}
+        }
+      } catch (e) {
+        summary.errors++;
+        try { console.error('listing_check_failed ' + cand.code + ': ' + String((e && e.message) || e)); } catch (e4) {}
+      }
+      if (c < candidates.length - 1) Utilities.sleep(LISTING_FETCH_DELAY_MS);
+    }
+
+    if (pending.length) {
+      var lock = LockService.getScriptLock();
+      if (lock.tryLock(15000)) {
+        try {
+          var now = Date.now();
+          var fresh = readRows_(sh);
+          var applied = [];
+          for (var p = 0; p < pending.length; p++) {
+            var pc = pending[p].cand;
+            var rowNum = findRow_(fresh, pc.id);
+            if (rowNum < 0) continue;
+            var fr = fresh[rowNum - 2];
+            if (!fr || isDeleted_(fr)) continue;
+            var freshStatus = safeStatus_(fr[4]) || 'waiting';
+            if (freshStatus === 'closed') continue;
+            /* 확인하는 사이 사람이 상태를 바꿨거나 행이 갱신됐으면 덮어쓰지 않는다. */
+            if ((Number(fr[13]) || 0) !== pc.updatedAt) continue;
+            sh.getRange(rowNum, 5).setValue('closed');
+            sh.getRange(rowNum, 16).setValue(pending[p].reason);
+            sh.getRange(rowNum, 14).setValue(now);
+            var changed = { id: pc.id, code: pc.code, title: pc.title, reason: pending[p].reason, awayFrom: freshStatus, updatedAt: now };
+            applied.push(changed);
+            if (pending[p].reason === LISTING_DELETED_REASON) summary.deleted++;
+            else summary.closed++;
+          }
+          summary.changed = applied;
+          if (applied.length) {
+            try { console.log('listing_closed ' + JSON.stringify(applied.map(function (x) { return x.code + ':' + x.reason; }))); } catch (e5) {}
+          }
+        } finally {
+          lock.releaseLock();
+        }
+      } else {
+        summary.skipped += pending.length;
+        try { console.log('listing_check_busy'); } catch (e6) {}
+      }
+    }
+
+    if (summary.changed.length) notifyListingClosedTelegram_(summary.changed);
+  } catch (err) {
+    summary.errors++;
+    try { console.error('listing_check_error: ' + String((err && err.message) || err)); } catch (e7) {}
+  }
+  try { console.log('listing_status_check ' + JSON.stringify({ checked: summary.checked, closed: summary.closed, deleted: summary.deleted, reserved: summary.reserved, ongoing: summary.ongoing, skipped: summary.skipped, errors: summary.errors })); } catch (e8) {}
+  return summary;
 }

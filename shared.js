@@ -23,9 +23,11 @@
 
   /* 거절 사유 — 거절됨(closed) 상태에서 1탭으로 고르는 화이트리스트. 서버(Code.gs)와 같은 목록. */
   const REJECT_REASONS = ["무응답", "거절", "판매 완료", "기타"];
+  /* v41: 서버(checkListingStatusesNow)가 자동으로 기록하는 종료 사유 — 표시 전용(수동 칩 아님). */
+  const AUTO_REASONS = ["당근 판매완료 자동 감지", "당근 게시글 삭제 자동 감지"];
   function normalizeReason(v) {
     const s = String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-    return REJECT_REASONS.indexOf(s) >= 0 ? s : "";
+    return REJECT_REASONS.indexOf(s) >= 0 || AUTO_REASONS.indexOf(s) >= 0 ? s : "";
   }
 
   const SAMPLE_ITEMS = [
@@ -1187,6 +1189,7 @@
     fetchStatusOne,
     STATUS_META,
     REJECT_REASONS,
+    AUTO_REASONS,
     normalizeReason,
     SAMPLE_ITEMS,
     getItem,

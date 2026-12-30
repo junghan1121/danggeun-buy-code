@@ -1272,7 +1272,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261230-39"></script>
+<script src="shared.js?v=20261230-41"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1804,6 +1804,13 @@
     }
     if (item.status === "closed") {
       const reason = Dgr.normalizeReason(item.reason);
+      /* v41: 당근 매물 상태 자동 감지로 종료된 건은 거절 문구 대신 자동 종료 안내 */
+      if (reason === "당근 판매완료 자동 감지") {
+        return `[${code}] "${title}" 건은 당근에서 판매완료되어 자동 종료되었습니다. 선결제하신 수수료는 안내드린 계좌로 환불 도와드릴게요.`;
+      }
+      if (reason === "당근 게시글 삭제 자동 감지") {
+        return `[${code}] "${title}" 건은 판매자의 당근 게시글이 삭제되어 자동 종료되었습니다. 선결제하신 수수료는 안내드린 계좌로 환불 도와드릴게요.`;
+      }
       return `[${code}] "${title}" 건은 ${reason ? reason + " 사유로 " : ""}진행이 어려워 취소되었습니다. 선결제하신 수수료는 안내드린 계좌로 환불 도와드릴게요.`;
     }
     return "";
@@ -2580,7 +2587,9 @@
       const stKey = Dgr.STATUS_META[item.status] ? item.status : "waiting";
       const meta = Dgr.STATUS_META[stKey];
       const closedReason = stKey === "closed" ? Dgr.normalizeReason(item.reason) : "";
-      const statusLabel = closedReason ? `거절됨 · ${closedReason}` : BOARD_STATUS_LABEL[stKey];
+      /* v41: 당근 매물 자동 감지 사유면 '거절됨' 대신 '자동 종료'로 표시한다. */
+      const autoClosed = closedReason && Dgr.AUTO_REASONS.indexOf(closedReason) >= 0;
+      const statusLabel = closedReason ? `${autoClosed ? "자동 종료" : "거절됨"} · ${closedReason}` : BOARD_STATUS_LABEL[stKey];
       const ment = Dgr.buildMent(item);
       const card = document.createElement("article");
       card.className = "card";

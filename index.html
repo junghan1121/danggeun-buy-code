@@ -1221,7 +1221,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261230-39"></script>
+<script src="shared.js?v=20261230-41"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1942,7 +1942,8 @@
       const st = document.createElement("span");
       const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
       st.className = "req-status st-" + key;
-      st.textContent = REQ_STATUS_LABEL[key];
+      /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
+      st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
 
       btn.append(code, name, st);
       btn.addEventListener("click", () => {
@@ -1991,7 +1992,12 @@
   function lookupCalloutText(data) {
     const code = data.code || "";
     if (data.status === "opened") return `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [${code}]를 보내 주세요`;
-    if (data.status === "closed") return `요청이 거절·종료됐어요${data.reason ? ` · 사유: ${data.reason}` : ""}`;
+    if (data.status === "closed") {
+      /* v41: 당근 매물 자동 감지로 종료된 건은 거절이 아니라 자동 종료임을 알린다. */
+      if (data.reason === "당근 판매완료 자동 감지") return "당근에서 판매완료되어 자동 종료됐어요 · 사유: 당근 판매완료 자동 감지";
+      if (data.reason === "당근 게시글 삭제 자동 감지") return "당근 게시글이 삭제되어 자동 종료됐어요 · 사유: 당근 게시글 삭제 자동 감지";
+      return `요청이 거절·종료됐어요${data.reason ? ` · 사유: ${data.reason}` : ""}`;
+    }
     if (data.status === "asking") return "대리인이 판매자에게 문의 중이에요. 바로구매가 열리면 여기서 바로 알려 드려요.";
     return "아직 대기 중이에요. 대리인이 판매자에게 바로구매 오픈을 요청하면 여기서 바로 알려 드려요.";
   }
@@ -2004,9 +2010,11 @@
     $("lookup-missing").classList.add("hidden");
     $("lookup-main").classList.remove("hidden");
     const key = REQ_STATUS_LABEL[data.status] ? data.status : "waiting";
+    /* v41: 자동 감지 종료 사유면 배지를 '종료됨'으로 */
+    const badgeLabel = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(data.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
     const badge = $("lookup-status");
     badge.className = "req-status st-" + key;
-    badge.textContent = REQ_STATUS_LABEL[key];
+    badge.textContent = badgeLabel;
     $("lookup-code").textContent = data.code || "----";
     $("lookup-item").textContent = data.title || "당근 상품 바로구매 요청";
     const reg = $("lookup-region");
@@ -2023,7 +2031,7 @@
     co.classList.remove("hidden");
     $("lookup-checked").textContent = `${clockText()} 확인`;
     card.classList.toggle("is-opened", key === "opened");
-    document.title = `${REQ_STATUS_LABEL[key]} · ${data.title || "당근 바로구매 요청"}`.slice(0, 60);
+    document.title = `${badgeLabel} · ${data.title || "당근 바로구매 요청"}`.slice(0, 60);
   }
 
   function renderLookupMissing(message) {
