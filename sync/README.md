@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v41 · 배포 버전 20)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v42 · 배포 버전 21)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -106,6 +106,12 @@
 - 실제로 `closed`로 바뀐 건이 있을 때만 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 모두 설정돼 있으면 텔레그램 알림 1통을 보냅니다(인라인 버튼은 `대리인 보드 열기` 1개, 실패는 격리).
 - 편집기에서 `checkListingStatusesNow()`를 한 번 실행하면 반환 요약과 `listing_status_check {...}` 로그로 확인 결과를 볼 수 있습니다.
 
+## 관리자 배정 동기화 (v42)
+
+- `whoami` 응답은 **항상 `radiusKm`(숫자, 기본 8)** 을 포함합니다. `권한` 탭 G열 `radiusKm`(10·12 등)이 관리자·대리인 화면 필터와 카드 배정 매칭에 그대로 쓰입니다.
+- `list` 응답은 **관리자(`role === 'admin'`, helperToken 호출 제외)에게만** `agents` 배열을 함께 내려줍니다. `권한` 탭의 활성(`active=1`)·`role=helper` 행에서 뽑은 `{ name, role, regions, radiusKm, active }` 5개 필드뿐이며 `email`·`helperToken`·`telegramChatId`는 절대 담지 않습니다. 비활성 행·`role=admin` 행·`role=agent` 행은 빠집니다.
+- `helper.html` 관리자 화면은 이 `agents`를 카드의 `배정 가능` 칩 매칭 원본으로 씁니다(서버 확인 전에만 `localStorage` `dgr_agents` 폴백). 같은 구는 `같은 구`, 반경(radiusKm) 안 다른 구는 `테스트 대리인 (5.3km)`처럼 거리를 표시하고, 대리인 화면 필터(`matchesRegions`)에도 `whoami`의 `radiusKm`을 넘깁니다.
+
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
 - `add`(구매자 요청 등록)만 공개입니다. `whoami`·`list`·`status`·`delete`는 **Google Sign-In ID 토큰(`id_token`)** 이 필요합니다.
@@ -133,8 +139,9 @@
    (권한 없음 → forbidden_email, 토큰 문제 → unauthorized · 자기 정보만 내려줌)
 
 { "action": "list", "id_token": "<Google ID token>" }
-→ { "ok": true, "count": 1, "items": [ { "id": "req_…", "code": "4827", "createdAt": "12/24 18:50", "ts": 1798105600000, "status": "waiting", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "전북특별자치도 군산시 나운동", "tip": 3000, "fromRegion": "", "source": "buyer", "updatedAt": 1798105590538, "reason": "" } ], "serverTime": 1798105581743 }
+→ { "ok": true, "count": 1, "items": [ { "id": "req_…", "code": "4827", "createdAt": "12/24 18:50", "ts": 1798105600000, "status": "waiting", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "전북특별자치도 군산시 나운동", "tip": 3000, "fromRegion": "", "source": "buyer", "updatedAt": 1798105590538, "reason": "" } ], "serverTime": 1798105581743, "agents": [ { "name": "테스트 대리인", "role": "helper", "regions": ["대구 북구"], "radiusKm": 8, "active": true } ] }
    (admin 은 삭제 안 된 전체 · agent 는 담당 지역과 일치하는 항목만 서버에서 필터)
+   (v42: `agents` 는 관리자(role=admin) 응답에만 — `권한` 탭 활성 role=helper 행을 { name, role, regions, radiusKm, active } 5개 필드로만 내려준다. email·helperToken·telegramChatId 는 절대 담지 않으며, helperToken 대리인 호출에는 `agents` 키가 아예 없다)
 
 { "action": "add",    "item": { "id": "req_…", "code": "4827", "ts": 1798105600000, "createdAt": "12/24 18:50", "title": "…", "price": "25,000원", "image": "", "link": "https://…", "toRegion": "…", "tip": 0, "fromRegion": "", "source": "buyer", "viewToken": "<20자 이상 토큰 · 생략 가능>" } }
 → { "ok": true, "id": "req_…", "code": "4827", "viewToken": "3f2c9a1b…(32자)" }

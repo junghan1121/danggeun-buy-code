@@ -13,8 +13,9 @@
  *   { action: "add",    item: { id, code, ts, createdAt, title, price, image, link, toRegion, tip, fromRegion, source, viewToken? } }
  *                                                              (공개 — 구매자 요청 등록, 토큰 불필요 · 응답 { ok:true, id, code, viewToken })
  *   { action: "status_one", token }                              (v32 · 공개 읽기 전용 단건 조회)
- *   { action: "whoami", id_token | adminKey }                     → { ok:true, email, role, name, regions }
- *   { action: "list",   id_token | adminKey }                     → { ok, count, items:[...], serverTime }
+ *   { action: "whoami", id_token | adminKey }                     → { ok:true, email, role, name, regions, radiusKm }
+ *   { action: "list",   id_token | adminKey }                     → { ok, count, items:[...], serverTime, agents? }
+ *                                                              (v42: agents 는 관리자 응답에만 — 권한 탭 활성 helper 의 { name, role, regions, radiusKm, active } 만)
  *   { action: "status", id_token | adminKey, id, status, reason? }   status ∈ waiting | asking | opened | closed
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
  *   { action: "delete", id_token | adminKey, id }                 (관리자 전용)
@@ -74,6 +75,11 @@
  *        공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
  *      - 관리자 전용 액션 helper_token / helper_token_revoke (Google 관리자 또는 adminKey)
  *        · 편집기 수동 함수 generateHelperToken · revokeHelperToken · testTelegramNotify.
+ * v42: 관리자 보드 '실제 배정' 동기화
+ *      - whoami 응답에 radiusKm(숫자, 기본 8)을 항상 포함한다(대리인·관리자 공통).
+ *      - list 응답은 role==='admin' 일 때만(helperToken 대리인 호출에는 절대 없음) `agents` 배열을 함께 내려준다.
+ *        `권한` 탭의 활성(active=1)·role=helper 행을 { name, role, regions, radiusKm, active } 로만 추린다.
+ *        개인정보·비밀 보호를 위해 email · helperToken · telegramChatId 는 절대 담지 않는다.
  * v41 (배포 v20): 당근 매물 상태(판매완료·삭제) 자동 감지 — checkListingStatusesNow (시간 기반 트리거 30분)
  *      - 공개 매물 페이지(https://www.daangn.com/articles/{id}) HTML 의 본문 "product":{...} JSON 안
  *        status(Ongoing | Reserved | Closed)만 읽는다. 연관 상품의 Closed/Reserved 는 보지 않는다.
@@ -1435,8 +1441,34 @@ function callback_(e) {
   return /^[A-Za-z_$][A-Za-z0-9_$]{0,40}$/.test(cb) ? cb : '';
 }
 
+/* v42: 관리자 list 응답에 딸려 보내는 활성 대리인 목록(대리인 보드 카드의 '배정 가능' 표시용).
+   - `권한` 탭의 활성(active=1) · role=helper 행만 — 관리자 행·비활성 행은 뺀다.
+   - 개인정보·비밀 보호: email · helperToken · telegramChatId 는 절대 담지 않는다.
+     반환 필드는 { name, role, regions, radiusKm, active } 5개뿐이다. */
+function listAgentsForAdmin_() {
+  var rows = readPermissionRows_();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row) continue;
+    if (String(row[1] == null ? '' : row[1]).trim().toLowerCase() !== 'helper') continue;
+    if (!isActiveFlag_(row[4])) continue;
+    var a = permissionRowToAuth_('', row);
+    if (!a) continue;
+    out.push({
+      name: a.name,
+      role: 'helper',
+      regions: a.regions,
+      radiusKm: a.radiusKm,
+      active: true
+    });
+  }
+  return out;
+}
+
 /* 시트 목록 응답 — 호출 전에 getAuthContext()로 권한 확인을 마친 경로에서만 부른다.
-   v29: admin 은 삭제되지 않은 전체, agent 는 담당 지역과 일치하는 요청만 내려준다(서버 필터). */
+   v29: admin 은 삭제되지 않은 전체, agent 는 담당 지역과 일치하는 요청만 내려준다(서버 필터).
+   v42: admin 응답에만 `agents`(활성 helper 목록 · email/helperToken 제외)를 함께 담는다. */
 function listResponse_(cb, auth) {
   var sh = sheet_();
   var rows = readRows_(sh);
@@ -1447,7 +1479,9 @@ function listResponse_(cb, auth) {
     if (it.id && canSeeItem_(auth, it)) items.push(it);
   }
   items.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
-  return json_({ ok: true, count: items.length, items: items, serverTime: Date.now() }, cb);
+  var out = { ok: true, count: items.length, items: items, serverTime: Date.now() };
+  if (auth && auth.ok && auth.role === 'admin' && auth.via !== 'helperToken') out.agents = listAgentsForAdmin_();
+  return json_(out, cb);
 }
 
 /* v32: 조회 링크 전용 토큰 — 20~64자 영문·숫자·-·_. 형식이 안 맞으면 '' (4자리 code·짧은 토큰은 거절). */
@@ -1575,7 +1609,8 @@ function doPost(e) {
     if (action === 'whoami') {
       var authWho = getAuthContextAny_(body.id_token, adminKey, helperToken);
       if (!authWho.ok) return json_(authWho);
-      var whoOut = { ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: authWho.radiusKm };
+      /* v42: radiusKm 은 숫자(기본 8) — 관리자·대리인 모두 항상 포함한다. */
+      var whoOut = { ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: normalizeRadiusKm_(authWho.radiusKm) };
       if (authWho.via) whoOut.via = authWho.via;
       return json_(whoOut);
     }

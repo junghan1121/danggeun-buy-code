@@ -829,6 +829,8 @@
   .agent-chip:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
   /* 1순위 같은 구 — 초록 배지 (라이트 5.65:1 · 다크 7.2:1) */
   .agent-chip.is-gu { background: var(--match-gu-bg); color: var(--match-gu-fg); }
+  /* v42: 반경(radiusKm) 안 자동 배정 — 같은 구와 같은 초록 배지 + 거리(예: 5.3km) 표시 */
+  .agent-chip.is-near { background: var(--match-gu-bg); color: var(--match-gu-fg); }
   /* 2순위 같은 시/도 — 차분한 회색 배지 (라이트 5.53:1 · 다크 6.51:1) */
   .agent-chip.is-sido { background: var(--fill); color: var(--quiet); }
   .agent-dot {
@@ -838,6 +840,7 @@
     border-radius: 50%;
   }
   .agent-chip.is-gu .agent-dot { background: currentColor; }
+  .agent-chip.is-near .agent-dot { background: currentColor; }
   .agent-chip.is-sido .agent-dot { border: 1.5px solid currentColor; background: transparent; }
   .agent-chip-name {
     max-width: 120px;
@@ -846,6 +849,7 @@
     white-space: nowrap;
   }
   .agent-chip-tier { white-space: nowrap; }
+  .agent-chip-dist { white-space: nowrap; font-variant-numeric: tabular-nums; opacity: .85; }
   .match-register {
     appearance: none;
     border: 0;
@@ -1255,7 +1259,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261230-41"></script>
+<script src="shared.js?v=20261230-42"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -1292,8 +1296,11 @@
   let googleReady = false;
   let googleButtonRendered = false;
   let signedEmail = "";
-  /* v29: 서버(whoami)가 돌려준 권한 문맥 — 화면 표시용이며 보안 판단은 항상 서버가 한다. */
+  /* v29: 서버(whoami)가 돌려준 권한 문맥 — 화면 표시용이며 보안 판단은 항상 서버가 한다.
+     v42: radiusKm(whoami) — 대리인 화면 필터와 카드 배정 매칭에 쓰는 반경(기본 8km).
+     v42: serverAgents(list · 관리자 응답에만) — 시트 `권한` 탭 활성 helper 목록. null 이면 아직 서버 확인 전(폴백 localStorage). */
   let auth = null;
+  let serverAgents = null;
   const lockScreenEl = $("lock-screen");
   const appBodyEl = $("app-body");
   const googleSlotEl = $("google-signin");
@@ -1336,11 +1343,17 @@
     if (role === "admin") regions = ["*"];
     else if (Array.isArray(w.regions)) regions = w.regions.map(r => String(r)).filter(Boolean);
     else if (typeof w.regions === "string") regions = w.regions.split(",").map(r => r.trim()).filter(Boolean);
-    auth = { email: email, role: role, name: String(w.name || (role === "admin" ? "관리자" : "대리인")), regions: regions, viaLink: LINK_MODE };
+    /* v42: whoami 가 함께 돌려준 radiusKm(숫자, 기본 8)을 권한 문맥에 넣는다. */
+    const radiusKm = Dgr.normalizeRadiusKm(w.radiusKm);
+    auth = { email: email, role: role, name: String(w.name || (role === "admin" ? "관리자" : "대리인")), regions: regions, radiusKm: radiusKm, viaLink: LINK_MODE };
     signedEmail = LINK_MODE ? "" : email;
     return auth;
   }
   function isAdminRole() { return !!(auth && auth.role === "admin"); }
+  /* v42: 이 권한의 반경(km) — whoami 의 radiusKm, 없으면 8. */
+  function allowedRadiusKm() {
+    return auth ? Dgr.normalizeRadiusKm(auth.radiusKm) : 8;
+  }
   function agentRegionsText() {
     if (!auth || !Array.isArray(auth.regions)) return "";
     return auth.regions.join(" · ");
@@ -1423,6 +1436,7 @@
     setSyncStatus("요청 불러오는 중…");
     signedEmail = "";
     auth = null;
+    serverAgents = null;
     setAccountLabel("");
     applyRoleUi();
     pushSubscribed = false;
@@ -1442,6 +1456,8 @@
 
   /* 잠금 해제 성공 직후 — 보드 표시 + 동기화 상태 문구 + 밀린 변경 전송 */
   function finishUnlock(res) {
+    /* v42: 관리자 list 응답의 agents(권한 탭 활성 helper)를 배정 매칭 원본으로 반영 */
+    if (res && Array.isArray(res.agents)) serverAgents = res.agents.map((a, i) => serverAgentToClient(a, i)).filter(Boolean);
     renderAgents();
     renderBoard();
     const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
@@ -1728,6 +1744,8 @@
         lockNow(FORBIDDEN_MSG);
         return;
       }
+      /* v42: 수동 동기화 때도 관리자 list 응답의 agents(권한 탭 활성 helper)를 갱신한다. */
+      if (res && res.ok && Array.isArray(res.agents)) serverAgents = res.agents.map((a, i) => serverAgentToClient(a, i)).filter(Boolean);
       renderBoard();
       if (res && res.ok) {
         const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
@@ -1905,15 +1923,80 @@
     return `${normToken(Dgr.shortSido(r.sido))}|${normToken(r.sigungu)}`;
   }
 
-  /* 2단계 자동 매칭 — 카드의 판매 지역(약식 시/도 + 시/군/구)과 대리인 담당 지역을 비교
+  /* v42: 서버(list · 관리자 응답)가 내려준 활성 helper 1명 → 카드 매칭용 대리인 객체.
+     서버 모양 { name, role, regions: ["대구 북구"], radiusKm, active } → 기존 dgr_agents 와 같은 regions 모양으로 바꾼다.
+     - regionStrings: 원래 담당 지역 문자열(반경 거리 계산용) · radiusKm: 서버 반경(기본 8) · fromServer: true */
+  function serverAgentToClient(raw, idx) {
+    if (!raw || typeof raw !== "object") return null;
+    const name = normToken(raw.name).slice(0, MAX_AGENT_NAME);
+    if (!name) return null;
+    const strings = [];
+    const list = Array.isArray(raw.regions) ? raw.regions : (typeof raw.regions === "string" ? raw.regions.split(",") : []);
+    for (const r of list) {
+      const s = normToken(r);
+      if (s && strings.indexOf(s) < 0) strings.push(s);
+    }
+    const regions = [];
+    for (const s of strings) {
+      if (s === "*") { regions.push({ sido: "*", sigungu: "" }); continue; }
+      const toks = s.split(" ").filter(Boolean);
+      if (!toks.length) continue;
+      regions.push({ sido: toks[0], sigungu: toks.slice(1).join(" ") });
+    }
+    return {
+      id: "srv_" + String(idx || 0),
+      name: name,
+      regions: regions,
+      regionStrings: strings,
+      radiusKm: Dgr.normalizeRadiusKm(raw.radiusKm),
+      fromServer: true,
+      createdAt: ""
+    };
+  }
+
+  /* v42: 카드 배정 매칭 원본 — 서버가 준 활성 helper 목록이 최우선(있으면 그것만), 없으면(서버 확인 전) localStorage 폴백. */
+  function effectiveAgents() {
+    if (Array.isArray(serverAgents)) return serverAgents;
+    return loadAgents();
+  }
+
+  /* v42: 대리인 담당 지역 문자열 목록 — 서버 대리인은 regionStrings, localStorage 대리인은 regions 에서 만든다. */
+  function agentRegionStrings(agent) {
+    if (agent && Array.isArray(agent.regionStrings) && agent.regionStrings.length) return agent.regionStrings;
+    const out = [];
+    for (const r of (agent && agent.regions) || []) {
+      if (!r) continue;
+      if (r.sido === "*") { out.push("*"); continue; }
+      out.push(r.sigungu ? `${r.sido} ${r.sigungu}` : String(r.sido || ""));
+    }
+    return out;
+  }
+
+  /* v42: 판매 지역과 대리인 담당 지역 사이의 가장 가까운 직선거리(km) — 좌표를 못 찾으면 null. */
+  function agentMinDistanceKm(agent, itemRegion) {
+    const itemCoord = Dgr.findRegionCoord(itemRegion);
+    if (!itemCoord) return null;
+    let best = null;
+    for (const s of agentRegionStrings(agent)) {
+      const c = Dgr.findRegionCoord(s);
+      if (!c) continue;
+      const d = Dgr.haversineKm(itemCoord, c);
+      if (isFinite(d) && (best === null || d < best)) best = d;
+    }
+    return best;
+  }
+
+  /* 2단계 자동 매칭 + v42 반경 매칭 — 카드의 판매 지역(약식 시/도 + 시/군/구)과 대리인 담당 지역을 비교
      1순위 같은 구(초록): 시/도 일치 AND 시/군/구 일치 ("수원시 영통구" 같은 4토큰도 그대로 비교)
-     2순위 같은 시/도(회색): 시/도 일치 AND sigungu === "" (시/도 전체 담당) */
+     2순위 반경(초록): 좌표 직선거리가 대리인 radiusKm(기본 8km) 이내 — 가까운 순, 배지에 거리(예: 5.3km)
+     3순위 같은 시/도(회색): 시/도 일치 AND sigungu === "" (시/도 전체 담당) */
   function matchAgentsForItem(item, agents) {
     const parts = Dgr.parseRegionParts(item && item.toRegion).parts;
     const itemSido = normToken(parts[0] || "");
     const itemSgg = normToken(parts[1] || "");
     if (!itemSido) return [];
     const sameGu = [];
+    const near = [];
     const sameSido = [];
     for (const agent of agents) {
       let rank = 0;
@@ -1927,12 +2010,20 @@
           rank = 2;
         }
       }
-      if (rank === 1) sameGu.push(agent);
-      else if (rank === 2) sameSido.push(agent);
+      if (rank === 1) { sameGu.push({ agent: agent, tier: "gu", label: "같은 구" }); continue; }
+      if (rank === 2) { sameSido.push({ agent: agent, tier: "sido", label: "같은 시" }); continue; }
+      /* v42: 문자열이 달라도 반경 이내면 배정 대상이다(서버 matchesRegions 와 같은 규칙 · radiusKm 사용). */
+      const radiusKm = Dgr.normalizeRadiusKm(agent.radiusKm);
+      const dist = agentMinDistanceKm(agent, item && item.toRegion);
+      if (dist !== null && dist <= radiusKm) {
+        near.push({ agent: agent, tier: "near", label: `${dist.toFixed(1)}km`, distanceKm: dist });
+      }
     }
+    near.sort((a, b) => a.distanceKm - b.distanceKm);
     const out = [];
-    for (const a of sameGu) out.push({ agent: a, tier: "gu", label: "같은 구" });
-    for (const a of sameSido) out.push({ agent: a, tier: "sido", label: "같은 시" });
+    for (const m of sameGu) out.push(m);
+    for (const m of near) out.push(m);
+    for (const m of sameSido) out.push(m);
     return out;
   }
 
@@ -1954,8 +2045,14 @@
     btn.className = `agent-chip is-${match.tier}`;
     btn.dataset.agentId = a.id;
     btn.dataset.tier = match.tier;
-    btn.title = `${a.name} · ${match.label} (${a.regions.map(regionFull).join(", ")})`;
-    btn.setAttribute("aria-label", `${a.name} · ${match.label} — 문구 복사`);
+    /* v42: 반경 매칭은 '테스트 대리인 (5.3km)' 처럼 거리 꼬리표, 같은 구/시는 기존 '같은 구'·'같은 시' 꼬리표 */
+    const hasDist = match.distanceKm !== undefined && match.distanceKm !== null && isFinite(match.distanceKm);
+    const distText = hasDist ? `${Number(match.distanceKm).toFixed(1)}km` : "";
+    const regionText = (a.regions || []).map(regionFull).join(", ");
+    btn.title = hasDist
+      ? `${a.name} (${distText}) · 반경 ${Dgr.normalizeRadiusKm(a.radiusKm)}km (${regionText})`
+      : `${a.name} · ${match.label} (${regionText})`;
+    btn.setAttribute("aria-label", hasDist ? `${a.name} (${distText}) — 문구 복사` : `${a.name} · ${match.label} — 문구 복사`);
 
     const dot = document.createElement("span");
     dot.className = "agent-dot";
@@ -1963,14 +2060,22 @@
     const name = document.createElement("span");
     name.className = "agent-chip-name";
     name.textContent = a.name;
-    const sep = document.createElement("span");
-    sep.className = "agent-chip-sep";
-    sep.setAttribute("aria-hidden", "true");
-    sep.textContent = "·";
-    const tier = document.createElement("span");
-    tier.className = "agent-chip-tier";
-    tier.textContent = match.label;
-    btn.append(dot, name, sep, tier);
+    btn.append(dot, name);
+    if (hasDist) {
+      const dist = document.createElement("span");
+      dist.className = "agent-chip-dist";
+      dist.textContent = ` (${distText})`;
+      btn.append(dist);
+    } else {
+      const sep = document.createElement("span");
+      sep.className = "agent-chip-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "·";
+      const tier = document.createElement("span");
+      tier.className = "agent-chip-tier";
+      tier.textContent = match.label;
+      btn.append(sep, tier);
+    }
     btn.addEventListener("click", () => sendItemToAgent(item, a));
     return btn;
   }
@@ -2381,7 +2486,7 @@
     if (!unlocked || !auth) return false;
     if (isAdminRole()) return true;
     const allowedRegions = Array.isArray(auth.regions) ? auth.regions : [];
-    return Dgr.matchesRegions(item.toRegion, allowedRegions);
+    return Dgr.matchesRegions(item.toRegion, allowedRegions, allowedRadiusKm());
   }
   const COPY_FAIL_TOAST = "복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요";
   function autoContactToast(copyOk, tail, okMsg) {
@@ -2498,9 +2603,11 @@
        다른 지역 요청이 화면에 보이지 않도록 같은 규칙으로 한 번 더 거른다). */
     if (!isAdminRole()) {
       const allowedRegions = auth && Array.isArray(auth.regions) ? auth.regions : [];
-      items = items.filter(x => Dgr.matchesRegions(x && x.toRegion, allowedRegions));
+      /* v42: whoami 로 받은 radiusKm 을 그대로 넘긴다(시트 G열 radiusKm 10·12km 도 반영 · 없으면 8km). */
+      items = items.filter(x => Dgr.matchesRegions(x && x.toRegion, allowedRegions, allowedRadiusKm()));
     }
-    const agents = isAdminRole() ? loadAgents() : [];
+    /* v42: 관리자 화면 배정 매칭은 서버 list 의 agents(권한 탭 활성 helper)가 원본, 없으면 localStorage 폴백 */
+    const agents = isAdminRole() ? effectiveAgents() : [];
     renderChipCounts(items);
     const list = $("request-list");
     const filtered = activeFilter === "all" ? items : items.filter(x => x.status === activeFilter);

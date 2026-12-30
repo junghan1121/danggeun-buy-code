@@ -519,6 +519,27 @@
     return (isFinite(n) && n >= 0) ? n : COORD_RADIUS_DEFAULT;
   }
 
+  /* v42: 서버(list · 관리자 전용)가 함께 내려준 대리인 목록에서 화면에 쓸 최소 필드만 추린다.
+     서버가 email·helperToken 을 보내지 않지만, 클라이언트에서도 그런 필드는 절대 들고 오지 않는다.
+     반환: [{ name, role, regions: [문자열], radiusKm, active }] */
+  function sanitizeServerAgents(raw) {
+    const out = [];
+    const list = Array.isArray(raw) ? raw : [];
+    for (const a of list) {
+      if (!a || typeof a !== "object") continue;
+      const name = String(a.name == null ? "" : a.name).replace(/\s+/g, " ").trim().slice(0, 40);
+      if (!name) continue;
+      out.push({
+        name: name,
+        role: String(a.role == null ? "" : a.role).trim().toLowerCase() || "helper",
+        regions: parseRegionList(a.regions),
+        radiusKm: normalizeRadiusKm(a.radiusKm),
+        active: a.active !== false
+      });
+    }
+    return out;
+  }
+
   /* 판매 지역이 담당 지역 목록(문자열 "대구 수성구, 경북 경주시" 또는 배열)에 들어가는지. '*' 는 전체.
      v37: 기존 문자열 매칭에 더해, 두 지역 좌표가 radiusKm(기본 8km) 이내면 일치로 본다. */
   function matchesRegions(regionStr, agentRegions, radiusKm) {
@@ -873,7 +894,10 @@
       }
       if (!data || !data.ok || !Array.isArray(data.items)) return { ok: false, error: "bad_payload" };
       const merged = mergeServerItems(data.items);
-      return { ok: true, added: merged.added, updated: merged.updated, total: merged.total };
+      const out = { ok: true, added: merged.added, updated: merged.updated, total: merged.total };
+      /* v42: 관리자 응답에만 들어 오는 활성 대리인 목록(권한 탭 helper) — 없으면 아예 담지 않는다. */
+      if (Array.isArray(data.agents)) out.agents = sanitizeServerAgents(data.agents);
+      return out;
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
@@ -1218,6 +1242,8 @@
     REGION_COORDS,
     findRegionCoord,
     haversineKm,
+    normalizeRadiusKm,
+    sanitizeServerAgents,
     matchesRegions,
     copyPlain,
     copyWithToast,
