@@ -905,7 +905,7 @@
     gap: 6px;
     min-width: 0;
   }
-  /* v45: 내 요청 한 칸 = 구매코드 배지 · 썸네일(44px) · 제목(최대 2줄)+가격 · 상태 배지(우측 고정) — 원형 카톡 버튼 없음 */
+  /* v46: 내 요청 한 칸 = 좌측 고정 컬럼[구매코드(위)·상태(아래)] + 우측[썸네일(44px) · 제목(최대 2줄)+가격] — 원형 카톡 버튼 없음 */
   .req-item { min-width: 0; }
   .req-row {
     width: 100%;
@@ -913,18 +913,35 @@
     max-width: 100%;
     overflow: hidden;
     display: flex;
-    align-items: center;
-    gap: 7px;
+    align-items: stretch;
+    gap: 8px;
     min-height: 62px;
-    padding: 9px 10px;
+    padding: 8px 10px;
     border: 0;
     border-radius: 12px;
     background: var(--fill);
     color: var(--text);
     text-align: left;
   }
+  /* v46: 좌측 고정 컬럼 — 위: 4자리 구매코드 배지, 아래: 상태 배지. 컬럼(코드 배지 포함)을 누르면 코드 복사 */
+  .req-left {
+    flex: 0 0 70px;
+    width: 70px;
+    max-width: 70px;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
   .req-code {
     flex: 0 0 auto;
+    box-sizing: border-box;
+    max-width: 100%;
     font-size: 13px;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -932,8 +949,9 @@
     color: var(--orange);
     background: var(--orange-bg);
     border-radius: 8px;
-    padding: 4px 7px;
+    padding: 4px 8px;
     line-height: 1.3;
+    text-align: center;
   }
   /* v43: 구매코드 배지 — 탭하면 4자리 코드만 복사 */
   .req-code-btn {
@@ -944,7 +962,7 @@
     transition: transform .12s ease-out, filter .12s ease-out;
   }
   .req-code-btn:active { transform: scale(.96); filter: brightness(.95); }
-  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다. v45: 남는 가로 공간을 모두 차지 */
+  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다. v46: 우측 영역 전체를 차지 */
   .req-product {
     flex: 1 1 0;
     min-width: 0;
@@ -981,14 +999,17 @@
   .req-price { font-size: 12.5px; font-weight: 800; line-height: 1.3; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .req-status {
     flex: 0 0 auto;
-    align-self: center;
-    font-size: 11.5px;
+    box-sizing: border-box;
+    max-width: 100%;
+    font-size: 10.5px;
     font-weight: 700;
+    letter-spacing: -0.02em;
     border-radius: 999px;
-    padding: 2.5px 7px;
+    padding: 2px 5px;
     line-height: 1.25;
     white-space: nowrap;
     text-align: center;
+    cursor: default;
   }
   .st-waiting { background: var(--amber-bg); color: var(--amber); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
@@ -2074,14 +2095,20 @@
       if (it.status === "opened") row.classList.add("is-opened");
       if (openedFlashIds.has(it.id)) row.classList.add("is-opened-flash");
 
-      /* 구매코드 배지 — 누르면 4자리 코드만 복사(상품 열기와 겹치지 않게 stopPropagation) */
+      /* v46: 좌측 고정 컬럼 — 위: 구매코드 배지, 아래: 상태 배지.
+         컬럼 전체(코드 배지 포함)를 누르면 4자리 코드만 복사하고, 상태 배지만 누른 경우는 아무 동작도 하지 않는다.
+         우측 상품 영역(당근 링크)과 겹치지 않아 상품 열기와 충돌하지 않는다. */
+      const left = document.createElement("div");
+      left.className = "req-left";
       const codeBtn = document.createElement("button");
       codeBtn.type = "button";
       codeBtn.className = "req-code req-code-btn";
       codeBtn.textContent = code || "---";
       codeBtn.setAttribute("aria-label", `구매코드 ${code || "없음"} 복사`);
-      codeBtn.addEventListener("click", (e) => {
+      left.append(codeBtn);
+      left.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (e.target && e.target.closest && e.target.closest(".req-status")) return;
         if (!code) return;
         copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
       });
@@ -2126,15 +2153,16 @@
       }
       product.append(main);
 
-      /* v45: 상태 배지 — 행 오른쪽 고정(제목·가격 영역과 분리해 상품 탭과 겹치지 않음) */
+      /* v46: 상태 배지 — 좌측 컬럼의 코드 배지 바로 아래 줄 */
       const st = document.createElement("span");
       const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
       st.className = "req-status st-" + key;
       /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
       st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
+      left.append(st);
 
-      /* v45: 각 행에서 원형 카톡 버튼 삭제 — 코드 배지 · 상품 영역(썸네일+제목+가격) · 상태 배지 3칸 */
-      row.append(codeBtn, product, st);
+      /* v46: 행 = 좌측 컬럼(코드·상태) + 우측 상품 영역(썸네일·제목·가격) 2칸 */
+      row.append(left, product);
       li.append(row);
       list.append(li);
     }
