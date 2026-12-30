@@ -21,7 +21,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 | 경로 | 역할 |
 | --- | --- |
-| `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v46` |
+| `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v47` |
 | `helper.html` | 대리인/관리자 보드 (단일 파일). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
 | `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20261230-42`로 로드 |
 | `preview.html` | 구매자/대리인 2분할 미리보기 |
@@ -74,7 +74,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 ## 버전 표기(v##)와 README 규칙
 
-- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v46, `helper.html` v42, `shared.js` v42, `Code.gs` v42·배포 버전 21). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v47`)를 쓰고, 바뀐 줄에 `/* v47: ... */` 주석을 남깁니다.
+- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v47, `helper.html` v42, `shared.js` v42, `Code.gs` v42·배포 버전 21). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v48`)를 쓰고, 바뀐 줄에 `/* v47: ... */` 주석을 남깁니다.
 - `README.md`의 `### 페이지 구성` 아래 해당 파일 항목 **맨 위에** 새 버전 요약 한 줄을 추가합니다. 기존 버전 기록은 지우지 않습니다.
 - `shared.js`를 바꾸면 `index.html`·`helper.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20261230-42`).
 - `sync/Code.gs`를 바꾸면 `sync/README.md`의 소스 버전·배포 버전 표기도 함께 맞추되, 실제 배포는 사용자가 Apps Script 편집기에서 새 버전을 만들어야 합니다.

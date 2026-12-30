@@ -938,20 +938,30 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .req-code {
+  /* v47: 좌측 2줄 컬럼의 구매코드 배지·상태 배지 크기 통일 — 폭 70px·높이 24px·글자 11.5px/700·모서리 8px·패딩 동일.
+     가장 긴 '바로구매 열림'도 줄바꿈·넘침 없이 들어가는 폭(실측)이며, 어느 상태에서도 배지 바깥 크기가 같다. */
+  .req-left .req-code,
+  .req-left .req-status {
     flex: 0 0 auto;
     box-sizing: border-box;
+    width: 70px;
+    height: 24px;
     max-width: 100%;
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 3px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    border-radius: 8px;
     white-space: nowrap;
+    text-align: center;
+  }
+  .req-code {
     color: var(--orange);
     background: var(--orange-bg);
-    border-radius: 8px;
-    padding: 4px 8px;
-    line-height: 1.3;
-    text-align: center;
   }
   /* v43: 구매코드 배지 — 탭하면 4자리 코드만 복사 */
   .req-code-btn {
