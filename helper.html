@@ -54,18 +54,42 @@
     --rtag-seller-bg: #FFF1E6;
     --rtag-seller-fg: #A34000;
     /* v43: 대리인 보드 색 위계 — 판매 라벨 · 지역 3단계(시/도 → 시/군/구 → 읍/면/동) · 상태 강조 */
+    /* v43.1: 밝고 산뜻한 톤 — 잉크색 대신 밝은 당근 오렌지(--accent) + 소프트 틴트 바탕 + 또렷한 테두리 */
     --line: rgb(17 18 20 / .12);
-    --seller-badge-bg: #B34A00;
-    --seller-badge-fg: #FFFFFF;
-    --rtag-lv1-bg: #EEF0F4;
-    --rtag-lv1-fg: #3E444D;
-    --rtag-lv2-bg: #FFE0C7;
-    --rtag-lv2-fg: #7A2E00;
+    --accent: #FF7A1A;
+    --on-accent: #1F1205;
+    --code-bg: #EAF2FC;
+    --code-fg: #0F2B50;
+    --code-line: #A3C2E8;
+    --seller-badge-bg: var(--accent);
+    --seller-badge-fg: var(--on-accent);
+    --rtag-lv1-bg: #F1F4F9;
+    --rtag-lv1-fg: #3A4350;
+    --rtag-lv2-bg: #FFE7D1;
+    --rtag-lv2-fg: #A63B00;
+    --rtag-lv2-line: #FFC08A;
     --rtag-lv3-fg: #4B515A;
-    --st-asking-solid: #1D4ED8;
-    --st-opened-solid: #147236;
-    --st-closed-solid: #B91C1C;
-    --on-solid: #FFFFFF;
+    --pill-waiting-bg: #F1F3F6;
+    --pill-waiting-fg: #5C626B;
+    --pill-waiting-line: #E1E5EC;
+    --pill-asking-bg: #EEF5FF;
+    --pill-asking-fg: #2563EB;
+    --pill-asking-line: #BFD8FF;
+    --pill-opened-bg: #EAFBF0;
+    --pill-opened-fg: #15803D;
+    --pill-opened-line: #A7E6BE;
+    --pill-closed-bg: #FFF0EE;
+    --pill-closed-fg: #C9343B;
+    --pill-closed-line: #FFC4BE;
+    --st-asking-bg: #E3EFFF;
+    --st-asking-fg: #1A52C4;
+    --st-asking-line: #7FB0FF;
+    --st-opened-bg: #DFF8E8;
+    --st-opened-fg: #106B34;
+    --st-opened-line: #62C98A;
+    --st-closed-bg: #FFE5E2;
+    --st-closed-fg: #B4262B;
+    --st-closed-line: #F29187;
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -100,17 +124,40 @@
       --rtag-seller-bg: #3B2A1C;
       --rtag-seller-fg: #FFB279;
       --line: rgb(255 255 255 / .14);
-      --seller-badge-bg: #FF9A4D;
-      --seller-badge-fg: #1B1206;
-      --rtag-lv1-bg: rgb(255 255 255 / .10);
-      --rtag-lv1-fg: #C3C8D1;
-      --rtag-lv2-bg: rgb(255 111 15 / .24);
-      --rtag-lv2-fg: #FFC08A;
-      --rtag-lv3-fg: #B0B5BF;
-      --st-asking-solid: #60A5FA;
-      --st-opened-solid: #4ADE80;
-      --st-closed-solid: #F87171;
-      --on-solid: #101114;
+      --accent: #FF8A3D;
+      --on-accent: #1F1205;
+      --code-bg: #E9F1FB;
+      --code-fg: #0F2B50;
+      --code-line: #A3C2E8;
+      --seller-badge-bg: var(--accent);
+      --seller-badge-fg: var(--on-accent);
+      --rtag-lv1-bg: rgb(255 255 255 / .12);
+      --rtag-lv1-fg: #D5DBE5;
+      --rtag-lv2-bg: rgb(255 138 61 / .24);
+      --rtag-lv2-fg: #FFC79B;
+      --rtag-lv2-line: rgb(255 154 77 / .5);
+      --rtag-lv3-fg: #C2C8D2;
+      --pill-waiting-bg: rgb(255 255 255 / .10);
+      --pill-waiting-fg: #C3C8D1;
+      --pill-waiting-line: rgb(255 255 255 / .16);
+      --pill-asking-bg: rgb(96 165 250 / .18);
+      --pill-asking-fg: #9CC9FF;
+      --pill-asking-line: rgb(147 197 253 / .42);
+      --pill-opened-bg: rgb(74 222 128 / .18);
+      --pill-opened-fg: #86EFAC;
+      --pill-opened-line: rgb(134 239 172 / .42);
+      --pill-closed-bg: rgb(248 113 113 / .18);
+      --pill-closed-fg: #FCA5A5;
+      --pill-closed-line: rgb(252 165 165 / .42);
+      --st-asking-bg: rgb(96 165 250 / .24);
+      --st-asking-fg: #BFDBFE;
+      --st-asking-line: #6EA8FF;
+      --st-opened-bg: rgb(74 222 128 / .22);
+      --st-opened-fg: #BBF7D0;
+      --st-opened-line: #4ADE80;
+      --st-closed-bg: rgb(248 113 113 / .22);
+      --st-closed-fg: #FECACA;
+      --st-closed-line: #F87171;
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -143,17 +190,40 @@
     --rtag-seller-bg: #3B2A1C;
     --rtag-seller-fg: #FFB279;
     --line: rgb(255 255 255 / .14);
-    --seller-badge-bg: #FF9A4D;
-    --seller-badge-fg: #1B1206;
-    --rtag-lv1-bg: rgb(255 255 255 / .10);
-    --rtag-lv1-fg: #C3C8D1;
-    --rtag-lv2-bg: rgb(255 111 15 / .24);
-    --rtag-lv2-fg: #FFC08A;
-    --rtag-lv3-fg: #B0B5BF;
-    --st-asking-solid: #60A5FA;
-    --st-opened-solid: #4ADE80;
-    --st-closed-solid: #F87171;
-    --on-solid: #101114;
+    --accent: #FF8A3D;
+    --on-accent: #1F1205;
+    --code-bg: #E9F1FB;
+    --code-fg: #0F2B50;
+    --code-line: #A3C2E8;
+    --seller-badge-bg: var(--accent);
+    --seller-badge-fg: var(--on-accent);
+    --rtag-lv1-bg: rgb(255 255 255 / .12);
+    --rtag-lv1-fg: #D5DBE5;
+    --rtag-lv2-bg: rgb(255 138 61 / .24);
+    --rtag-lv2-fg: #FFC79B;
+    --rtag-lv2-line: rgb(255 154 77 / .5);
+    --rtag-lv3-fg: #C2C8D2;
+    --pill-waiting-bg: rgb(255 255 255 / .10);
+    --pill-waiting-fg: #C3C8D1;
+    --pill-waiting-line: rgb(255 255 255 / .16);
+    --pill-asking-bg: rgb(96 165 250 / .18);
+    --pill-asking-fg: #9CC9FF;
+    --pill-asking-line: rgb(147 197 253 / .42);
+    --pill-opened-bg: rgb(74 222 128 / .18);
+    --pill-opened-fg: #86EFAC;
+    --pill-opened-line: rgb(134 239 172 / .42);
+    --pill-closed-bg: rgb(248 113 113 / .18);
+    --pill-closed-fg: #FCA5A5;
+    --pill-closed-line: rgb(252 165 165 / .42);
+    --st-asking-bg: rgb(96 165 250 / .24);
+    --st-asking-fg: #BFDBFE;
+    --st-asking-line: #6EA8FF;
+    --st-opened-bg: rgb(74 222 128 / .22);
+    --st-opened-fg: #BBF7D0;
+    --st-opened-line: #4ADE80;
+    --st-closed-bg: rgb(248 113 113 / .22);
+    --st-closed-fg: #FECACA;
+    --st-closed-line: #F87171;
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -396,16 +466,17 @@
     gap: 6px;
     flex-wrap: wrap;
   }
-  /* v43: 구매코드 — 잉크색 판 위 숫자로 카드에서 가장 먼저 눈에 들어오게 */
+  /* v43.1: 구매코드 — 밝은 블루그레이 틴트 판 + 뚜렷한 테두리 + 짙은 남색 숫자 */
   .code-badge {
     font-size: 18px;
     font-weight: 800;
     line-height: 1.15;
     letter-spacing: 0.05em;
-    background: var(--key);
-    color: var(--on-key);
+    background: var(--code-bg);
+    color: var(--code-fg);
     padding: 4px 9px 4px 11px;
     border-radius: 10px;
+    box-shadow: inset 0 0 0 1.5px var(--code-line);
   }
   /* v43: 예시·다른 기기 태그는 중립 외곽선 칩(색은 상태·지역에만) */
   .sample-tag {
@@ -438,11 +509,11 @@
     border-radius: 50%;
     background: currentColor;
   }
-  .st-waiting { background: var(--fill); color: var(--quiet); }
-  .st-asking { background: var(--blue-bg); color: var(--blue); }
-  /* 바로구매 열림 배지 — 라이트 #147236 on #E8F5EC 5.36:1 · 다크 7.2:1 */
-  .st-opened { background: var(--green-bg); color: var(--green); }
-  .st-closed { background: var(--red-bg); color: var(--red); }
+  /* v43.1: 상태 배지 — 밝은 소프트 틴트 바탕 + 또렷한 테두리 + 산뜻한 색 글자 */
+  .st-waiting { background: var(--pill-waiting-bg); color: var(--pill-waiting-fg); box-shadow: inset 0 0 0 1px var(--pill-waiting-line); }
+  .st-asking { background: var(--pill-asking-bg); color: var(--pill-asking-fg); box-shadow: inset 0 0 0 1px var(--pill-asking-line); }
+  .st-opened { background: var(--pill-opened-bg); color: var(--pill-opened-fg); box-shadow: inset 0 0 0 1px var(--pill-opened-line); }
+  .st-closed { background: var(--pill-closed-bg); color: var(--pill-closed-fg); box-shadow: inset 0 0 0 1px var(--pill-closed-line); }
 
   /* 카드 상단: 상품 사진(썸네일) + 상품명·가격·지역 */
   .card-head {
@@ -594,6 +665,7 @@
   .rtag-seller .rtag-lv2 {
     background-color: var(--rtag-lv2-bg);
     color: var(--rtag-lv2-fg);
+    box-shadow: inset 0 0 0 1px var(--rtag-lv2-line);
     font-size: 13.5px;
     font-weight: 800;
     padding: 3px 9px;
@@ -699,15 +771,15 @@
   }
   .st-btn:active { transform: scale(.96); }
   .st-btn.active {
-    background: var(--key);
-    color: var(--on-key);
+    background: var(--accent);
+    color: var(--on-accent);
     font-weight: 700;
     box-shadow: none;
   }
-  /* v43: 선택된 상태 버튼은 상태 배지와 같은 색으로 */
-  .st-btn.active[data-status="asking"] { background: var(--st-asking-solid); color: var(--on-solid); }
-  .st-btn.active[data-status="opened"] { background: var(--st-opened-solid); color: var(--on-solid); }
-  .st-btn.active[data-status="closed"] { background: var(--st-closed-solid); color: var(--on-solid); }
+  /* v43.1: 선택된 상태 버튼 — 밝은 소프트 틴트 + 또렷한 테두리 + 선명한 색 글자 */
+  .st-btn.active[data-status="asking"] { background: var(--st-asking-bg); color: var(--st-asking-fg); box-shadow: inset 0 0 0 1.5px var(--st-asking-line); }
+  .st-btn.active[data-status="opened"] { background: var(--st-opened-bg); color: var(--st-opened-fg); box-shadow: inset 0 0 0 1.5px var(--st-opened-line); }
+  .st-btn.active[data-status="closed"] { background: var(--st-closed-bg); color: var(--st-closed-fg); box-shadow: inset 0 0 0 1.5px var(--st-closed-line); }
   /* 삭제 — 상태 버튼 줄에서 떼어 낸 작은 보조 줄 (오터치 방지) */
   .del-row {
     display: flex;
@@ -774,8 +846,8 @@
   .notice-copy {
     appearance: none;
     border: 0;
-    background: var(--key);
-    color: var(--on-key);
+    background: var(--accent);
+    color: var(--on-accent);
     font: inherit;
     font-size: 12.5px;
     font-weight: 700;
@@ -834,9 +906,10 @@
   }
   .chip:active { transform: scale(.97); }
   .chip:not([aria-pressed="true"]) .chip-n { color: var(--quiet); }
+  /* v43.1: 활성 필터 칩 — 순검정 대신 산뜻한 당근 오렌지 */
   .chip[aria-pressed="true"] {
-    background: var(--key);
-    color: var(--on-key);
+    background: var(--accent);
+    color: var(--on-accent);
     box-shadow: none;
   }
   .filter-row .chip {
@@ -1103,8 +1176,9 @@
     min-height: 46px;
     padding: 0 14px;
     border-radius: 12px;
-    background: var(--key);
-    color: var(--on-key);
+    /* v43.1: 관리자 패널 기본 버튼도 순검정 대신 밝은 당근 오렌지 */
+    background: var(--accent);
+    color: var(--on-accent);
     font: inherit;
     font-size: 14px;
     font-weight: 800;
