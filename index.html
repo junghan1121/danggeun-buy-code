@@ -883,7 +883,7 @@
     gap: 6px;
     min-width: 0;
   }
-  /* v44: 내 요청 한 칸 = 한 줄(구매코드 배지 · 썸네일+제목·상태/가격 · 원형 카톡 버튼) — 아래 버튼 줄 없음 */
+  /* v45: 내 요청 한 칸 = 구매코드 배지 · 썸네일(44px) · 제목(최대 2줄)+가격 · 상태 배지(우측 고정) — 원형 카톡 버튼 없음 */
   .req-item { min-width: 0; }
   .req-row {
     width: 100%;
@@ -893,8 +893,8 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    min-height: 56px;
-    padding: 8px;
+    min-height: 62px;
+    padding: 9px 10px;
     border: 0;
     border-radius: 12px;
     background: var(--fill);
@@ -906,6 +906,7 @@
     font-size: 13px;
     font-weight: 800;
     letter-spacing: 0.04em;
+    white-space: nowrap;
     color: var(--orange);
     background: var(--orange-bg);
     border-radius: 8px;
@@ -921,9 +922,9 @@
     transition: transform .12s ease-out, filter .12s ease-out;
   }
   .req-code-btn:active { transform: scale(.96); filter: brightness(.95); }
-  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다 */
+  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다. v45: 남는 가로 공간을 모두 차지 */
   .req-product {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     display: flex;
     align-items: center;
@@ -935,51 +936,38 @@
   .req-product.is-link:active { opacity: .72; }
   .req-thumb {
     flex: 0 0 auto;
-    width: 42px;
-    height: 42px;
-    border-radius: 8px;
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
     object-fit: cover;
     background: var(--card);
   }
-  .req-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+  .req-main { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; align-content: center; }
+  /* v45: 제목은 최대 2줄까지 보여 주고 넘치면 말줄임 */
   .req-name {
     min-width: 0;
     font-size: 14px;
     font-weight: 600;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .req-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .req-price { font-size: 12.5px; font-weight: 800; line-height: 1.3; color: var(--text); white-space: nowrap; }
+  .req-price { font-size: 12.5px; font-weight: 800; line-height: 1.3; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .req-status {
     flex: 0 0 auto;
+    align-self: center;
     font-size: 11.5px;
     font-weight: 700;
     border-radius: 999px;
     padding: 2.5px 7px;
     line-height: 1.25;
     white-space: nowrap;
+    text-align: center;
   }
-  /* v44: 원형 카톡 버튼(38px) — 탭하면 3줄 문구 복사 + 토스트 + 오픈카톡(gJpLiI3i) */
-  .req-kakao-round {
-    appearance: none;
-    flex: 0 0 auto;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border: 1px solid rgb(17 18 20 / .08);
-    border-radius: 50%;
-    background: #FEE500;
-    color: #191919;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: transform .12s ease-out, filter .12s ease-out;
-  }
-  .req-kakao-round:active { transform: scale(.94); filter: brightness(.96); }
-  .req-kakao-round svg { flex: 0 0 auto; display: block; }
   .st-waiting { background: var(--amber-bg); color: var(--amber); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
   .st-opened { background: var(--green-bg); color: var(--green); }
@@ -1013,6 +1001,7 @@
   /* v32: 내 요청 — 바로구매 열림 행 강조 */
   .req-row.is-opened { background: var(--green-bg); }
   .req-row.is-opened .req-code { background: var(--card); }
+  .req-row.is-opened .req-status { background: var(--card); }
   .req-row.is-opened-flash { animation: openedFlash 1.1s ease-out 2; }
   @keyframes openedFlash { 0% { box-shadow: 0 0 0 0 rgb(21 128 61 / .45); } 100% { box-shadow: 0 0 0 10px rgb(21 128 61 / 0); } }
 
@@ -2089,8 +2078,8 @@
         img.className = "req-thumb";
         img.src = imgSrc;
         img.alt = "";
-        img.width = 42;
-        img.height = 42;
+        img.width = 44;
+        img.height = 44;
         img.loading = "lazy";
         img.decoding = "async";
         img.referrerPolicy = "no-referrer";
@@ -2104,37 +2093,24 @@
       name.textContent = title;
       main.append(name);
 
-      /* v44: 상태 배지 + 가격은 제목 아래 한 줄 — 별도 버튼 줄 없이 한 줄 안에 정리 */
-      const meta = document.createElement("span");
-      meta.className = "req-meta";
+      /* v45: 가격은 제목 바로 아래 한 줄 */
+      if (it.price) {
+        const price = document.createElement("span");
+        price.className = "req-price";
+        price.textContent = String(it.price);
+        main.append(price);
+      }
+      product.append(main);
+
+      /* v45: 상태 배지 — 행 오른쪽 고정(제목·가격 영역과 분리해 상품 탭과 겹치지 않음) */
       const st = document.createElement("span");
       const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
       st.className = "req-status st-" + key;
       /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
       st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
-      meta.append(st);
-      if (it.price) {
-        const price = document.createElement("span");
-        price.className = "req-price";
-        price.textContent = String(it.price);
-        meta.append(price);
-      }
-      main.append(meta);
-      product.append(main);
 
-      /* v44: 행 오른쪽 끝 원형 카톡 버튼(38px) — 탭하면 3줄 문구 복사 + 토스트 + 오픈카톡(gJpLiI3i) */
-      const kakao = document.createElement("button");
-      kakao.type = "button";
-      kakao.className = "req-kakao-round";
-      kakao.setAttribute("aria-label", "카톡으로 문의 · 결과 받기");
-      kakao.title = "카톡으로 문의 · 결과 받기";
-      kakao.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
-      kakao.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openKakaoInquiry(title, code);
-      });
-
-      row.append(codeBtn, product, kakao);
+      /* v45: 각 행에서 원형 카톡 버튼 삭제 — 코드 배지 · 상품 영역(썸네일+제목+가격) · 상태 배지 3칸 */
+      row.append(codeBtn, product, st);
       li.append(row);
       list.append(li);
     }
