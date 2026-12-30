@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v38 · 배포 버전 17)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v39 · 배포 버전 18)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -31,9 +31,9 @@
 
 같은 스프레드시트의 **`권한`** 탭이 대리인 보드에 들어올 수 있는 계정과 역할을 정합니다. 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensurePermissionSheet`).
 
-| A | B | C | D | E | F | G(선택) |
-| --- | --- | --- | --- | --- | --- | --- |
-| email | role | name | regions | active | updatedAt | radiusKm |
+| A | B | C | D | E | F | G(선택) | H(선택) | I(v39) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| email | role | name | regions | active | updatedAt | radiusKm | kakaoLink | helperToken |
 
 - `email` — Google 계정 이메일(대소문자 구분 없음).
 - `role` — `admin`(관리자: 전체 요청 조회·상태 변경·삭제·대리인 관리) 또는 `agent`(대리인: 담당 지역 요청만 조회·상태 변경, 삭제 불가). 대소문자 구분 없음. `admin`이 아닌 값은 최소 권한 `agent`로 취급합니다.
@@ -45,6 +45,8 @@
 - `radiusKm`(선택, G열) — 반경 매칭의 거리(km). 열이나 값이 없으면 **기본 8km**입니다. 열이 있으면 머리글 이름(`radiusKm`, 대소문자 무관)으로 찾아 읽고, 0 이상 숫자만 쓰며 빈칸·잘못된 값은 8로 돌아갑니다. 이 열은 선택이라 시트에 없어도 그대로 동작합니다.
 - `active` — `1`(또는 `true`)이면 활성. `0`·빈 칸이면 그 계정은 로그인해도 `forbidden_email`로 막힙니다(행을 지우지 않고 잠시 끌 수 있음).
 - `updatedAt` — 사람이 알아보기 위한 메모(ISO 시각). 서버는 판단에 쓰지 않습니다.
+- `helperToken`(v39, I열) — 대리인 전용 링크(`helper.html?k=<helperToken>`)의 토큰. 24~128자 URL-safe(영문·숫자·`-`·`_`)만 유효합니다. 머리글이 없으면 `permissionSheet_`가 I1에 자동으로 넣습니다(수동 헬퍼 `ensureHelperTokenHeader_`). `role=helper`·`active=1`·토큰 일치(상수 시간 비교)일 때만 인증하고, **`role=admin` 행의 토큰은 절대 허용하지 않습니다**. 시트에서 토큰을 지우거나 `active`를 `0`으로 바꾸면 즉시 차단됩니다. 토큰 값은 `whoami`·`list` 응답에 담지 않습니다.
+- `telegramChatId`(v39, 선택 열) — 머리글이 있으면 담당 대리인 행의 이 chat id로도 텔레그램 1:1 DM을 보냅니다. 공용 방(스크립트 속성 `TELEGRAM_CHAT_ID`)에는 개인 전용 링크(`?k=`)를 절대 넣지 않고, 1:1 DM에만 그 대리인의 `helperToken` 링크를 넣습니다.
 
 **대리인 추가 방법 (개인 이메일을 저장소·코드·문서에 적지 않습니다)**
 
@@ -68,6 +70,23 @@
 - `updatedAt` — 마지막 구독 갱신 시각(ms). 같은 `email + endpoint`는 새 행을 만들지 않고 키·시각만 덮어쓴다(upsert). 한 계정당 최대 10대 기기, 전체 2,000행 상한.
 - 발송 실패해도 `add` 응답은 절대 실패하지 않는다. Worker가 돌려준 `expiredEndpoints`(HTTP 404/410)는 `푸시구독` 탭에서 자동 삭제한다.
 
+## 대리인 전용 링크 (`?k=helperToken`)와 텔레그램 봇 알림 (v39)
+
+**전용 링크** — 대리인에게 `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` 를 1:1로 보내면 Google 로그인 없이 바로 보드가 열립니다(1초 즉시 진입).
+
+- 허용 액션: `whoami` · `list`(본인 담당 `regions` + `radiusKm` 반경 내 요청만) · `status`(담당 요청만) · `push_subscribe`/`push_unsubscribe`. **`delete`·`helper_token` 등 관리자 전용 액션은 무조건 `forbidden_role`**입니다.
+- 인증 문맥은 항상 `role:'agent'` + `via:'helperToken'`이며 이메일·이름·지역·반경만 돌려줍니다(토큰 값 없음). 무효·만료·비활성 토큰은 `unauthorized`이고 `helper.html`은 `접근 권한이 없거나 만료된 전용 링크입니다.`를 보여 줍니다.
+- 발급: 관리자 보드(`대리인 · 지역` 탭)의 **`전용 링크 발급`** 버튼 → `POST api/helper_link` → Apps Script `{action:"helper_token", adminKey}`. 또는 Apps Script 편집기에서 `generateHelperToken('이메일')` (재발급은 두 번째 인자 `true`) · 폐기는 `revokeHelperToken('이메일')` · 현황은 `helperTokenStatus()`.
+- API: `{ action:"helper_token", id_token|adminKey, email, rotate? }` → `{ ok:true, email, token, rotated, link }` (관리자 전용) · `{ action:"helper_token_revoke", id_token|adminKey, email }` → `{ ok:true, revoked:true }`.
+- `helper.html`은 URL에 `?k=`가 없으면 기존 Google 로그인 화면 그대로이고, `?k=`가 있으면 Google 로그인 UI 없이 토큰 모드로 동작합니다(상단 배지 `대리인 전용 링크 · 이름`, 로그아웃 버튼 숨김, `알림 켜기`도 `helperToken`으로 구독). 토큰은 페이지 메모리에만 두고 저장소에 남기지 않습니다.
+
+**텔레그램 봇 알림** — `add` 완료 시 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 **모두 있을 때만** Telegram Bot API `sendMessage`를 호출합니다. 하나라도 비어 있으면 조용히 스킵(no-op)입니다.
+
+- 메시지(HTML): `<b>[새 바로구매 요청] {지역}</b>` · `상품:` · `가격:` · `구매코드:` · `담당: {대리인 이름} · {거리}km`(없으면 `미배정 (관리자 확인)`). 모든 값은 HTML 이스케이프합니다.
+- 인라인 버튼: **`당근 상품 열기`**(유효한 `https://` 상품 링크가 있을 때만) · **`대리인 보드 열기`**(`HELPER_URL` 고정 — 공용 방에는 `helperToken`이 든 URL을 절대 넣지 않음).
+- 발송 실패(네트워크·HTTP 4xx/5xx)는 모두 try/catch로 막아 `add` 응답에 영향을 주지 않습니다. 봇 토큰은 스크립트 속성에만 있고 로그·응답에 남기지 않습니다.
+- 설정 후 편집기에서 `testTelegramNotify()`를 한 번 실행하면 테스트 메시지가 갑니다(`telegram_sent` / `telegram_not_configured` 반환).
+
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
 - `add`(구매자 요청 등록)만 공개입니다. `whoami`·`list`·`status`·`delete`는 **Google Sign-In ID 토큰(`id_token`)** 이 필요합니다.
@@ -82,6 +101,7 @@
   - `MINIAPP_ADMIN_KEY` — v16 미니앱(피클) 관리자 전용 키(24자 이상 랜덤 문자열). 값은 저장소·문서·코드에 적지 않고 스크립트 속성에만 둡니다.
   - `PUSH_SHARED_SECRET` — v38 Apps Script → Cloudflare Worker `POST /push/send` 호출에 쓰는 공유 기밀(`X-Push-Secret` 헤더). 값은 스크립트 속성과 Worker Secret에만 둡니다.
   - `VAPID_PUBLIC_KEY` — v38 공개 VAPID Public Key(P-256 uncompressed point, base64url 87자). `push_config`로 이 값만 공개로 내려줍니다. `VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`는 Worker Secret에만 둡니다(Apps Script에는 두지 않음).
+  - `TELEGRAM_BOT_TOKEN` · `TELEGRAM_CHAT_ID` — v39 텔레그램 봇 알림(BotFather 토큰, 단톡방/채팅 id). 둘 다 있어야만 발송하고 빈 값이면 no-op입니다. 저장소·문서에 값은 적지 않습니다.
 - 공개 `helper.html`/`shared.js`에는 **OAuth 웹 클라이언트 ID**(공개 식별자)만 들어 있습니다. 클라이언트 보안 비밀번호·허용 이메일·개인 메일 주소는 저장소에 넣지 않습니다.
 
 ## API
@@ -123,6 +143,8 @@
 
 **GET** `?action=push_config[&callback=fn]` (v38 · 공개 · VAPID Public Key만)
 
+**v39 추가** — `helperToken`을 `id_token` 자리에 넣어 `whoami`·`list`·`status`·`push_subscribe`·`push_unsubscribe`를 부를 수 있습니다(GET `list`는 `?action=list&helperToken=…`). `DELETE`·`helper_token`은 `forbidden_role`. 예: `{ "action":"whoami", "helperToken":"<24자 이상>" }` → `{ ok:true, email, role:"agent", name, regions, radiusKm, via:"helperToken" }`
+
 - `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
 - 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
 
@@ -133,7 +155,7 @@
 
 ## 새 요청 알림 — v35.1 카톡·메일 제거 → v38 웹 푸시(대리인)
 
-v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제거했습니다(`notifyNew_`·`MailApp`·카카오 메모 발송 코드와 스크립트 속성 `NOTIFY_TO`·`KAKAO_*`는 쓰지 않음). v38부터는 `action:"add"` 완료 시 담당 대리인·관리자에게 **웹 푸시**만 보냅니다: `pushRecipientEmails_`(권한 탭 active=1 + 부트스트랩 관리자, admin은 전체 · agent는 `matchesRegions_` 반경 8km/문자열 매칭) → `푸시구독` 탭에서 구독 조회 → Cloudflare Worker `POST /push/send`에 `X-Push-Secret` + `{ subscriptions, payload:{ title, body, url, tag } }` 전송(`muteHttpExceptions: true`, 실패해도 `add`는 그대로 성공). 만료 구독(`expiredEndpoints`)은 자동 정리합니다.
+v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제거했습니다(`notifyNew_`·`MailApp`·카카오 메모 발송 코드와 스크립트 속성 `NOTIFY_TO`·`KAKAO_*`는 쓰지 않음). v38부터는 `action:"add"` 완료 시 담당 대리인·관리자에게 **웹 푸시**를 보내고, v39부터는 같은 시점에 **텔레그램 봇 알림**도 보냅니다(설정 시): `pushRecipientEmails_`(권한 탭 active=1 + 부트스트랩 관리자, admin은 전체 · agent는 `matchesRegions_` 반경 8km/문자열 매칭) → `푸시구독` 탭에서 구독 조회 → Cloudflare Worker `POST /push/send`에 `X-Push-Secret` + `{ subscriptions, payload:{ title, body, url, tag } }` 전송(`muteHttpExceptions: true`, 실패해도 `add`는 그대로 성공). 만료 구독(`expiredEndpoints`)은 자동 정리합니다. 텔레그램은 `notifyTelegram_` → `findAssignedHelper_`(담당 대리인 이름·거리) → `telegramTargets_` → `sendTelegramMessage_` 순서입니다.
 
 ## 안전장치 (Code.gs)
 
@@ -150,6 +172,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 - **v32 구매자 실시간 상태·전용 조회 링크**: 요청을 저장할 때 `Dgr.generateViewToken()`(crypto.getRandomValues, 24~32자)으로 만든 `viewToken`을 항목(`dgr_item_<id>`)에 함께 저장하고 `add`로 보냅니다(응답의 `viewToken`이 다르면 그 값으로 맞춤). 구매자 페이지는 `list`를 부르지 않고, `viewToken`이 있는 `내 요청`(대기·문의 중, 또는 최근 1시간 내 바뀐 최종 상태)을 화면이 보일 때만 10초마다 `status_one`으로 최대 5건까지 확인해 상태 배지를 바로 갱신합니다. `대기`/`문의 중` → `opened`가 되면 토스트 `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [XXXX]를 보내 주세요`와 초록 강조가 뜹니다. 발급 배너의 `조회 링크 복사`는 `https://junghan1121.github.io/danggeun-buy-code/?t=<viewToken>`을 클립보드에 복사합니다. 이 링크로 열면(localStorage가 비어 있어도) 맨 위 `내 요청 상태` 카드가 `status_one`으로 그 요청 1건만 보여 주고 10초마다 자동 확인하며, 토큰이 잘못됐거나 삭제된 요청이면 `요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.`를 보여 줍니다.
 - **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인(v28·v29): Google Identity Services(`https://accounts.google.com/gsi/client`)의 `Google 계정으로 로그인` 버튼으로 로그인하고, 받은 ID 토큰을 `whoami` → `list`로 서버 확인한 뒤에만 보드를 엽니다. 확인 전에는 요청 카드·시트 데이터를 그리지 않습니다. ID 토큰은 `sessionStorage`(`dgr_google_id_token`)에만 보관하며(탭을 닫으면 사라짐) 만료되면 `로그인이 만료됐어요. 다시 로그인해 주세요.` 안내와 함께 잠금 화면으로 돌아갑니다. `forbidden_email`이면 `접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.` + `다른 계정으로 로그인` 버튼, 헤더의 계정 버튼(`로컬파트 · 로그아웃`)으로 로그아웃합니다.
+  - **v39 전용 링크 모드**: URL에 `?k=<helperToken>`이 있으면 Google 로그인 없이 `helperWhoami` → `syncPull`로 바로 엽니다. 상단 배지 는 `대리인 전용 링크 · 이름`, 로그아웃 버튼은 숨기고, 무효 토큰이면 `접근 권한이 없거나 만료된 전용 링크입니다.` + `Google 로그인으로 열기` 링크를 보여 줍니다. `shared.js`의 `setHelperToken`으로 모드를 켜면 `syncPull`·`pushStatus`·`flushPending`이 `id_token` 대신 `helperToken`을 보내고 `pushDelete`는 `forbidden_role`로 막습니다.
   - **v17 웹 푸시**: 로그인 후 상단에 작은 **`🔔 알림 켜기` / `🔔 알림 켜짐`** 버튼이 보입니다. 누르면 `manifest.json`·`sw.js` 서비스 워커를 등록하고 `push_config`의 공개키로 `pushManager.subscribe()` → `push_subscribe`로 구독을 저장합니다. 끌 때는 `push_unsubscribe` + `subscription.unsubscribe()`입니다. 아이폰 사파리 탭처럼 홈 화면 추가 전에는 `아이폰은 공유 → 홈 화면에 추가 후 켜 주세요.` 1줄 안내만 보여 줍니다. `sw.js`는 `push` 이벤트의 JSON(`title`·`body`·`url`·`tag`)으로 알림을 띄우고, 누르면 `helper.html` 탭을 포커스/열기만 합니다(캐시·오프라인 fetch 없음).
   - **v29 화면**: `whoami` 응답의 `{ email, role, name, regions }`을 메모리에만 두고 화면을 가릅니다. `admin`은 `관리자` 배지 + 전체 보드(삭제·`👥 대리인 관리`·`배정 가능` 칩·카톡 전달·상태/사유·구매자 안내). `agent`는 `대리인` 배지 + `담당 지역: …` pill + 보드에서 **`이 요청 삭제`·`👥 대리인 관리` 패널·`배정 가능` 칩을 숨기고**, 담당 지역과 일치하는 요청만 표시합니다(`Dgr.matchesRegions` — 서버 규칙의 화면용 사본). 담당 지역에 요청이 없으면 `아직 …에 들어온 요청이 없어요.` 빈 화면을 보여 줍니다. `forbidden_role`·`forbidden_region` 응답은 안내 문구를 띄우고 기기 값을 서버 값으로 되돌립니다.
   - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.

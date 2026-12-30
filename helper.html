@@ -275,6 +275,7 @@
   }
   .role-badge[data-role="admin"] { background: var(--blue-bg); color: var(--blue); }
   .role-badge[data-role="agent"] { background: var(--green-bg); color: var(--green); }
+  .role-badge[data-role="link"] { background: var(--green-bg); color: var(--green); }
   .region-pill {
     display: inline-flex;
     align-items: center;
@@ -331,6 +332,8 @@
   }
   .lock-submit:active { transform: scale(.98); }
   .lock-submit:disabled { opacity: .55; cursor: default; }
+  /* v39: 전용 링크 모드 — Google 로그인으로 돌아가는 보조 링크 버튼 */
+  .lock-alt { display: block; box-sizing: border-box; line-height: 50px; text-decoration: none; }
 
   /* Cards */
   .card {
@@ -1217,6 +1220,7 @@
       <p class="lock-error hidden" id="lock-error" role="alert"></p>
       <button type="button" class="lock-submit hidden" id="google-switch">다른 계정으로 로그인</button>
       <button type="button" class="lock-submit hidden" id="google-retry">다시 시도</button>
+      <a class="lock-submit lock-alt hidden" id="lock-alt-login" href="./helper.html">Google 로그인으로 열기</a>
     </div>
   </section>
 
@@ -1294,13 +1298,26 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261226-32"></script>
+<script src="shared.js?v=20261230-39"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
   const $ = (id) => document.getElementById(id);
 
   Dgr.initTheme();
+
+  /* =====================================================================
+     v39: 대리인별 전용 링크(?k=<helperToken>) 모드
+     - URL에 k 가 있으면 Google 로그인 없이 그 토큰으로 whoami → list (1초 즉시 진입).
+     - 토큰은 이 페이지 메모리(Dgr.setHelperToken)에만 두고 저장소에는 남기지 않는다.
+     - ?k= 가 없으면 기존 Google 로그인 화면 그대로.
+     ===================================================================== */
+  const LINK_TOKEN = (() => {
+    try { return String(new URLSearchParams(location.search).get("k") || "").trim(); } catch { return ""; }
+  })();
+  const LINK_MODE = !!LINK_TOKEN;
+  const LINK_INVALID_MSG = "접근 권한이 없거나 만료된 전용 링크입니다.";
+  const LINK_LOAD_FAIL_MSG = "전용 링크를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
   /* =====================================================================
      v28: Google 로그인 + 허용 이메일 명단 (관리자 PIN 인증 제거)
@@ -1328,6 +1345,7 @@
   const lockHintEl = $("lock-hint");
   const googleSwitchEl = $("google-switch");
   const googleRetryEl = $("google-retry");
+  const altLoginEl = $("lock-alt-login");
   const logoutBtnEl = $("btn-logout");
   const accountEmailEl = $("account-email");
   const roleBadgeEl = $("role-badge");
@@ -1351,7 +1369,8 @@
     logoutBtnEl.classList.remove("hidden");
   }
 
-  /* v29: whoami 응답 { email, role, name, regions } → 메모리 권한 문맥. role 이 없으면 최소 권한(agent)으로 본다. */
+  /* v29: whoami 응답 { email, role, name, regions } → 메모리 권한 문맥. role 이 없으면 최소 권한(agent)으로 본다.
+     v39: 전용 링크 모드(viaLink)에서는 배지에 '대리인 전용 링크 · [이름]'을 보이고 로그아웃 버튼을 숨긴다. */
   function setAuthFromWho(who, token) {
     const w = who || {};
     const email = String(w.email || Dgr.getTokenEmail(token) || "").toLowerCase();
@@ -1360,8 +1379,8 @@
     if (role === "admin") regions = ["*"];
     else if (Array.isArray(w.regions)) regions = w.regions.map(r => String(r)).filter(Boolean);
     else if (typeof w.regions === "string") regions = w.regions.split(",").map(r => r.trim()).filter(Boolean);
-    auth = { email: email, role: role, name: String(w.name || (role === "admin" ? "관리자" : "대리인")), regions: regions };
-    signedEmail = email;
+    auth = { email: email, role: role, name: String(w.name || (role === "admin" ? "관리자" : "대리인")), regions: regions, viaLink: LINK_MODE };
+    signedEmail = LINK_MODE ? "" : email;
     return auth;
   }
   function isAdminRole() { return !!(auth && auth.role === "admin"); }
@@ -1376,9 +1395,16 @@
     if (roleBadgeEl) {
       roleBadgeEl.classList.toggle("hidden", !auth);
       if (auth) {
-        roleBadgeEl.textContent = admin ? "관리자" : "대리인";
-        roleBadgeEl.dataset.role = admin ? "admin" : "agent";
-        roleBadgeEl.title = auth.name || "";
+        if (LINK_MODE) {
+          /* v39: 전용 링크 진입 — "대리인 전용 링크 · [이름]" 배지 */
+          roleBadgeEl.textContent = "대리인 전용 링크 · " + (auth.name || "대리인");
+          roleBadgeEl.dataset.role = "link";
+          roleBadgeEl.title = "대리인 전용 링크로 접속했어요";
+        } else {
+          roleBadgeEl.textContent = admin ? "관리자" : "대리인";
+          roleBadgeEl.dataset.role = admin ? "admin" : "agent";
+          roleBadgeEl.title = auth.name || "";
+        }
       }
     }
     if (regionPillEl) {
@@ -1392,7 +1418,8 @@
     }
   }
 
-  /* 잠금 화면 표시. opts.busy=true면 계정 확인 중(버튼 숨김 + '확인 중…'), opts.retry/switch면 해당 버튼 표시. */
+  /* 잠금 화면 표시. opts.busy=true면 계정 확인 중(버튼 숨김 + '확인 중…'), opts.retry/switch면 해당 버튼 표시.
+     v39: LINK_MODE 에서는 Google 로그인 UI 대신 전용 링크 안내만 보이고, opts.altLogin 이면 Google 로그인 링크를 보인다. */
   function showLockScreen(opts) {
     const busy = !!(opts && opts.busy);
     const showRetry = !!(opts && opts.retry);
@@ -1404,11 +1431,15 @@
       lockScreenEl.classList.remove("hidden");
       lockScreenEl.setAttribute("aria-busy", busy ? "true" : "false");
     }
-    if (lockDescEl) lockDescEl.textContent = busy ? "계정을 확인하고 있어요." : "허용된 Google 계정으로 로그인해 주세요.";
-    if (googleSlotEl) googleSlotEl.classList.toggle("hidden", busy || !googleReady);
-    if (lockHintEl) lockHintEl.classList.toggle("hidden", busy);
+    if (lockDescEl) {
+      if (LINK_MODE) lockDescEl.textContent = busy ? "전용 링크를 확인하고 있어요." : LINK_INVALID_MSG;
+      else lockDescEl.textContent = busy ? "계정을 확인하고 있어요." : "허용된 Google 계정으로 로그인해 주세요.";
+    }
+    if (googleSlotEl) googleSlotEl.classList.toggle("hidden", LINK_MODE || busy || !googleReady);
+    if (lockHintEl) lockHintEl.classList.toggle("hidden", LINK_MODE || busy);
     if (googleRetryEl) googleRetryEl.classList.toggle("hidden", !showRetry);
-    if (googleSwitchEl) googleSwitchEl.classList.toggle("hidden", !showSwitch);
+    if (googleSwitchEl) googleSwitchEl.classList.toggle("hidden", LINK_MODE || !showSwitch);
+    if (altLoginEl) altLoginEl.classList.toggle("hidden", !(LINK_MODE && opts && opts.altLogin));
     if (lockErrorEl && busy) lockErrorEl.classList.add("hidden");
     else if (lockErrorEl) lockErrorEl.classList.toggle("hidden", !lockErrorEl.textContent);
   }
@@ -1425,6 +1456,7 @@
   /* 로그아웃 — 토큰을 지우고 잠금 화면으로. 보드에 그려 둔 카드·건수도 바로 비운다. */
   function lockNow(message) {
     Dgr.clearIdToken();
+    if (LINK_MODE) Dgr.clearHelperToken();
     disableGoogleAutoSelect();
     const list = $("request-list");
     if (list) list.innerHTML = "";
@@ -1572,7 +1604,7 @@
 
   /* 상태·삭제 전송 결과 — unauthorized·forbidden_email 이면 자동 로그아웃, 권한·지역 거절은 안내 + 되돌림 */
   function onPushResult(res, failMsg, itemId) {
-    if (res && res.error === "unauthorized") { lockNow(EXPIRED_MSG); return; }
+    if (res && res.error === "unauthorized") { lockNow(LINK_MODE ? LINK_INVALID_MSG : EXPIRED_MSG); setLockScreenForFailure(); return; }
     if (res && res.error === "forbidden_email") { lockNow(FORBIDDEN_MSG); return; }
     if (res && res.error === "forbidden_role") {
       Dgr.showToast("관리자만 할 수 있는 작업이에요");
@@ -1595,6 +1627,48 @@
     Dgr.storageRemove(Dgr.PREFIX + itemId);
     Dgr.storageRemove(Dgr.DELETED_PREFIX + itemId);
     Dgr.syncPull().then(r => { if (r && r.ok) renderBoard(); }).catch(() => {});
+  }
+
+  /* v39: 전용 링크 토큰이 거절됐을 때 잠금 화면에 만료 안내와 Google 로그인 보조 링크를 보여 준다. */
+  function setLockScreenForFailure() {
+    if (!LINK_MODE) return;
+    showLockScreen({ retry: true, altLogin: true });
+    setLockError(LINK_INVALID_MSG);
+  }
+
+  /* v39: 전용 링크(?k=) 진입 — Google 로그인 없이 helperToken 으로 whoami → list 후 바로 보드를 연다. */
+  async function verifyLinkToken() {
+    if (authBusy) return;
+    authBusy = true;
+    showLockScreen({ busy: true });
+    setLockError("");
+    try {
+      Dgr.setHelperToken(LINK_TOKEN);
+      const who = await Dgr.helperWhoami(LINK_TOKEN);
+      if (who && who.ok) {
+        setAuthFromWho(who, "");
+        const res = await Dgr.syncPull();
+        if (res && res.ok) {
+          showBoard();
+          finishUnlock(res);
+          return;
+        }
+        if (res && res.error === "unauthorized") {
+          Dgr.clearHelperToken();
+          showLockScreen({ retry: true, altLogin: true });
+          setLockError(LINK_INVALID_MSG);
+          return;
+        }
+        showLockScreen({ retry: true });
+        setLockError("시트에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+      Dgr.clearHelperToken();
+      showLockScreen({ retry: true, altLogin: true });
+      setLockError(who && who.error === "unauthorized" ? LINK_INVALID_MSG : LINK_LOAD_FAIL_MSG);
+    } finally {
+      authBusy = false;
+    }
   }
 
   /* ---------- Google Identity Services ---------- */
@@ -1679,7 +1753,7 @@
   async function runSync(manual) {
     if (!unlocked) return;
     if (syncBusy) return;
-    if (!Dgr.isTokenFresh()) { lockNow(EXPIRED_MSG); return; }
+    if (!LINK_MODE && !Dgr.isTokenFresh()) { lockNow(EXPIRED_MSG); return; }
     syncBusy = true;
     const btn = $("btn-sync");
     if (btn) btn.disabled = true;
@@ -1689,7 +1763,8 @@
       const res = await Dgr.syncPull();
       lastPullAt = Date.now();
       if (res && res.error === "unauthorized") {
-        lockNow(EXPIRED_MSG);
+        lockNow(LINK_MODE ? LINK_INVALID_MSG : EXPIRED_MSG);
+        setLockScreenForFailure();
         return;
       }
       if (res && res.error === "forbidden_email") {
@@ -2829,9 +2904,18 @@
     };
   }
   function pushTokenOrLock() {
+    /* v39: 전용 링크 모드는 id_token 대신 helperToken 으로 구독·해제한다. */
+    if (LINK_MODE) {
+      const k = Dgr.getHelperToken();
+      if (!k) { lockNow(LINK_INVALID_MSG); return ""; }
+      return k;
+    }
     const token = Dgr.getIdToken();
     if (!token || !Dgr.isTokenFresh(token)) { lockNow(EXPIRED_MSG); return ""; }
     return token;
+  }
+  function pushAuthFields(token) {
+    return LINK_MODE ? { helperToken: Dgr.getHelperToken() } : { id_token: token };
   }
 
   async function refreshPushUi() {
@@ -2855,10 +2939,18 @@
         pushSubscribed = true;
         renderPushButton();
         // 로그인한 계정·기기 구독이 서버에 남아 있도록 조용히 upsert (이미 있으면 키만 갱신)
-        const token = Dgr.getIdToken();
-        if (token && Dgr.isTokenFresh(token)) {
-          const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
-          if (res && res.ok) { setPushHint(""); return; }
+        if (LINK_MODE) {
+          const k = Dgr.getHelperToken();
+          if (k) {
+            const res = await pushApi({ action: "push_subscribe", helperToken: k, subscription: await subscribePayloadFrom(sub) });
+            if (res && res.ok) { setPushHint(""); return; }
+          }
+        } else {
+          const token = Dgr.getIdToken();
+          if (token && Dgr.isTokenFresh(token)) {
+            const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
+            if (res && res.ok) { setPushHint(""); return; }
+          }
         }
         setPushHint("");
         return;
@@ -2888,7 +2980,7 @@
     if (!sub) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
     }
-    const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
+    const res = await pushApi(Object.assign({ action: "push_subscribe", subscription: await subscribePayloadFrom(sub) }, pushAuthFields(token)));
     if (res && res.ok) {
       pushSubscribed = true;
       renderPushButton();
@@ -2896,19 +2988,21 @@
       Dgr.showToast("새 요청이 오면 알림으로 알려드릴게요");
       return;
     }
-    if (res && res.error === "unauthorized") { lockNow(EXPIRED_MSG); return; }
+    if (res && res.error === "unauthorized") { lockNow(LINK_MODE ? LINK_INVALID_MSG : EXPIRED_MSG); setLockScreenForFailure(); return; }
     if (res && res.error === "forbidden_email") { lockNow(FORBIDDEN_MSG); return; }
     setPushHint("알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
   async function turnOffPush() {
-    const token = Dgr.getIdToken();
+    const token = LINK_MODE ? Dgr.getHelperToken() : Dgr.getIdToken();
     try {
       const reg = await ensureSwRegistration();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
         const payload = await subscribePayloadFrom(sub);
-        if (token && Dgr.isTokenFresh(token)) {
+        if (LINK_MODE) {
+          if (token) await pushApi(Object.assign({ action: "push_unsubscribe", endpoint: payload.endpoint }, pushAuthFields(token)));
+        } else if (token && Dgr.isTokenFresh(token)) {
           await pushApi({ action: "push_unsubscribe", id_token: token, endpoint: payload.endpoint });
         }
         await sub.unsubscribe();
@@ -2980,6 +3074,7 @@
   if (googleRetryEl) {
     googleRetryEl.addEventListener("click", () => {
       setLockError("");
+      if (LINK_MODE) { verifyLinkToken(); return; }
       if (!googleReady) { showLockScreen({ busy: true }); initGoogleAuth(); return; }
       if (Dgr.getIdToken() && Dgr.isTokenFresh()) { verifySavedToken(); return; }
       showLockScreen();
@@ -2999,9 +3094,13 @@
     if (unlocked && !document.hidden && Date.now() - lastPullAt > 10000) runSync(false);
   });
 
-  /* 초기 진입 — 세션에 남은 Google ID 토큰이 있으면 서버 확인(verifySavedToken)부터,
-     없으면 Google 로그인 화면부터. 어느 경우에도 서버 확인 전에는 카드를 그리지 않는다. */
-  if (Dgr.getIdToken() && Dgr.isTokenFresh()) {
+  /* 초기 진입 — v39: URL에 ?k= 가 있으면 Google 로그인 없이 전용 링크로 바로 확인(verifyLinkToken).
+     아니면 세션에 남은 Google ID 토큰이 있으면 서버 확인(verifySavedToken)부터, 없으면 Google 로그인 화면부터.
+     어느 경우에도 서버 확인 전에는 카드를 그리지 않는다. */
+  if (LINK_MODE) {
+    showLockScreen({ busy: true });
+    verifyLinkToken();
+  } else if (Dgr.getIdToken() && Dgr.isTokenFresh()) {
     showLockScreen({ busy: true });
     initGoogleAuth();
     verifySavedToken();

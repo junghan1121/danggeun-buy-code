@@ -63,6 +63,17 @@
  *        만료 구독(404/410)은 푸시구독 탭에서 자동 정리한다.
  *        발송 실패는 add 응답에 절대 영향을 주지 않는다(모두 try/catch).
  *      - 비밀값(PUSH_SHARED_SECRET, VAPID_PRIVATE_KEY)은 스크립트 속성/Worker Secret에만 저장한다.
+ * v39 (배포 v18): 대리인별 전용 링크(?k=helperToken) + 텔레그램 봇 새 요청 알림
+ *      - 시트 `권한` 탭 I열 helperToken(24자 이상 URL-safe)을 자동 보장하고, helperToken 이 오면
+ *        role=helper · active=1 · 토큰 일치(상수 시간 비교)일 때만 그 대리인으로 인증한다(role=admin 행 토큰은 절대 거부).
+ *        허용 액션: whoami · list(담당 regions+radiusKm 만) · status(담당 요청만) · push_subscribe/push_unsubscribe.
+ *        delete · helper_token 같은 관리자 전용 액션은 무조건 forbidden_role.
+ *      - helperToken 은 응답(whoami·list)에 절대 담지 않는다. 시트에서 지우거나 active=0 이면 즉시 차단.
+ *      - add 완료 시 스크립트 속성 TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID 가 모두 있으면 텔레그램 봇 sendMessage 로
+ *        [새 바로구매 요청] 알림(인라인 버튼: 당근 상품 열기 · 대리인 보드 열기)을 보낸다. 미설정이면 조용히 스킵(no-op).
+ *        공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
+ *      - 관리자 전용 액션 helper_token / helper_token_revoke (Google 관리자 또는 adminKey)
+ *        · 편집기 수동 함수 generateHelperToken · revokeHelperToken · testTelegramNotify.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -97,6 +108,13 @@ var VAPID_PUBLIC_KEY_PROP = 'VAPID_PUBLIC_KEY';     /* 공개 VAPID Public Key(�
 var PUSH_WORKER_URL = 'https://danggeun-meta-proxy.faction-ami.workers.dev/push/send';
 var PUSH_MAX_PER_EMAIL = 10;
 var PUSH_MAX_ROWS = 2000;
+/* v39 (배포 v18): 대리인별 전용 링크(?k=helperToken) + 텔레그램 봇 알림 */
+var PERM_HELPER_TOKEN_COL = 9; /* 권한 I열 */
+var PERM_HELPER_TOKEN_HEADER = 'helperToken';
+var HELPER_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
+var TELEGRAM_BOT_TOKEN_PROP = 'TELEGRAM_BOT_TOKEN'; /* 스크립트 속성에만 저장 — 비어 있으면 알림은 조용히 스킵 */
+var TELEGRAM_CHAT_ID_PROP = 'TELEGRAM_CHAT_ID';     /* 스크립트 속성에만 저장 */
+var TELEGRAM_API_BASE = 'https://api.telegram.org/bot';
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -608,6 +626,8 @@ function permissionSheet_(createIfMissing) {
     sh.getRange(1, 1, 1, PERM_HEADERS.length).setValues([PERM_HEADERS]);
     sh.setFrozenRows(1);
   }
+  /* v39: I열(9열) helperToken 머리글을 보장한다(없을 때만 쓴다 — K:L열 입력 가이드 박스는 건드리지 않음). */
+  ensureHelperTokenHeader_(sh);
   return sh;
 }
 
@@ -615,6 +635,197 @@ function permissionSheet_(createIfMissing) {
 function ensurePermissionSheet() {
   var sh = permissionSheet_(true);
   return sh.getName();
+}
+
+/* v39: 권한 탭 머리글 이름 정규화(공백 제거·소문자). */
+function permHeaderKey_(v) {
+  return String(v == null ? '' : v).replace(/\s+/g, '').trim().toLowerCase();
+}
+
+/* v39: 권한 탭 머리글에서 helperToken 열(1-based)을 찾는다. 없으면 0. */
+function helperTokenColInHeader_(header) {
+  var list = header || [];
+  for (var c = 0; c < list.length; c++) {
+    var h = permHeaderKey_(list[c]);
+    if (h === 'helpertoken' || h === 'helper_token' || h === '전용토큰' || h === '전용링크토큰' || h === '전용링크') return c + 1;
+  }
+  return 0;
+}
+
+/* v39: `권한` 탭 I열(9열)에 helperToken 머리글을 보장한다. 이미 머리글이 있으면 그 열 번호를 돌려준다. */
+function ensureHelperTokenHeader_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var col = helperTokenColInHeader_(header);
+  if (col) return col;
+  sh.getRange(1, PERM_HELPER_TOKEN_COL).setValue(PERM_HELPER_TOKEN_HEADER);
+  return PERM_HELPER_TOKEN_COL;
+}
+
+/* v39: helperToken 형식 검증 — 24~128자 URL-safe(영문·숫자·-·_). 안 맞으면 ''. */
+function validHelperToken_(v) {
+  var s = String(v == null ? '' : v).trim();
+  return HELPER_TOKEN_RE.test(s) ? s : '';
+}
+
+/* v39: 권한 탭 한 행이 전용 링크 토큰 인증을 받을 수 있는 대리인 행인지.
+   - role 은 정확히 helper 여야 한다 — admin 행에 토큰이 적혀 있어도 절대 허용하지 않는다.
+   - active 활성 + helperToken 이 유효한 형식이어야 한다. */
+function isHelperTokenRow_(row) {
+  if (!row) return false;
+  var role = String(row[1] == null ? '' : row[1]).trim().toLowerCase();
+  if (role !== 'helper') return false;
+  if (!isActiveFlag_(row[4])) return false;
+  return !!validHelperToken_(row[7]);
+}
+
+/* v39: (순수) helperToken + 권한 탭 행들 → 권한 문맥.
+   - 일치하는 활성 helper 행이 있을 때만 허용하고, 행마다 상수 시간 비교(constantTimeEquals_)로 본다.
+   - 어느 경우에도 role 은 'agent'(대리인)로만 돌려주고 via:'helperToken' 을 붙인다(delete 등 관리자 전용 차단).
+   - 응답 문맥에 토큰 값은 절대 담지 않는다. */
+function resolveHelperTokenAuth_(token, rows) {
+  var provided = validHelperToken_(token);
+  if (!provided) return { ok: false, error: 'unauthorized' };
+  var list = rows || [];
+  var hit = null;
+  for (var i = 0; i < list.length; i++) {
+    var row = list[i];
+    if (!isHelperTokenRow_(row)) continue;
+    var stored = validHelperToken_(row[7]);
+    if (!stored) continue;
+    if (constantTimeEquals_(provided, stored) && !hit) hit = row;
+  }
+  if (!hit) return { ok: false, error: 'unauthorized' };
+  var a = permissionRowToAuth_(hit[0], hit);
+  if (!a || !a.active) return { ok: false, error: 'unauthorized' };
+  return {
+    ok: true,
+    email: normEmail_(hit[0]),
+    role: 'agent',
+    name: a.name,
+    regions: a.regions,
+    radiusKm: a.radiusKm,
+    via: 'helperToken'
+  };
+}
+
+/* v39: helperToken → 권한 문맥(시트 조회 포함). */
+function getAuthContextByHelperToken_(token) {
+  return resolveHelperTokenAuth_(token, readPermissionRows_());
+}
+
+/* v39: 새 helperToken 생성 — UUID(하이픈 제거) 2개를 이어 붙인 40자 hex(랜덤 122비트 이상). */
+function newHelperToken_() {
+  var t = '';
+  for (var i = 0; i < 5; i++) {
+    t = String(Utilities.getUuid()).replace(/-/g, '') + String(Utilities.getUuid()).replace(/-/g, '').slice(0, 8);
+    if (HELPER_TOKEN_RE.test(t)) return t;
+  }
+  return t;
+}
+
+/* v39: 관리자 전용 — `권한` 탭에서 대리인(role=helper) 행의 전용 링크 토큰을 발급한다.
+   - 이미 유효한 토큰이 있으면 그대로 돌려주고(rotate=true 일 때만 새로 발급), 없으면 새로 만든다.
+   - role=admin 행·없는 이메일은 거절한다. 토큰은 관리자 응답에만 담는다. */
+function issueHelperToken_(email, rotate) {
+  var target = normEmail_(email);
+  if (!target) return { ok: false, error: 'invalid_email' };
+  var sh = permissionSheet_(true);
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var tokenCol = helperTokenColInHeader_(header) || PERM_HELPER_TOKEN_COL;
+  var maxCol = Math.max(lastCol, tokenCol);
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: false, error: 'not_found' };
+  var values = sh.getRange(2, 1, last - 1, maxCol).getValues();
+  var helperRow = -1;
+  var helperTok = '';
+  var otherRow = -1;
+  var otherRole = '';
+  var otherTok = '';
+  var taken = [];
+  for (var i = 0; i < values.length; i++) {
+    var tk = validHelperToken_(plain_(values[i][tokenCol - 1]));
+    if (tk) taken.push(tk);
+    if (normEmail_(plain_(values[i][0])) !== target) continue;
+    var rRole = String(values[i][1] == null ? '' : values[i][1]).trim().toLowerCase();
+    if (rRole === 'helper') {
+      if (helperRow < 0) { helperRow = i + 2; helperTok = tk; }
+    } else if (otherRow < 0) {
+      otherRow = i + 2;
+      otherRole = rRole;
+      otherTok = tk;
+    }
+  }
+  /* 같은 이메일에 helper 행이 있으면 그 행, 없으면 처음 만난 행(role=admin 등)을 돌려 not_helper 로 거절한다. */
+  var rowNum = helperRow > 0 ? helperRow : otherRow;
+  var role = helperRow > 0 ? 'helper' : otherRole;
+  var curToken = helperRow > 0 ? helperTok : otherTok;
+  if (rowNum < 0) return { ok: false, error: 'not_found' };
+  if (role !== 'helper') return { ok: false, error: 'not_helper' };
+  if (curToken && !(rotate === true)) return { ok: true, email: target, token: curToken, rotated: false, link: HELPER_URL + '?k=' + curToken };
+  var token = '';
+  for (var k = 0; k < 5; k++) {
+    token = newHelperToken_();
+    if (taken.indexOf(token) < 0) break;
+  }
+  sh.getRange(rowNum, tokenCol).setValue(cell_(token));
+  return { ok: true, email: target, token: token, rotated: true, link: HELPER_URL + '?k=' + token };
+}
+
+/* v39: 관리자 전용 — 대리인 행의 helperToken 을 지워 전용 링크를 즉시 차단한다. */
+function revokeHelperToken_(email) {
+  var target = normEmail_(email);
+  if (!target) return { ok: false, error: 'invalid_email' };
+  var sh = permissionSheet_(true);
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var tokenCol = helperTokenColInHeader_(header) || PERM_HELPER_TOKEN_COL;
+  var maxCol = Math.max(lastCol, tokenCol);
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: false, error: 'not_found' };
+  var values = sh.getRange(2, 1, last - 1, maxCol).getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (normEmail_(plain_(values[i][0])) !== target) continue;
+    if (String(values[i][1] == null ? '' : values[i][1]).trim().toLowerCase() !== 'helper') continue;
+    sh.getRange(i + 2, tokenCol).setValue('');
+    return { ok: true, email: target, revoked: true };
+  }
+  return { ok: false, error: 'not_found' };
+}
+
+/* v39: 편집기 수동 실행용 — 대리인 전용 링크 발급(rotate=true 면 기존 링크 폐기 후 재발급).
+   사용 예: generateHelperToken('helper@example.com')  →  'https://.../helper.html?k=<토큰>' 반환 */
+function generateHelperToken(email, rotate) {
+  var res = issueHelperToken_(email, rotate === true || String(rotate).toLowerCase() === 'true');
+  if (!res.ok) return 'error: ' + res.error;
+  return res.link;
+}
+
+/* v39: 편집기 수동 실행용 — 대리인 전용 링크 토큰 폐기. */
+function revokeHelperToken(email) {
+  var res = revokeHelperToken_(email);
+  return res.ok ? 'revoked: ' + res.email : 'error: ' + res.error;
+}
+
+/* v39: 편집기 수동 실행용 — 권한 탭 helperToken 현황(토큰 값은 앞 4자만 마스킹해 보여 준다). */
+function helperTokenStatus() {
+  ensureHelperTokenHeader_(permissionSheet_(true));
+  var rows = readPermissionRows_();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var role = String(rows[i][1] == null ? '' : rows[i][1]).trim().toLowerCase();
+    var tk = validHelperToken_(rows[i][7]);
+    out.push({
+      email: normEmail_(rows[i][0]),
+      role: role,
+      active: isActiveFlag_(rows[i][4]),
+      hasToken: !!tk,
+      tokenHint: tk ? tk.slice(0, 4) + '…' : '',
+      linkAllowed: isHelperTokenRow_(rows[i])
+    });
+  }
+  return JSON.stringify(out);
 }
 
 /* =====================================================================
@@ -860,6 +1071,190 @@ function notifyPush_(item) {
   }
 }
 
+/* =====================================================================
+   v39 (배포 v18): 텔레그램 봇 새 요청 알림
+   - 스크립트 속성 TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID 가 모두 있을 때만 발송한다(없으면 조용히 no-op).
+   - 공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다(대리인 보드 버튼은 HELPER_URL 고정).
+   - (확장) `권한` 탭에 telegramChatId 열이 있으면 담당 대리인 행의 그 chat id 로 1:1 DM 도 보낸다.
+     이때만 그 대리인의 helperToken 이 있으면 개인 전용 링크(?k=)를 쓸 수 있다.
+   ===================================================================== */
+
+/* v39: 텔레그램 HTML parse_mode 안전 이스케이프. */
+function escapeTelegramHtml_(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/* v39: 이 지역 담당 대리인 1명(활성 helper 중 담당 지역·반경 8km 일치, 가장 가까운 사람) — 알림 메시지의 '담당:' 줄용. */
+function findAssignedHelper_(toRegion) {
+  var rows = readPermissionRows_();
+  var best = null;
+  var itemCoord = findRegionCoord_(toRegion);
+  for (var i = 0; i < rows.length; i++) {
+    var em = normEmail_(rows[i][0]);
+    if (!em || !isActiveFlag_(rows[i][4])) continue;
+    var role = String(rows[i][1] == null ? '' : rows[i][1]).trim().toLowerCase();
+    if (role === 'admin') continue; /* 관리자보다는 담당 대리인을 먼저 안내한다. */
+    var a = permissionRowToAuth_(em, rows[i]);
+    if (!a || a.role === 'admin') continue;
+    if (!matchesRegions_(toRegion, a.regions, a.radiusKm)) continue;
+    var dist = null;
+    if (itemCoord) {
+      for (var j = 0; j < a.regions.length; j++) {
+        var rc = findRegionCoord_(a.regions[j]);
+        if (!rc) continue;
+        var d = haversineKm_(itemCoord, rc);
+        if (isFinite(d) && (dist === null || d < dist)) dist = d;
+      }
+    }
+    var cand = { name: a.name || '대리인', email: em, distanceKm: dist };
+    if (!best) { best = cand; continue; }
+    if (cand.distanceKm !== null && (best.distanceKm === null || cand.distanceKm < best.distanceKm)) best = cand;
+  }
+  return best;
+}
+
+/* v39: (순수) 텔레그램 새 요청 알림 메시지 + 인라인 버튼.
+   - item: { id, code, title, price, toRegion, link } · assigned: { name, distanceKm } | null
+   - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
+   - '당근 상품 열기' 버튼은 유효한 https URL 일 때만 붙인다. */
+function buildTelegramMessage_(item, assigned, helperUrl) {
+  var src = item || {};
+  var region = text_(src.toRegion, 60) || '지역 미정';
+  var title = text_(src.title, 80) || '당근 상품 바로구매 요청';
+  var price = text_(src.price, 20);
+  var code = String(src.code == null ? '' : src.code);
+  var lines = [];
+  lines.push('<b>[새 바로구매 요청] ' + escapeTelegramHtml_(region) + '</b>');
+  lines.push('상품: ' + escapeTelegramHtml_(title));
+  if (price) lines.push('가격: ' + escapeTelegramHtml_(price));
+  lines.push('구매코드: ' + escapeTelegramHtml_(code));
+  if (assigned && assigned.name) {
+    var distText = (assigned.distanceKm !== null && assigned.distanceKm !== undefined && isFinite(assigned.distanceKm))
+      ? ' · ' + Number(assigned.distanceKm).toFixed(1) + 'km' : '';
+    lines.push('담당: ' + escapeTelegramHtml_(assigned.name) + escapeTelegramHtml_(distText));
+  } else {
+    lines.push('담당: 미배정 (관리자 확인)');
+  }
+  var row = [];
+  var link = url_(src.link);
+  if (link) row.push({ text: '당근 상품 열기', url: link });
+  row.push({ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) });
+  return { text: lines.join('\n'), reply_markup: { inline_keyboard: [row] } };
+}
+
+/* v39: 텔레그램 chat id 형식 검증(숫자 id 또는 @채널명). */
+function validTelegramChatId_(v) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (/^-?\d{5,20}$/.test(s)) return s;
+  if (/^@[A-Za-z0-9_]{4,32}$/.test(s)) return s;
+  return '';
+}
+
+/* v39: 텔레그램 발송 대상 목록.
+   - (1) 스크립트 속성 TELEGRAM_CHAT_ID = 공용 방(또는 관리자) · direct:false → 항상 HELPER_URL.
+   - (2) (확장) `권한` 탭 telegramChatId 열이 있는 활성 담당 대리인 · direct:true → helperToken 있으면 개인 링크. */
+function telegramTargets_(toRegion) {
+  var out = [];
+  var seen = {};
+  function add(chatId, direct, helperToken) {
+    var id = validTelegramChatId_(chatId);
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    out.push({ chatId: id, direct: !!direct, helperToken: direct ? validHelperToken_(helperToken) : '' });
+  }
+  add(scriptProp_(TELEGRAM_CHAT_ID_PROP), false, '');
+  var rows = readPermissionRows_();
+  for (var i = 0; i < rows.length; i++) {
+    var em = normEmail_(rows[i][0]);
+    if (!em || !isActiveFlag_(rows[i][4])) continue;
+    if (String(rows[i][1] == null ? '' : rows[i][1]).trim().toLowerCase() !== 'helper') continue;
+    var chatId = validTelegramChatId_(rows[i][8]);
+    if (!chatId) continue;
+    var a = permissionRowToAuth_(em, rows[i]);
+    if (!a || !matchesRegions_(toRegion, a.regions, a.radiusKm)) continue;
+    add(chatId, true, rows[i][7]);
+  }
+  return out;
+}
+
+/* v39: 텔레그램 Bot API sendMessage 1건. 실패는 예외 대신 { ok:false, error } 로 돌려준다.
+   - bot 토큰이 든 URL 은 로그·응답에 남기지 않는다(상태 코드만 기록). */
+function sendTelegramMessage_(chatId, msg) {
+  var botToken = scriptProp_(TELEGRAM_BOT_TOKEN_PROP);
+  /* 봇 토큰 형식(숫자ID:영문·숫자·-·_)만 받는다 — URL 경로에 그대로 들어가므로 형식 검증으로 주입을 막는다. */
+  if (!botToken || !/^[0-9]{5,20}:[A-Za-z0-9_-]{20,100}$/.test(botToken)) return { ok: false, error: 'not_configured' };
+  if (!chatId || !msg) return { ok: false, error: 'not_configured' };
+  var payload = {
+    chat_id: chatId,
+    text: msg.text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: msg.reply_markup
+  };
+  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/sendMessage', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  var rc = resp ? resp.getResponseCode() : 0;
+  if (rc < 200 || rc >= 300) {
+    try { console.error('telegram_send_http_' + rc); } catch (e) {}
+    return { ok: false, error: 'http_' + rc };
+  }
+  return { ok: true };
+}
+
+/* v39: 새 요청 add 완료 시 텔레그램 알림.
+   - 토큰·채팅 ID 미설정이면 조용히 스킵(no-op) · 어떤 실패도 add 응답에 영향을 주지 않는다. */
+function notifyTelegram_(item) {
+  try {
+    var botToken = scriptProp_(TELEGRAM_BOT_TOKEN_PROP);
+    var groupId = scriptProp_(TELEGRAM_CHAT_ID_PROP);
+    if (!botToken || !groupId) return;
+    var src = item || {};
+    var assigned = findAssignedHelper_(src.toRegion || '');
+    var targets = telegramTargets_(src.toRegion || '');
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      var helperUrl = (t.direct && t.helperToken) ? (HELPER_URL + '?k=' + encodeURIComponent(t.helperToken)) : HELPER_URL;
+      var msg = buildTelegramMessage_(src, assigned, helperUrl);
+      try {
+        sendTelegramMessage_(t.chatId, msg);
+      } catch (e1) {
+        try { console.error('telegram_send_failed: ' + String((e1 && e1.message) || e1)); } catch (e2) {}
+      }
+    }
+  } catch (e) {
+    try { console.error('telegram_notify_failed: ' + String((e && e.message) || e)); } catch (e3) {}
+  }
+}
+
+/* v39: 편집기 수동 실행용 — 텔레그램 설정(TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID)이 맞는지 테스트 메시지 1건 발송.
+   반환: 'telegram_not_configured' | 'telegram_sent' | 'telegram_http_...' | 'telegram_error: ...' */
+function testTelegramNotify() {
+  var botToken = scriptProp_(TELEGRAM_BOT_TOKEN_PROP);
+  var chatId = scriptProp_(TELEGRAM_CHAT_ID_PROP);
+  if (!botToken || !chatId) return 'telegram_not_configured';
+  var msg = buildTelegramMessage_({
+    code: '0000',
+    title: '테스트 알림 · 새 요청이 들어오면 이렇게 보여요',
+    price: '0원',
+    toRegion: '대구광역시 북구',
+    link: 'https://www.daangn.com/kr/buy-sell/'
+  }, { name: '테스트', distanceKm: null }, HELPER_URL);
+  try {
+    var r = sendTelegramMessage_(chatId, msg);
+    return r.ok ? 'telegram_sent' : ('telegram_' + (r.error || 'failed'));
+  } catch (e) {
+    return 'telegram_error: ' + String((e && e.message) || e);
+  }
+}
+
 /* 권한 탭의 데이터 행(2행부터). 읽기 실패는 [] — 부트스트랩 관리자만 통과하고 나머지는 잠긴다(안전). */
 function readPermissionRows_() {
   try {
@@ -867,19 +1262,26 @@ function readPermissionRows_() {
     var last = sh.getLastRow();
     if (last < 2) return [];
     /* v37: radiusKm 열이 추가되어 있으면 머리글 이름으로 찾아 각 행 끝(index 6)에 붙여 돌려준다.
-       없거나 머리글이 다르면 '' → permissionRowToAuth_ 가 기본 8km 를 쓴다. 시트 구조는 바꾸지 않는다. */
+       없거나 머리글이 다르면 '' → permissionRowToAuth_ 가 기본 8km 를 쓴다. 시트 구조는 바꾸지 않는다.
+       v39: helperToken(I열, index 7)과 선택 telegramChatId(확장용, index 8)도 머리글로 찾는다. */
     var lastCol = Math.max(PERM_HEADERS.length, sh.getLastColumn());
     var values = sh.getRange(1, 1, last, lastCol).getValues();
     var header = values[0] || [];
     var radiusCol = -1;
+    var helperTokenCol = -1;
+    var chatIdCol = -1;
     for (var c = 0; c < header.length; c++) {
-      var h = String(header[c] == null ? '' : header[c]).replace(/\s+/g, '').trim().toLowerCase();
-      if (h === 'radiuskm' || h === 'radius' || h === '반경' || h === '반경km' || h === '당근반경km') { radiusCol = c; break; }
+      var h = permHeaderKey_(header[c]);
+      if (radiusCol < 0 && (h === 'radiuskm' || h === 'radius' || h === '반경' || h === '반경km' || h === '당근반경km')) radiusCol = c;
+      if (helperTokenCol < 0 && (h === 'helpertoken' || h === 'helper_token' || h === '전용토큰' || h === '전용링크토큰' || h === '전용링크')) helperTokenCol = c;
+      if (chatIdCol < 0 && (h === 'telegramchatid' || h === 'telegram_chat_id' || h === '텔레그램chatid')) chatIdCol = c;
     }
     var rows = [];
     for (var r = 1; r < values.length; r++) {
       var row = values[r].slice(0, PERM_HEADERS.length);
       row.push(radiusCol >= 0 ? values[r][radiusCol] : '');
+      row.push(helperTokenCol >= 0 ? String(plain_(values[r][helperTokenCol])).trim() : '');
+      row.push(chatIdCol >= 0 ? String(plain_(values[r][chatIdCol])).trim() : '');
       rows.push(row);
     }
     return rows;
@@ -928,6 +1330,18 @@ function getAuthContextWithAdminKey_(idToken, adminKey) {
     if (!idToken) return { ok: false, error: 'unauthorized' };
   }
   return getAuthContext(idToken);
+}
+
+/* v39: 요청 인증 통합 — helperToken 이 오면 그것만 검증한다(무효면 다른 자격 증명이 있어도 unauthorized).
+   helperToken 이 없으면 기존 Google ID 토큰·미니앱 adminKey 경로 그대로(무회귀). */
+function getAuthContextAny_(idToken, adminKey, helperToken) {
+  var raw = typeof helperToken === 'string' ? helperToken.trim() : '';
+  if (raw) {
+    var h = getAuthContextByHelperToken_(raw);
+    if (h.ok) return h;
+    return { ok: false, error: 'unauthorized' };
+  }
+  return getAuthContextWithAdminKey_(idToken, adminKey);
 }
 
 function text_(v, max) {
@@ -1095,8 +1509,9 @@ function doGet(e) {
     if (action === 'push_config') return json_(pushConfig_(), cb);
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
     /* v28/v29: GET 목록 조회도 Google ID 토큰 + 권한 확인 필수. 토큰이 없거나 무효면 시트를 읽지 않고 unauthorized.
-       v16: 쿼리 파라미터 adminKey 가 유효하면 미니앱 관리자로 인증한다. */
-    var authGet = getAuthContextWithAdminKey_(p.id_token, p.adminKey);
+       v16: 쿼리 파라미터 adminKey 가 유효하면 미니앱 관리자로 인증한다.
+       v39: 쿼리 파라미터 helperToken 이 있으면 helperToken 만 검증한다. */
+    var authGet = getAuthContextAny_(p.id_token, p.adminKey, p.helperToken);
     if (!authGet.ok) return json_(authGet, cb);
     return listResponse_(cb, authGet);
   } catch (err) {
@@ -1111,14 +1526,17 @@ function doPost(e) {
     var action = String(body.action || '');
     /* v16: 미니앱(피클) 관리자 키 — POST 본문 또는 쿼리 파라미터 adminKey */
     var adminKey = body.adminKey != null ? body.adminKey : ((e && e.parameter && e.parameter.adminKey) || '');
+    /* v39: 대리인 전용 링크 토큰 — POST 본문 또는 쿼리 파라미터 helperToken */
+    var helperToken = body.helperToken != null ? body.helperToken : ((e && e.parameter && e.parameter.helperToken) || '');
 
     /* v32: 공개 읽기 전용 단건 상태 조회 — viewToken(token)이 일치하는 요청 1건만 최소 필드로. 로그인 불필요. */
     if (action === 'status_one') return statusOne_(body.token);
     /* v38: 공개 설정 — VAPID Public Key만. */
     if (action === 'push_config') return json_(pushConfig_());
-    /* v38: 웹 푸시 구독 저장·해제 — Google ID 토큰 인증 + 허용 명단(권한 active 또는 ADMIN/ALLOWED_EMAILS)만 허용. */
+    /* v38: 웹 푸시 구독 저장·해제 — Google ID 토큰 또는 v39 helperToken 인증 + 허용 명단(권한 active 또는 ADMIN/ALLOWED_EMAILS)만 허용.
+       adminKey 는 이 경로에서 허용하지 않는다(기존 그대로). */
     if (action === 'push_subscribe' || action === 'push_unsubscribe') {
-      var authPush = getAuthContext(body.id_token);
+      var authPush = getAuthContextAny_(body.id_token, '', helperToken);
       if (!authPush.ok) return json_(authPush);
       var pushLock = LockService.getScriptLock();
       if (!pushLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
@@ -1129,26 +1547,44 @@ function doPost(e) {
         pushLock.releaseLock();
       }
     }
+    /* v39: 관리자 전용 — 대리인 전용 링크 토큰 발급·폐기. helperToken 인증·일반 대리인은 forbidden_role. */
+    if (action === 'helper_token' || action === 'helper_token_revoke') {
+      var authTok = getAuthContextAny_(body.id_token, adminKey, helperToken);
+      if (!authTok.ok) return json_(authTok);
+      if (authTok.via === 'helperToken' || authTok.role !== 'admin') return json_({ ok: false, error: 'forbidden_role' });
+      var tokLock = LockService.getScriptLock();
+      if (!tokLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        if (action === 'helper_token') return json_(issueHelperToken_(body.email, body.rotate === true));
+        return json_(revokeHelperToken_(body.email));
+      } finally {
+        tokLock.releaseLock();
+      }
+    }
 
-    /* v29/v16: whoami — 로그인한 계정(또는 유효한 adminKey 의 미니앱 관리자)의 권한 문맥만 돌려준다(다른 사용자 행·권한 명단은 내려주지 않음). */
+    /* v29/v16: whoami — 로그인한 계정(또는 유효한 adminKey 의 미니앱 관리자, v39 helperToken 대리인)의 권한 문맥만 돌려준다
+       (다른 사용자 행·권한 명단·helperToken 값은 내려주지 않음). */
     if (action === 'whoami') {
-      var authWho = getAuthContextWithAdminKey_(body.id_token, adminKey);
+      var authWho = getAuthContextAny_(body.id_token, adminKey, helperToken);
       if (!authWho.ok) return json_(authWho);
-      return json_({ ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: authWho.radiusKm });
+      var whoOut = { ok: true, email: authWho.email, role: authWho.role, name: authWho.name, regions: authWho.regions, radiusKm: authWho.radiusKm };
+      if (authWho.via) whoOut.via = authWho.via;
+      return json_(whoOut);
     }
     /* v29/v16: 목록 조회 — admin 전체 / agent 담당 지역만 서버 필터. */
     if (action === 'list') {
-      var authList = getAuthContextWithAdminKey_(body.id_token, adminKey);
+      var authList = getAuthContextAny_(body.id_token, adminKey, helperToken);
       if (!authList.ok) return json_(authList);
       return listResponse_('', authList);
     }
     /* v29: status 는 역할·지역을 실행 안에서 확인하고, delete 는 관리자만이다.
-       PIN 파라미터는 받지 않는다(id_token 이나 유효한 adminKey 가 없으면 unauthorized). */
+       PIN 파라미터는 받지 않는다(id_token 이나 유효한 adminKey 가 없으면 unauthorized).
+       v39: helperToken 인증은 role=agent 로만 돌려주고 delete 는 무조건 forbidden_role. */
     var auth = null;
     if (action === 'status' || action === 'delete') {
-      auth = getAuthContextWithAdminKey_(body.id_token, adminKey);
+      auth = getAuthContextAny_(body.id_token, adminKey, helperToken);
       if (!auth.ok) return json_(auth);
-      if (action === 'delete' && !canDeleteItem_(auth)) return json_({ ok: false, error: 'forbidden_role' });
+      if (action === 'delete' && (auth.via === 'helperToken' || !canDeleteItem_(auth))) return json_({ ok: false, error: 'forbidden_role' });
     } else if (action !== 'add') {
       return json_({ ok: false, error: 'unknown_action' });
     }
@@ -1253,6 +1689,15 @@ function add_(sh, rows, src, now) {
     title: text_(src.title, 120) || '당근 상품 바로구매 요청',
     price: text_(src.price, 30),
     toRegion: text_(src.toRegion, 60)
+  });
+  /* v39: 텔레그램 봇 알림 — TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 미설정이면 조용히 스킵, 실패해도 add 응답은 그대로 성공. */
+  notifyTelegram_({
+    id: id,
+    code: code,
+    title: text_(src.title, 120) || '당근 상품 바로구매 요청',
+    price: text_(src.price, 30),
+    toRegion: text_(src.toRegion, 60),
+    link: url_(src.link)
   });
   return json_({ ok: true, id: id, code: code, viewToken: viewToken });
 }

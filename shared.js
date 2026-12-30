@@ -7,6 +7,12 @@
   const THEME_KEY = "dgr_theme";
   /* v28: Google 로그인 ID 토큰은 sessionStorage에만 보관한다(탭을 닫으면 사라짐 · localStorage에 남기지 않음). */
   const ID_TOKEN_KEY = "dgr_google_id_token";
+  /* v39: 대리인 전용 링크(?k=helperToken) 모드 — URL의 k 값을 이 페이지 메모리에만 둔다(localStorage·sessionStorage 미저장).
+     값이 있으면 syncPull·pushStatus·flushPending 이 id_token 대신 helperToken 을 보낸다. */
+  let helperTokenMode = "";
+  function getHelperToken() { return helperTokenMode; }
+  function setHelperToken(t) { helperTokenMode = String(t == null ? "" : t).trim(); return helperTokenMode; }
+  function clearHelperToken() { helperTokenMode = ""; }
 
   const STATUS_META = {
     waiting: { label: "대기", cls: "st-waiting" },
@@ -126,6 +132,12 @@
     const t = String(idToken === undefined ? getIdToken() : idToken).trim();
     if (!t) return Promise.resolve({ ok: false, error: "unauthorized" });
     return syncPost({ action: "whoami", id_token: t }).then(res => res || { ok: false, error: "network" });
+  }
+  /* v39: 대리인 전용 링크 토큰으로 권한 확인 — Google 로그인 없이 whoami(helperToken). */
+  function helperWhoami(helperToken) {
+    const t = String(helperToken === undefined ? helperTokenMode : helperToken).trim();
+    if (!t) return Promise.resolve({ ok: false, error: "unauthorized" });
+    return syncPost({ action: "whoami", helperToken: t }).then(res => res || { ok: false, error: "network" });
   }
 
   function loadAllItems() {
@@ -828,17 +840,23 @@
     }
   }
 
-  /* 시트 목록 받아오기 → localStorage에 합침 (v28: Google ID 토큰 필수, POST 본문으로 전송) */
+  /* 시트 목록 받아오기 → localStorage에 합침 (v28: Google ID 토큰 필수, POST 본문으로 전송 · v39: 전용 링크 모드는 helperToken) */
   async function syncPull(idToken) {
     if (!dgr_sync_config.enabled || !dgr_sync_config.endpoint) return { ok: false, error: "disabled" };
-    const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
-    if (!token) return { ok: false, error: "unauthorized" };
-    if (!isTokenFresh(token)) return { ok: false, error: "unauthorized" };
+    let cred;
+    if (helperTokenMode && idToken === undefined) {
+      cred = { helperToken: helperTokenMode };
+    } else {
+      const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
+      if (!token) return { ok: false, error: "unauthorized" };
+      if (!isTokenFresh(token)) return { ok: false, error: "unauthorized" };
+      cred = { id_token: token };
+    }
     try {
       const res = await syncFetchJson(dgr_sync_config.endpoint, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "list", id_token: token }),
+        body: JSON.stringify(Object.assign({ action: "list" }, cred)),
         redirect: "follow",
         credentials: "omit"
       });
@@ -984,17 +1002,19 @@
     return sendAdd(cur, opts.onCodeChange);
   }
 
-  /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) — v28: Google ID 토큰 필요 */
+  /* 대리인: 상태 변경 (+ 거절됨일 때 선택한 사유 reason) — v28: Google ID 토큰 필요 · v39: 전용 링크 모드는 helperToken */
   async function pushStatus(item, idToken) {
+    const useLink = !!helperTokenMode && idToken === undefined;
     const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
-    if (!token) return { ok: false, error: "unauthorized" };
+    if (!useLink && !token) return { ok: false, error: "unauthorized" };
     const cur = getItem(item.id) || item;
     cur.status = item.status;
     cur.reason = item.status === "closed" ? normalizeReason(item.reason) : "";
     cur.pendingSync = true;
     cur.pendingAction = "status";
     saveItem(cur);
-    const res = await syncPost({ action: "status", id_token: token, id: item.id, status: item.status, reason: cur.reason });
+    const cred = useLink ? { helperToken: helperTokenMode } : { id_token: token };
+    const res = await syncPost(Object.assign({ action: "status", id: item.id, status: item.status, reason: cur.reason }, cred));
     if (res && res.ok) {
       const after = getItem(item.id) || cur;
       after.pendingSync = false;
@@ -1011,8 +1031,9 @@
     return res;
   }
 
-  /* 대리인: 삭제 — v28: Google ID 토큰 필요 (v29: 서버는 관리자만 허용 — agent 는 forbidden_role) */
+  /* 대리인: 삭제 — v28: Google ID 토큰 필요 (v29: 서버는 관리자만 허용 — agent 는 forbidden_role) · v39: 전용 링크 모드는 삭제 불가 */
   async function pushDelete(id, idToken) {
+    if (helperTokenMode && idToken === undefined) return { ok: false, error: "forbidden_role" };
     const token = String(idToken !== undefined ? idToken : getIdToken()).trim();
     if (!token) return { ok: false, error: "unauthorized" };
     storageSet(PENDING_DEL_PREFIX + id, "1");
@@ -1023,14 +1044,17 @@
   }
 
   /* 이 기기에 못 보낸 변경을 다시 보낸다 (페이지 열릴 때 한 번).
-     v28: add는 공개, status·delete는 유효한 Google ID 토큰이 있을 때만 보낸다(없으면 pending으로 남겨 둔다). */
+     v28: add는 공개, status·delete는 유효한 Google ID 토큰이 있을 때만 보낸다(없으면 pending으로 남겨 둔다).
+     v39: 전용 링크 모드(helperToken)에서는 status 만 helperToken 으로 보낸다(delete 는 skip). */
   async function flushPending() {
     let done = 0;
     const token = getIdToken();
-    const canAdmin = !!token && isTokenFresh(token);
+    const useLink = !!helperTokenMode;
+    const canAdmin = useLink || (!!token && isTokenFresh(token));
+    const cred = useLink ? { helperToken: helperTokenMode } : { id_token: token };
     for (const k of storageKeys()) {
       if (k.startsWith(PENDING_DEL_PREFIX)) {
-        if (!canAdmin) continue;
+        if (!canAdmin || useLink) continue;
         const id = k.slice(PENDING_DEL_PREFIX.length);
         const res = await syncPost({ action: "delete", id_token: token, id });
         if (res && res.ok) { storageRemove(k); done++; }
@@ -1045,7 +1069,7 @@
         if (res && res.ok) done++;
       } else if (it.pendingAction === "status") {
         if (!canAdmin) continue;
-        const res = await syncPost({ action: "status", id_token: token, id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" });
+        const res = await syncPost(Object.assign({ action: "status", id: it.id, status: it.status, reason: it.status === "closed" ? normalizeReason(it.reason) : "" }, cred));
         if (res && res.ok) { it.pendingSync = false; it.pendingAction = ""; it.serverUpdatedAt = Date.now(); saveItem(it); done++; }
         else if (res && PERMANENT_ERRORS.indexOf(String(res.error)) >= 0) { it.pendingSync = false; it.pendingAction = ""; saveItem(it); }
       }
@@ -1150,6 +1174,10 @@
     getTokenEmail,
     isTokenFresh,
     whoami,
+    getHelperToken,
+    setHelperToken,
+    clearHelperToken,
+    helperWhoami,
     SYNC_CONFIG: dgr_sync_config,
     MAX_CODE_REISSUE,
     VIEW_TOKEN_RE,
