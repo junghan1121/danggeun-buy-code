@@ -782,6 +782,28 @@
     line-height: 1.45;
     color: var(--red);
   }
+  /* v45: 발급 배너 하단 '+ 다른 상품 요청하기' — 차분한 작은 아웃라인 버튼 */
+  .issued-new-btn {
+    appearance: none;
+    justify-self: center;
+    min-height: 40px;
+    margin-top: 2px;
+    padding: 0 16px;
+    border: 1px solid var(--ment-line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .12s ease-out;
+  }
+  .issued-new-btn:active { transform: scale(.97); background: var(--fill); }
+  /* v45: 발급 배너가 떠 있는 동안 입력 폼은 숨기고 '등록 완료 · 내 구매코드' 카드를 페이지 맨 위에 보여 준다 */
+  #new-request.is-issued > :not(#issued-box) { display: none !important; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .issued-steps { border-color: rgb(74 222 128 / .3); }
   }
@@ -1230,6 +1252,7 @@
         <a class="btn-daangn hidden" id="issued-open-url" target="_blank" rel="noopener noreferrer" aria-label="당근 상품 열기" title="당근 상품 열기">당근 열기<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></a>
       </div>
       <p class="issued-note hidden" id="issued-note" role="alert"></p>
+      <button type="button" class="issued-new-btn" id="btn-issued-new">+ 다른 상품 요청하기</button>
     </div>
   </section>
 
@@ -1384,6 +1407,7 @@
       },
       reset() {
         silent = true;
+        touched = false;
         try {
           sido.value = "";
           syncPlaceholder(sido);
@@ -2398,6 +2422,7 @@
     const issuedNoteEl = $("issued-note");
     if (issuedNoteEl) { issuedNoteEl.textContent = ""; issuedNoteEl.classList.add("hidden"); }
     $("issued-box").classList.remove("hidden");
+    $("new-request").classList.add("is-issued");
     // 대리인 보드(다른 기기)에서도 보이도록 구글 시트로도 보낸다. 실패해도 로컬 발급·안내는 그대로 동작.
     // v23: 코드가 겹치면(duplicate_code) 새 코드로 최대 3회 자동 재발급해 배너·멘트·저장 항목을 새 코드로 갱신한다.
     Dgr.pushAdd(entry, {
@@ -2464,7 +2489,31 @@
     updateLiveMent();
 
     Dgr.showToast(`구매코드 ${code} 발급됨`);
-    try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) { try { window.scrollTo(0, 0); } catch (_) {} }
+  });
+
+  /* v45: '+ 다른 상품 요청하기' — 발급 배너를 닫고 빈 입력 폼을 다시 열며 링크 입력칸에 포커스 */
+  $("btn-issued-new").addEventListener("click", () => {
+    $("issued-box").classList.add("hidden");
+    $("new-request").classList.remove("is-issued");
+    urlInput.value = "";
+    itemInput.value = "";
+    itemSource = "";
+    extractedFromShareText = false;
+    lastCleanUrl = "";
+    summaryUrl = "";
+    currentMeta = { url: "", loading: false, ok: false, price: "", region: "", image: "" };
+    thumbFailedUrl = "";
+    cancelMetaLookup();
+    hideItemHint();
+    hideUrlHint();
+    hideRegionHint();
+    toPicker.reset();
+    setEditPanel(false);
+    renderSummary();
+    updateLiveMent();
+    $("form-error").classList.add("hidden");
+    try { urlInput.focus(); } catch (_) {}
   });
 
   /* v43: 발급 배너 구매코드 — 숫자 박스를 탭하면 4자리 코드만 복사 */
