@@ -651,6 +651,19 @@
     line-height: 1.1;
     color: var(--green);
   }
+  /* v43: 발급 배너 구매코드 — 탭하면 4자리 코드만 복사 */
+  .issued-code-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+    text-align: left;
+    justify-self: start;
+    cursor: pointer;
+    transition: transform .12s ease-out;
+  }
+  .issued-code-btn:active { transform: scale(.98); }
   /* v30: 접수 시각·예상 처리 시간·다시 열었을 때 안내 */
   .issued-meta {
     display: flex;
@@ -721,39 +734,31 @@
     font-weight: 800;
     letter-spacing: 0.02em;
   }
-  .issued-copy {
+  /* v43: 구매자 CTA — 카톡으로 문의 · 결과 받기(카카오 옐로) + 당근 상품 열기(초록) 2버튼 */
+  .issued-kakao { width: 100%; min-height: 50px; }
+  .btn-daangn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     width: 100%;
+    min-width: 0;
     min-height: 46px;
+    padding: 0 14px;
+    border-radius: var(--r-part);
+    background: var(--green);
+    color: var(--on-green);
     font-size: 14px;
     font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform .12s ease-out, filter .12s ease-out;
   }
-  /* v32: 발급 배너 버튼 2개 (구매코드 복사 · 조회 링크 복사) */
-  .issued-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .issued-actions .issued-copy { white-space: nowrap; }
-  .issued-copy svg { flex: 0 0 auto; }
-  @media (max-width: 340px) {
-    .issued-actions { grid-template-columns: 1fr; }
-  }
-  /* v33: 발급 배너 — 카톡으로 알림 받기(전체 폭 카카오 옐로) · 나에게 저장(공유) */
-  .issued-kakao { width: 100%; min-height: 50px; }
-  .issued-save {
-    width: 100%;
-    min-height: 42px;
-    background: transparent;
-    color: #0F6E34; /* v33: 발급 배너 연초록(#E8F5EC) 위 13px 글자 대비 5.7:1 (--green 4.47:1 은 기준 미달) */
-    font-size: 13px;
-    font-weight: 800;
-    padding: 0 10px;
-  }
-  .issued-save:active { background: rgb(21 128 61 / .08); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .issued-save { color: var(--green); }
-  }
-  :root[data-theme="dark"] .issued-save { color: var(--green); }
+  .btn-daangn:active { transform: scale(.98); filter: brightness(.96); }
   .issued-note {
     margin: 0;
     font-size: 12.5px;
@@ -781,46 +786,48 @@
     color: var(--quiet);
     text-align: center;
   }
-  /* v36: 이용 전 확인 박스 (요청 카드와 분리 → 푸터 바로 위) */
+  /* v36: 이용 전 확인 박스 (요청 카드와 분리 → 푸터 바로 위). v43: 카드 배경·테두리·넉넉한 패딩으로 가독성 정리 */
   .trust-box {
     display: grid;
-    gap: 6px;
-    padding: 10px 12px;
-    background: var(--fill);
+    gap: 8px;
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
     border-radius: var(--r-part);
+    box-shadow: var(--shadow);
   }
   .trust-cap {
     margin: 0;
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 13.5px;
+    font-weight: 800;
     line-height: 1.4;
-    letter-spacing: -0.01em;
-    color: var(--quiet);
+    letter-spacing: -0.02em;
+    color: var(--text);
   }
-  /* v30: 신뢰·조건 3줄 (v36: '이용 전 확인' 박스 안으로 이동) */
+  /* v30: 신뢰·조건 3줄 (v36: '이용 전 확인' 박스 안으로 이동, v43: 가독성 좋게 줄 간격·점·대비 정리) */
   .trust-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 4px;
-    font-size: 12.5px;
+    gap: 6px;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 1.6;
     letter-spacing: -0.01em;
-    color: var(--quiet);
+    color: var(--text);
   }
   .trust-list li {
     position: relative;
-    padding-left: 11px;
+    padding-left: 13px;
   }
   .trust-list li::before {
     content: "";
     position: absolute;
-    left: 0;
-    top: .68em;
-    width: 4px;
-    height: 4px;
+    left: 2px;
+    top: .62em;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--point);
   }
@@ -860,27 +867,24 @@
     gap: 6px;
     min-width: 0;
   }
+  /* v43: 내 요청 한 칸 = 정보 행(구매코드·썸네일·제목·가격·상태) + 버튼 줄(카톡 문의·당근 상품 열기) */
+  .req-item { display: grid; gap: 6px; min-width: 0; }
   .req-row {
-    appearance: none;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 48px;
     padding: 8px 10px;
     border: 0;
     border-radius: 12px;
     background: var(--fill);
     color: var(--text);
-    font: inherit;
     text-align: left;
-    cursor: pointer;
-    transition: transform .12s ease-out, background-color .15s ease-out;
   }
-  .req-row:active { transform: scale(.99); background: var(--fill-strong); }
   .req-code {
     flex: 0 0 auto;
     font-size: 13px;
@@ -892,8 +896,37 @@
     padding: 4px 8px;
     line-height: 1.3;
   }
-  .req-name {
+  /* v43: 구매코드 배지 — 탭하면 4자리 코드만 복사 */
+  .req-code-btn {
+    appearance: none;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform .12s ease-out, filter .12s ease-out;
+  }
+  .req-code-btn:active { transform: scale(.96); filter: brightness(.95); }
+  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다 */
+  .req-product {
     flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .req-product.is-link { cursor: pointer; }
+  .req-product.is-link:active { opacity: .72; }
+  .req-thumb {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: var(--card);
+  }
+  .req-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+  .req-name {
     min-width: 0;
     font-size: 14px;
     font-weight: 600;
@@ -901,6 +934,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .req-price { font-size: 12.5px; font-weight: 800; line-height: 1.3; color: var(--text); }
   .req-status {
     flex: 0 0 auto;
     font-size: 12px;
@@ -909,6 +943,8 @@
     padding: 4px 9px;
     line-height: 1.3;
   }
+  .req-actions { display: grid; gap: 6px; }
+  .req-kakao { width: 100%; min-height: 40px; font-size: 13.5px; padding: 0 10px; }
   .st-waiting { background: var(--amber-bg); color: var(--amber); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
   .st-opened { background: var(--green-bg); color: var(--green); }
@@ -935,75 +971,61 @@
   @keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   .lookup-missing, .lookup-loading { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--text); }
   .lookup-loading { color: var(--quiet); }
-  .lookup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lookup-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .lookup-actions .btn-soft { background: var(--fill); min-height: 46px; font-size: 14px; font-weight: 800; }
-  /* v33: 조회 카드 — 카톡으로 알림 받기 */
+  /* v33/v43: 조회 카드 — 카톡으로 문의 · 결과 받기 + 당근 상품 열기 */
   .lookup-kakao { width: 100%; min-height: 46px; font-size: 14px; }
   .lookup-new { min-height: 46px; font-size: 14px; font-weight: 800; }
-  @media (max-width: 340px) { .lookup-actions { grid-template-columns: 1fr; } }
   /* v32: 내 요청 — 바로구매 열림 행 강조 */
   .req-row.is-opened { background: var(--green-bg); }
   .req-row.is-opened .req-code { background: var(--card); }
   .req-row.is-opened-flash { animation: openedFlash 1.1s ease-out 2; }
   @keyframes openedFlash { 0% { box-shadow: 0 0 0 0 rgb(21 128 61 / .45); } 100% { box-shadow: 0 0 0 10px rgb(21 128 61 / 0); } }
-  /* 내 요청 — 바로구매 열림 행 아래 '당근 상품 열기' 버튼 (안전한 당근 상품 URL이 있을 때만) */
-  .req-open-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    margin-top: 4px;
-    padding: 0 12px;
-    border-radius: var(--r-part);
-    background: var(--green);
-    color: var(--on-green);
-    font-size: 13.5px;
-    font-weight: 800;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    text-align: center;
-    text-decoration: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transition: transform .12s ease-out, filter .12s ease-out;
-  }
-  .req-open-link:active { transform: scale(.98); filter: brightness(.96); }
+  /* v43: 내 요청 버튼 줄의 '당근 상품 열기' — 초록 버튼 공통 스타일(.btn-daangn)을 목록 높이에 맞춤 */
+  .req-actions .btn-daangn { min-height: 40px; font-size: 13.5px; padding: 0 10px; }
 
-  /* Footer — 비공식 고지·무료 테스트·약관 링크 (v26) */
+  /* Footer — 비공식 고지·약관 링크 (v43: 중앙 정렬 + pill 링크) */
   .disclaimer {
     display: grid;
-    gap: 2px;
+    gap: 8px;
+    justify-items: center;
     padding: 6px 4px 0;
   }
   .disclaimer p { margin: 0; }
   .disclaimer .biz-line {
-    font-size: 11.5px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--quiet);
     letter-spacing: -0.015em;
     line-height: 1.6;
+    text-align: center;
     word-break: normal;
   }
   .footer-links {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
-    gap: 0 6px;
+    gap: 6px 8px;
+    max-width: 100%;
   }
   .footer-links a {
     display: inline-flex;
     align-items: center;
     min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--fill);
     font-size: 12.5px;
     font-weight: 700;
+    line-height: 1.2;
     color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform .12s ease-out, background-color .15s ease-out;
   }
-  .footer-links .sep { color: var(--quiet); font-size: 12px; }
+  .footer-links a:active { transform: scale(.97); background: var(--fill-strong); }
 
   .hidden { display: none !important; }
   .toast {
@@ -1015,11 +1037,12 @@
     color: var(--on-key);
     padding: 11px 18px;
     border-radius: 999px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
     font-size: 13px;
     font-weight: 600;
     opacity: 0;
     pointer-events: none;
-    max-width: calc(100vw - 32px);
     text-align: center;
     z-index: 20;
     transition: opacity .16s ease-out, transform .16s ease-out;
@@ -1080,12 +1103,12 @@
       <button type="button" class="btn-kakao lookup-kakao" id="btn-lookup-kakao">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>카톡으로 문의 · 결과 받기
       </button>
+      <a class="btn-daangn lookup-open hidden" id="lookup-open-url" target="_blank" rel="noopener noreferrer">당근 상품 열기</a>
     </div>
     <p class="lookup-loading" id="lookup-loading">요청 정보를 불러오는 중이에요…</p>
     <p class="lookup-missing hidden" id="lookup-missing" role="alert">요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.</p>
     <div class="lookup-actions">
       <button type="button" class="btn-soft" id="btn-lookup-refresh">새로고침</button>
-      <button type="button" class="btn-soft" id="btn-lookup-copy">조회 링크 복사</button>
     </div>
     <button type="button" class="btn-primary lookup-new" id="btn-lookup-new">새 요청 등록하기</button>
   </section>
@@ -1157,7 +1180,7 @@
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
-      <div class="issued-code" id="issued-code"></div>
+      <button type="button" class="issued-code issued-code-btn" id="issued-code" aria-label="구매코드 복사"></button>
       <div class="issued-meta">
         <span class="issued-time" id="issued-time"></span>
         <span class="issued-eta">보통 몇 시간 안에 대리인이 판매자에게 문의해요</span>
@@ -1176,19 +1199,11 @@
           <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
         </li>
       </ol>
-      <p class="issued-guide" id="issued-guide">조회 링크를 저장해 두면 다른 폰에서도 상태를 확인할 수 있어요 · 코드를 캡처해 두세요</p>
+      <p class="issued-guide" id="issued-guide">코드를 누르면 복사돼요 · 카톡으로 문의하면 문구가 자동으로 복사돼요</p>
       <button type="button" class="btn-kakao issued-kakao" id="btn-kakao-notify">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>카톡으로 문의 · 결과 받기
       </button>
-      <div class="issued-actions">
-        <button type="button" class="btn-soft issued-copy" id="btn-copy-code">구매코드 복사</button>
-        <button type="button" class="btn-soft issued-copy" id="btn-copy-link">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>조회 링크 복사
-        </button>
-      </div>
-      <button type="button" class="btn-soft issued-save" id="btn-save-share">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>나에게 저장(공유)
-      </button>
+      <a class="btn-daangn issued-open hidden" id="issued-open-url" target="_blank" rel="noopener noreferrer">당근 상품 열기</a>
       <p class="issued-note hidden" id="issued-note" role="alert"></p>
     </div>
   </section>
@@ -1215,7 +1230,11 @@
 
   <footer class="disclaimer">
     <p class="biz-line">본 서비스는 당근 공식 서비스가 아닙니다.<span class="hidden"> · 무료 테스트 중</span></p>
-    <p class="footer-links"><a href="terms.html">이용약관 · 환불 기준</a> <span class="sep" aria-hidden="true">·</span> <a href="privacy.html">개인정보처리방침</a> <span class="sep" aria-hidden="true">·</span> <a href="https://open.kakao.com/o/gJpLiI3i" target="_blank" rel="noopener noreferrer">문의 · 오픈카톡</a></p>
+    <nav class="footer-links" aria-label="약관 및 문의 링크">
+      <a href="terms.html">이용약관 · 환불 기준</a>
+      <a href="privacy.html">개인정보처리방침</a>
+      <a href="https://open.kakao.com/o/gJpLiI3i" target="_blank" rel="noopener noreferrer">문의 · 오픈카톡</a>
+    </nav>
   </footer>
 </div>
 
@@ -1552,11 +1571,14 @@
       }
 
       if (res.status === "ok") {
-        if (itemSource !== "manual") {
+        /* v43: 같은 링크에서 Worker가 읽어 온 정확한 상품명(예: '&' 포함)이 이미 채워져 있으면
+           blur·input 때 URL 슬러그 제목으로 덮어쓰지 않는다(카톡 문구의 [상품명]이 그대로 유지되도록). */
+        const keepMetaTitle = !isNew && currentMeta.ok && itemSource === "auto" && !!itemInput.value.trim();
+        if (itemSource !== "manual" && !keepMetaTitle) {
           itemInput.value = res.title;
           itemSource = "auto";
           showItemHint("링크에서 상품명을 자동으로 불러왔어요.", true);
-        } else {
+        } else if (itemSource === "manual") {
           // 사용자가 직접 수정한 이름은 덮어쓰지 않아요.
           hideItemHint();
         }
@@ -1886,9 +1908,9 @@
   /* ---------- 아이디어 3: 내 요청 상태 한눈에 보기 ---------- */
   const REQ_STATUS_LABEL = { waiting: "대기", asking: "문의 중", opened: "바로구매 열림", closed: "거절됨" };
 
-  /* 바로구매 열림 행에 '당근 상품 열기' 링크를 붙여도 되는 URL인지 검증한다.
-     http/https 이고 호스트가 당근 공식 도메인(daangn.com · daangn.co.kr · karrotmarket.com 및 그 하위 도메인)일 때만
-     정규화된 URL을 돌려주고, 그 외에는 빈 문자열을 돌려준다(→ 버튼 미표시). */
+  /* '당근 상품 열기'·상품 영역 탭에 쓸 URL인지 검증한다.
+     v43: https 이고 호스트가 당근 공식 도메인(daangn.com · daangn.co.kr · karrotmarket.com 및 그 하위 도메인)일 때만
+     정규화된 URL을 돌려주고, 그 외에는 빈 문자열을 돌려준다(→ 버튼 미표시·탭 비활성). */
   function safeDaangnProductUrl(raw) {
     const s = String(raw == null ? "" : raw).trim();
     if (!s) return "";
@@ -1898,10 +1920,78 @@
     } catch (_) {
       return "";
     }
-    if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+    if (u.protocol !== "https:") return "";
     const host = String(u.hostname || "").toLowerCase();
     if (/(^|\.)daangn\.(com|co\.kr)$/i.test(host) || /(^|\.)karrotmarket\.com$/i.test(host)) return u.href;
     return "";
+  }
+
+  /* ---------- v43: 구매자 카톡 문의 문구 자동 복사 + 오픈카톡 열기 ----------
+     - 클릭 처리 안에서 await 없이 '동기'로 끝낸다: 모바일 브라우저가 클릭 제스처가 끝난 뒤의
+       window.open 을 팝업으로 막지 않기 위해서다.
+     - 복사: navigator.clipboard.writeText 시도 + 동기 execCommand('copy') 폴백. */
+  function copyTextSync(text) {
+    if (!text) return false;
+    let wrote = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        const p = navigator.clipboard.writeText(text);
+        if (p && typeof p.catch === "function") p.catch(() => {});
+        wrote = true;
+      }
+    } catch (_) {}
+    let ok = false;
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch (_) {}
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+    } catch (_) {}
+    return ok || wrote;
+  }
+
+  function copyTextSyncWithToast(text, okMsg) {
+    const ok = copyTextSync(text);
+    Dgr.showToast(ok ? okMsg : "복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요");
+    return ok;
+  }
+
+  /* v43: 카톡 문의 문구 — 정확히 이 3줄 */
+  function buildKakaoInquiryText(title, code) {
+    const c = String(code == null ? "" : code).trim();
+    if (!c) return "";
+    const t = String(title == null ? "" : title).replace(/\s+/g, " ").trim() || "당근 상품 바로구매 요청";
+    return `[${t}]\n구매코드: ${c}\n바로구매 요청을 완료하였습니다.`;
+  }
+
+  /* v43: 카톡으로 문의 · 결과 받기 — 문구를 동기 복사 + 토스트 후 곧바로 오픈카톡을 연다.
+     상품명·구매코드가 없는 일반 버튼이면 복사 없이 오픈카톡만 연다. */
+  function openKakaoInquiry(title, code) {
+    const text = buildKakaoInquiryText(title, code);
+    if (text) copyTextSyncWithToast(text, "문구 복사됨 · 카톡에서 붙여넣기!");
+    window.open(KAKAO_OPENCHAT_URL, "_blank", "noopener,noreferrer");
+  }
+
+  /* v43: '당근 상품 열기' 링크 — 유효한 https 당근 상품 URL일 때만 보이고, 누르면 바로 연다. */
+  function setDaangnOpenLink(el, rawUrl) {
+    if (!el) return;
+    const url = safeDaangnProductUrl(rawUrl);
+    if (url) {
+      el.href = url;
+      el.classList.remove("hidden");
+    } else {
+      el.removeAttribute("href");
+      el.classList.add("hidden");
+    }
   }
 
   function renderMyRequests() {
@@ -1914,30 +2004,76 @@
     } catch (_) {
       items = [];
     }
+    // v43: 신청 내역이 0건이면 '내 요청' 카드 자체를 숨긴다(빈 상태 제목·안내 없음).
     if (!items.length) {
       card.classList.add("hidden");
       list.innerHTML = "";
       return;
     }
     card.classList.remove("hidden");
-    $("my-req-count").textContent = `${items.length}건 · 탭하면 코드 복사`;
+    $("my-req-count").textContent = `${items.length}건`;
     list.innerHTML = "";
     for (const it of items) {
       const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "req-row";
-      if (it.status === "opened") btn.classList.add("is-opened");
-      if (openedFlashIds.has(it.id)) btn.classList.add("is-opened-flash");
-      btn.setAttribute("aria-label", `구매코드 ${it.code || ""} 복사 · ${it.item || "당근 상품 바로구매 요청"}`);
+      li.className = "req-item";
+      const code = String(it.code || "").trim();
+      const title = it.item || "당근 상품 바로구매 요청";
+      const openUrl = safeDaangnProductUrl(it.url);
 
-      const code = document.createElement("span");
-      code.className = "req-code";
-      code.textContent = it.code || "---";
+      const row = document.createElement("div");
+      row.className = "req-row";
+      if (it.status === "opened") row.classList.add("is-opened");
+      if (openedFlashIds.has(it.id)) row.classList.add("is-opened-flash");
 
+      /* 구매코드 배지 — 누르면 4자리 코드만 복사(상품 열기와 겹치지 않게 stopPropagation) */
+      const codeBtn = document.createElement("button");
+      codeBtn.type = "button";
+      codeBtn.className = "req-code req-code-btn";
+      codeBtn.textContent = code || "---";
+      codeBtn.setAttribute("aria-label", `구매코드 ${code || "없음"} 복사`);
+      codeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!code) return;
+        copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
+      });
+
+      /* 상품 영역(썸네일 사진 + 제목 + 가격) — 유효한 https 당근 URL이 있으면 누를 때 바로 연다 */
+      const product = document.createElement(openUrl ? "a" : "div");
+      product.className = "req-product" + (openUrl ? " is-link" : "");
+      if (openUrl) {
+        product.href = openUrl;
+        product.target = "_blank";
+        product.rel = "noopener noreferrer";
+        product.setAttribute("aria-label", `${title} 당근 상품 열기`);
+        product.addEventListener("click", (e) => { e.stopPropagation(); });
+      }
+      const imgSrc = String(it.image || "").trim();
+      if (/^https:\/\//i.test(imgSrc)) {
+        const img = document.createElement("img");
+        img.className = "req-thumb";
+        img.src = imgSrc;
+        img.alt = "";
+        img.width = 42;
+        img.height = 42;
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.referrerPolicy = "no-referrer";
+        img.addEventListener("error", () => img.classList.add("hidden"));
+        product.append(img);
+      }
+      const main = document.createElement("span");
+      main.className = "req-main";
       const name = document.createElement("span");
       name.className = "req-name";
-      name.textContent = it.item || "당근 상품 바로구매 요청";
+      name.textContent = title;
+      main.append(name);
+      if (it.price) {
+        const price = document.createElement("span");
+        price.className = "req-price";
+        price.textContent = String(it.price);
+        main.append(price);
+      }
+      product.append(main);
 
       const st = document.createElement("span");
       const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
@@ -1945,23 +2081,32 @@
       /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
       st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
 
-      btn.append(code, name, st);
-      btn.addEventListener("click", () => {
-        if (it.code) Dgr.copyWithToast(it.code, `구매코드 ${it.code} 복사됨`);
+      row.append(codeBtn, product, st);
+
+      /* v43: 버튼은 딱 2개 — 카톡으로 문의 · 결과 받기 + 당근 상품 열기 */
+      const actions = document.createElement("div");
+      actions.className = "req-actions";
+      const kakao = document.createElement("button");
+      kakao.type = "button";
+      kakao.className = "btn-kakao req-kakao";
+      kakao.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>카톡으로 문의 · 결과 받기';
+      kakao.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openKakaoInquiry(title, code);
       });
-      li.append(btn);
-      if (it.status === "opened") {
-        const openUrl = safeDaangnProductUrl(it.url);
-        if (openUrl) {
-          const open = document.createElement("a");
-          open.className = "req-open-link";
-          open.href = openUrl;
-          open.target = "_blank";
-          open.rel = "noopener noreferrer";
-          open.textContent = "당근 상품 열기";
-          li.append(open);
-        }
+      actions.append(kakao);
+      if (openUrl) {
+        const open = document.createElement("a");
+        open.className = "btn-daangn req-open-link";
+        open.href = openUrl;
+        open.target = "_blank";
+        open.rel = "noopener noreferrer";
+        open.textContent = "당근 상품 열기";
+        open.addEventListener("click", (e) => { e.stopPropagation(); });
+        actions.append(open);
       }
+
+      li.append(row, actions);
       list.append(li);
     }
   }
@@ -2031,7 +2176,24 @@
     co.classList.remove("hidden");
     $("lookup-checked").textContent = `${clockText()} 확인`;
     card.classList.toggle("is-opened", key === "opened");
+    /* v43: 이 기기에 저장된 같은 요청에서 찾은 당근 상품 URL이 있으면 '당근 상품 열기' 버튼을 보인다 */
+    setDaangnOpenLink($("lookup-open-url"), lookupProductUrl(data));
     document.title = `${badgeLabel} · ${data.title || "당근 바로구매 요청"}`.slice(0, 60);
+  }
+
+  /* v43: status_one 응답에는 상품 URL이 없으므로, 이 브라우저에 저장된 같은 요청(토큰 우선·코드 보조)의 URL을 찾는다. */
+  function lookupProductUrl(data) {
+    const direct = safeDaangnProductUrl(data && data.url);
+    if (direct) return direct;
+    try {
+      const items = Dgr.loadAllItems();
+      const tok = lookupToken;
+      const hit = (tok && items.find(x => x && x.viewToken === tok)) ||
+        (data && data.code ? items.find(x => x && String(x.code) === String(data.code)) : null);
+      return hit ? safeDaangnProductUrl(hit.url) : "";
+    } catch (_) {
+      return "";
+    }
   }
 
   function renderLookupMissing(message) {
@@ -2048,6 +2210,7 @@
     miss.textContent = message || LOOKUP_MSG_MISSING;
     miss.classList.remove("hidden");
     $("lookup-checked").textContent = "";
+    setDaangnOpenLink($("lookup-open-url"), "");
   }
 
   async function pollLookupOnce(manual) {
@@ -2130,10 +2293,6 @@
   }
 
   $("btn-lookup-refresh").addEventListener("click", () => { pollLookupOnce(true); });
-  $("btn-lookup-copy").addEventListener("click", () => {
-    if (!lookupToken) { Dgr.showToast("조회 링크가 올바르지 않아요."); return; }
-    Dgr.copyWithToast(Dgr.lookupUrlFor(lookupToken), "조회 링크를 복사했어요 · 카톡 '나에게 보내기'에 저장해 두세요!");
-  });
   $("btn-lookup-new").addEventListener("click", () => {
     try { $("new-request").scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
     setTimeout(() => { try { urlInput.focus(); } catch {} }, 250);
@@ -2226,6 +2385,7 @@
     lastIssuedEntry = entry;
     issuedViewToken = entry.viewToken;
     issuedTitle = entry.item;
+    setDaangnOpenLink($("issued-open-url"), entry.url);
     $("issued-code").textContent = code;
     $("issued-bank-code").textContent = `[ ${code} ]`;
     $("issued-chat-code").textContent = code;
@@ -2302,67 +2462,24 @@
     try { $("issued-box").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
   });
 
-  $("btn-copy-code").addEventListener("click", () => {
+  /* v43: 발급 배너 구매코드 — 숫자 박스를 탭하면 4자리 코드만 복사 */
+  $("issued-code").addEventListener("click", () => {
     const code = $("issued-code").textContent.trim();
-    if (code) Dgr.copyWithToast(code, `구매코드 ${code} 복사됨`);
+    if (!code) return;
+    copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
   });
 
-  /* v32: 전용 조회 링크 복사 — 다른 폰·새 브라우저에서도 그 요청 상태를 볼 수 있는 ?t= 링크 */
-  $("btn-copy-link").addEventListener("click", () => {
-    const tok = Dgr.isValidViewToken(issuedViewToken || (lastIssuedEntry && lastIssuedEntry.viewToken) || "");
-    if (!tok) { Dgr.showToast("조회 링크를 만들지 못했어요. 잠시 후 다시 요청해 주세요."); return; }
-    Dgr.copyWithToast(Dgr.lookupUrlFor(tok), "조회 링크를 복사했어요 · 카톡 '나에게 보내기'에 저장해 두세요!");
-  });
-
-  /* ---------- v33: 오픈카톡 1:1 알림 받기 · 나에게 저장(공유) ----------
-     - 카톡으로 알림 받기: 깔끔한 4줄(코드·상품명·조회 링크)을 클립보드로 복사하고 오픈카톡 방을 새 탭으로 연다.
-     - 나에게 저장(공유): 같은 문구를 navigator.share({ text }) 공유 시트로 보낸다. title 속성은 넘기지 않는다
-       (안드로이드 공유 시트가 "제목 - 문구"로 합쳐 제목을 두 번 붙이는 것을 막기 위함). 미지원이면 클립보드로 복사. */
-  function buildKakaoNotifyText(code, title, viewToken) {
-    const c = String(code || "").trim();
-    if (!c) return "";
-    const t = String(title || "").trim() || "당근 상품 바로구매 요청";
-    const tok = Dgr.isValidViewToken(viewToken || "");
-    const lines = ["바로구매 알림 요청합니다!", `구매코드: ${c}`, `상품: ${t}`];
-    if (tok) lines.push(`조회 링크: ${Dgr.lookupUrlFor(tok)}`);
-    return lines.join("\n");
-  }
-
-  function issuedKakaoText() {
+  /* ---------- v43: 카톡으로 문의 · 결과 받기 — 3줄 문구 동기 복사 + 오픈카톡 열기 ----------
+     [상품명] / 구매코드: XXXX / 바로구매 요청을 완료하였습니다.
+     클릭 처리 안에서 동기로 복사·토스트·window.open 순서로 끝낸다. */
+  $("btn-kakao-notify").addEventListener("click", () => {
     const code = $("issued-code").textContent.trim();
     const title = issuedTitle || (lastIssuedEntry && lastIssuedEntry.item) || "";
-    const tok = Dgr.isValidViewToken(issuedViewToken || (lastIssuedEntry && lastIssuedEntry.viewToken) || "");
-    return buildKakaoNotifyText(code, title, tok);
-  }
-
-  async function openKakaoRoomWithCopy(text) {
-    if (!text) { Dgr.showToast("알림 문구를 만들지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
-    const ok = await Dgr.copyPlain(text);
-    Dgr.showToast(ok
-      ? "코드·조회 링크를 복사했어요! 열린 카톡방에 붙여넣기해 주세요."
-      : "복사가 막혔어요. 열린 카톡방에 직접 적어 주세요.");
-    window.open(KAKAO_OPENCHAT_URL, "_blank", "noopener,noreferrer");
-  }
-
-  async function saveToMeShare(text) {
-    if (!text) { Dgr.showToast("저장할 문구를 만들지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
-    if (typeof navigator.share === "function") {
-      try {
-        // v33: title을 따로 넘기면 안드로이드 공유 시트가 제목을 중복으로 붙이므로 text만 넘긴다.
-        await navigator.share({ text });
-        return;
-      } catch (err) {
-        if (err && err.name === "AbortError") return; // 사용자가 공유 창을 닫음
-      }
-    }
-    Dgr.copyWithToast(text, "알림 문구를 복사했어요 · 카톡 '나에게 보내기'에 붙여넣어 주세요");
-  }
-
-  $("btn-kakao-notify").addEventListener("click", () => { openKakaoRoomWithCopy(issuedKakaoText()); });
-  $("btn-save-share").addEventListener("click", () => { saveToMeShare(issuedKakaoText()); });
+    openKakaoInquiry(title, code);
+  });
   $("btn-lookup-kakao").addEventListener("click", () => {
     const d = currentLookupData || {};
-    openKakaoRoomWithCopy(buildKakaoNotifyText(d.code, d.title, lookupToken));
+    openKakaoInquiry(d.title, d.code);
   });
 
   /* ---------- init ---------- */
