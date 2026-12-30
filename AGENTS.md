@@ -1,0 +1,81 @@
+# AGENTS.md — danggeun-buy-code
+
+Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 저장소에서 작업할 때 지키는 규칙입니다. 작업 전에 이 파일과 `README.md`의 최신 버전 항목을 먼저 읽으세요.
+
+## 서비스 한 줄 설명
+
+당근 공식 **바로구매 + 4자리 구매코드**만 안내하는 정적 웹앱입니다. 구매자 페이지(`index.html`)에서 상품 링크로 바로구매 요청을 올려 구매코드를 받고, 대리인/관리자 보드(`helper.html`)에서 요청을 처리합니다. 두 페이지는 브라우저 `localStorage`와 **구글 시트 + Apps Script 웹앱**(`sync/Code.gs`)으로 연동됩니다. 당근·카카오 공식 서비스가 아닙니다.
+
+## 라이브 URL과 배포
+
+- 구매자: https://junghan1121.github.io/danggeun-buy-code/ (`index.html`)
+- 대리인/관리자 보드: https://junghan1121.github.io/danggeun-buy-code/helper.html
+- 실시간 2분할 미리보기: https://junghan1121.github.io/danggeun-buy-code/preview.html (구매자·대리인 화면을 iframe으로 나란히 — 검증용, `noindex`)
+- 약관·개인정보: `terms.html`, `privacy.html`
+- 배포: **public 저장소, `main` 푸시 → GitHub Pages 자동 빌드** (Settings > Pages, source `main` / root, HTTPS). 빌드 확인:
+  - `gh api repos/junghan1121/danggeun-buy-code/pages/builds/latest --jq '{status,commit,error}'` → `status: "built"`, `commit`이 푸시한 SHA와 같은지 확인
+  - 라이브 `index.html`·`helper.html`·`preview.html`이 HTTP 200인지 확인
+- Cloudflare Worker(`worker/index.js` → `https://danggeun-meta-proxy.faction-ami.workers.dev`)와 Apps Script(`sync/Code.gs`)는 **이 저장소의 Pages 빌드와 별도**입니다. `main` 푸시로 자동 배포되지 않습니다.
+
+## 파일 지도
+
+| 경로 | 역할 |
+| --- | --- |
+| `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v46` |
+| `helper.html` | 대리인/관리자 보드 (단일 파일). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
+| `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20261230-42`로 로드 |
+| `preview.html` | 구매자/대리인 2분할 미리보기 |
+| `terms.html`, `privacy.html` | 이용약관·환불 기준(v25), 개인정보처리방침 |
+| `regions.json` | 전국 시/도 → 시/군/구 → 읍/면/동 선택 데이터 |
+| `assets/bunny-carrot-box.png` | 헤더 아이콘·파비콘 |
+| `manifest.json`, `sw.js` | 대리인 보드 PWA·웹 푸시 (캐시 없음) |
+| `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v42`, **배포 버전 21** |
+| `worker/index.js`, `worker/README.md` | Cloudflare Worker: 당근 상품 메타 프록시 + 웹 푸시 발송 (`POST /push/send`) |
+| `README.md` | 파일별 버전 이력·동작 설명 (변경 시 갱신) |
+
+> 관리자 미니앱(`mini-apps/danggeun-admin`)은 **이 저장소에 없습니다**. 피클(Pickle) 미니앱 쪽에서 별도로 관리하며 Apps Script `adminKey`로 인증합니다. 이 저장소 작업에서 찾지 마세요.
+
+## 반드시 지킬 동작 (깨지면 회귀입니다)
+
+1. **`내 요청` 0건이면 카드 통째로 숨김** — `renderMyRequests()`에서 항목이 없으면 `#my-requests`에 `hidden`을 붙이고 빈 상태 문구를 넣지 않습니다. 표시는 최근 5건.
+2. **구매코드 배지 탭 → 4자리 코드만 복사 + 토스트 `구매코드 {코드} 복사됨!`** — v46부터 `내 요청` 각 행은 **좌측 고정 컬럼(위: 구매코드 배지, 아래: 상태 배지) + 우측 상품 영역(썸네일·제목·가격)** 이며, 좌측 컬럼 전체(코드 배지 포함)를 누르면 코드만 복사하고 상태 배지만 누른 경우는 아무 동작도 하지 않습니다. 발급 배너의 큰 코드(`#issued-code`)도 같습니다. 코드는 `1000~9999` 4자리 숫자(기존 영문 코드 표시·복사 호환 유지).
+3. **상품 영역(썸네일·제목·가격) 탭 → 유효한 https 당근 URL만 새 탭으로 열기** — `safeDaangnProductUrl()`(daangn.com/co.kr, karrotmarket.com만 허용)을 통과한 URL만 `<a target="_blank" rel="noopener noreferrer">`.
+4. **카톡 버튼(발급 배너·`?t=` 조회 카드의 `카톡 문의`) → 3줄 문구 동기 복사 + 토스트 + 오픈카톡 열기** — 문구는 정확히 아래 3줄(`buildKakaoInquiryText`), 복사 토스트는 `문구 복사됨 · 카톡에서 붙여넣기!`, 같은 클릭 제스처에서 `window.open('https://open.kakao.com/o/gJpLiI3i', '_blank', 'noopener,noreferrer')`(await로 미루지 말 것 — 모바일 팝업 차단). v45부터 `내 요청` 각 행의 원형 카톡 버튼은 없습니다.
+   ```
+   [{상품명}]
+   구매코드: {코드}
+   바로구매 요청을 완료하였습니다.
+   ```
+5. **v45 발급 배너 표시 중 입력 폼 숨김** — 발급 완료 배너(`#issued-box`)가 뜨면 입력 폼(링크·멘트·요청 버튼)을 숨기고 배너를 페이지 맨 위에 보여 줍니다. 배너 하단 `+ 다른 상품 요청하기`(`#btn-issued-new`)를 누르면 배너를 닫고 빈 입력 폼을 다시 열며 링크 입력칸에 포커스.
+6. **10초 자동 갱신** — 구매자 `내 요청`은 화면이 보일 때만 10초마다 공개 단건 조회 `status_one`(최대 5건)으로 상태 배지를 갱신하고, `?t=<viewToken>` 조회 카드도 10초마다 다시 확인합니다. 숨김·오프라인일 때는 건너뜁니다.
+7. **라이트/다크 모드** — `localStorage dgr_theme` + `<html data-theme>` + `#theme-toggle`, 기본은 `prefers-color-scheme`. 새 UI는 두 테마 모두에서 확인합니다.
+8. **구매코드 중복 시 자동 재발급** — 서버 `duplicate_code`면 다른 4자리 코드로 최대 3회 재발급, 실패 시 `pendingSync=false` 후 수동 재시도 안내.
+9. **권한은 항상 서버가 판단** — `helper.html`의 화면 숨김은 표시용일 뿐입니다. `list`·`status`·`delete`·`whoami`는 서버(`Code.gs`)의 역할·지역 필터를 그대로 따릅니다. `helper.html?k=<helperToken>` 토큰은 메모리에만 두고 `localStorage`·`sessionStorage`에 저장하지 않습니다.
+
+## 하지 말 것
+
+- **민감정보 노출·로그 금지**: `helperToken`, `email`, `telegramChatId`, `kakaoLink`, 각종 시크릿을 화면·응답·콘솔·문서·저장소에 남기지 않습니다. `list` 응답의 `agents`는 **관리자 응답에만** 내려가며 필드는 `{ name, role, regions, radiusKm, active }`로 최소화합니다. 공개 저장소이므로 개인 이메일·전화번호 같은 개인정보를 커밋하지 않습니다.
+- **비밀값 하드코딩 금지**: `GOOGLE_CLIENT_ID`(공개 OAuth 웹 클라이언트 ID만 `shared.js`의 `dgr_sync_config`에 허용), `ADMIN_EMAILS`/`ALLOWED_EMAILS`, `NOTIFY_TO`, `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`, `MINIAPP_ADMIN_KEY`, VAPID 키, `PUSH_SHARED_SECRET`은 Apps Script 스크립트 속성·Cloudflare Worker Secret에만 둡니다.
+- **요청하지 않은 문구·디자인 추가 금지**: 요청받은 동작을 최소한으로 바꿉니다. 문구·레이아웃을 임의로 손보지 말고, 바꿔야 하면 이유와 화면을 먼저 보고합니다.
+- **관계없는 파일·코드 리포맷 금지**: 포맷팅·정렬·주석 정리만 하는 변경을 섞지 않습니다. **한 번에 한 가지 변경만.**
+- **시트 구조 임의 변경 금지**: `시트1`의 헤더 행·열 순서(A~Q), `권한` 탭 열을 마음대로 바꾸지 않습니다. 스키마 변경이 필요하면 이유·호환 영향과 함께 보고합니다.
+- **`sync/Code.gs` 임의 배포 금지**: Apps Script는 **새 버전 배포**가 필요하므로 클라우드 환경에서 배포하지 말고 변경 사항만 정리해 보고합니다. `worker/index.js`도 임의 배포하지 말고 변경점만 보고합니다.
+- **force push·이미 푸시된 이력 재작성 금지.**
+
+## 작업 순서
+
+1. `git pull` (또는 `git fetch` 후 `origin/main` 최신 확인). 시작 시 `git status`가 깨끗한지 확인.
+2. 변경 범위를 최소로 수정. 먼저 `README.md`의 해당 파일 버전 항목과 코드 주석 표기(`v##:`)를 읽고 맞춥니다.
+3. 관련 파일만 스테이징해 **한국어 커밋 메시지**로 커밋합니다(예: `feat: v46 ...`, `fix: v46 ...`, `docs: ...`, `chore: ...`).
+4. `main`에 푸시합니다(요청이 있으면 새 브랜치 → PR). `main` 푸시는 GitHub Pages 자동 빌드를 유발합니다.
+5. Pages 빌드(`pages/builds/latest` → `built`, SHA 일치)와 라이브 `index.html`·`helper.html` HTTP 200을 확인합니다. 앱 코드 변경이면 바뀐 동작을 실제 화면에서 확인합니다.
+6. 가능한 테스트를 실행합니다. 이 저장소에는 자동 테스트 러너가 없으므로, 핵심 동작은 Playwright 등으로 모바일 뷰포트(360·390·430px)와 PC(1280px)에서 확인하고 스크린샷은 `results/`에 남깁니다(**저장소에 커밋하지 않음**). 최소한 `내 요청` 0건 숨김, 코드 복사 토스트, 당근 URL 새 탭, 카톡 3줄 문구, 10초 갱신, 라이트/다크를 확인합니다.
+7. **한국어로 짧게 보고**: 무엇을 바꿨는지, 커밋 SHA, 바뀐 파일, 검증 결과(빌드/라이브), 남은 일·미확인 사항.
+
+## 버전 표기(v##)와 README 규칙
+
+- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v46, `helper.html` v42, `shared.js` v42, `Code.gs` v42·배포 버전 21). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v47`)를 쓰고, 바뀐 줄에 `/* v47: ... */` 주석을 남깁니다.
+- `README.md`의 `### 페이지 구성` 아래 해당 파일 항목 **맨 위에** 새 버전 요약 한 줄을 추가합니다. 기존 버전 기록은 지우지 않습니다.
+- `shared.js`를 바꾸면 `index.html`·`helper.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20261230-42`).
+- `sync/Code.gs`를 바꾸면 `sync/README.md`의 소스 버전·배포 버전 표기도 함께 맞추되, 실제 배포는 사용자가 Apps Script 편집기에서 새 버전을 만들어야 합니다.
+- 커밋은 기능·버전 단위로 작게 나누고, 메시지는 한국어로 씁니다.
