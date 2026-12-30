@@ -1065,18 +1065,6 @@
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
-  .agent-kakao-badge {
-    flex: 0 0 auto;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--card);
-    color: var(--quiet);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1.35;
-    white-space: nowrap;
-  }
-  .agent-kakao-badge.has-link { background: #FEE500; color: #191919; }
   .agent-card-btns { margin-left: auto; display: inline-flex; gap: 4px; }
   .agent-mini-btn {
     appearance: none;
@@ -1248,11 +1236,6 @@
           </div>
           <div class="af-tags" id="ag-region-tags" aria-live="polite"></div>
           <p class="af-hint">시/군/구를 <strong>시/도 전체</strong>로 두고 추가하면 해당 시/도 전체 담당 · 한 사람이 여러 지역을 맡을 수 있어요.</p>
-        </div>
-        <div class="af-field">
-          <label class="af-label" for="ag-kakao">오픈카톡 1:1 링크 <span class="opt">선택 · 오픈카톡 1:1 링크 추천</span></label>
-          <input class="af-input" type="url" id="ag-kakao" inputmode="url" placeholder="https://open.kakao.com/o/..." autocomplete="off">
-          <p class="af-hint">링크가 있으면 매칭 칩을 누를 때 새 탭으로 오픈카톡이 열려요. https:// 주소만 저장되고, 일반 카톡 ID는 비워 두세요.</p>
         </div>
         <p class="af-error hidden" id="ag-error" role="alert"></p>
         <div class="af-actions">
@@ -1845,7 +1828,7 @@
 
   /* =====================================================================
      대리인 관리 (localStorage: dgr_agents) + 시/도 > 시/군/구 2단계 자동 매칭
-     - 저장 구조: [{ id, name, regions: [{ sido, sigungu }], openKakaoUrl, createdAt }]
+     - 저장 구조: [{ id, name, regions: [{ sido, sigungu }], createdAt }]
      - sigungu === "" 이면 해당 sido 전체 담당. 한 사람이 여러 지역을 맡을 수 있다.
      - 기존 dgr_item_* / dgr_del_* 키는 건드리지 않는다.
      ===================================================================== */
@@ -1862,7 +1845,6 @@
   const elAgName = $("ag-name");
   const elAgSido = $("ag-sido");
   const elAgSigungu = $("ag-sigungu");
-  const elAgKakao = $("ag-kakao");
   const elAgTags = $("ag-region-tags");
   const elAgError = $("ag-error");
   const elAgSubmit = $("ag-submit");
@@ -1871,28 +1853,6 @@
 
   function normToken(s) {
     return String(s == null ? "" : s).normalize("NFC").replace(/\s+/g, " ").trim();
-  }
-
-  /* 오픈카톡 링크 검증 — 비어 있으면 통과(""), https:// 주소만 허용.
-     javascript: · data: · http:// 등 다른 스킴은 차단하고, 스킴이 없는
-     open.kakao.com/... 같은 주소는 Dgr.safeUrl로 https://를 보정한다. */
-  function normalizeKakaoUrl(raw) {
-    const s = normToken(raw);
-    if (!s) return { ok: true, url: "" };
-    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) {
-      if (!/^https:\/\//i.test(s)) return { ok: false, url: "" };
-    } else if (!/\.[a-zA-Z]{2,}/.test(s.split("/")[0])) {
-      // 스킴도 없고 도메인 모양도 아니면 일반 카톡 ID·메모로 본다
-      return { ok: false, url: "" };
-    }
-    const candidate = Dgr.safeUrl(s);
-    try {
-      const u = new URL(candidate);
-      if (u.protocol !== "https:") return { ok: false, url: "" };
-      return { ok: true, url: candidate };
-    } catch {
-      return { ok: false, url: "" };
-    }
   }
 
   function normalizeAgent(raw) {
@@ -1913,12 +1873,10 @@
         regions.push({ sido, sigungu });
       }
     }
-    const kakao = normalizeKakaoUrl(raw.openKakaoUrl);
     return {
       id: String(raw.id || ("ag_" + Math.random().toString(36).slice(2, 10))),
       name,
       regions,
-      openKakaoUrl: kakao.ok ? kakao.url : "",
       createdAt: String(raw.createdAt || "")
     };
   }
@@ -1978,22 +1936,14 @@
     return out;
   }
 
-  /* 매칭 칩 클릭 — 전달 문구를 클립보드에 복사하고, 오픈카톡 링크가 있으면 새 탭으로 연다. */
+  /* 매칭 칩 클릭 — 전달 문구를 클립보드에 복사한다. */
   async function sendItemToAgent(item, agent) {
     const text = buildHelperShareText(item);
     const ok = await Dgr.copyPlain(text);
-    const kakao = normalizeKakaoUrl(agent.openKakaoUrl);
-    let opened = false;
-    if (kakao.ok && kakao.url) {
-      try {
-        window.open(kakao.url, "_blank", "noopener,noreferrer");
-        opened = true;
-      } catch {}
-    }
     if (ok) {
-      Dgr.showToast(opened ? `문구 복사됨 · ${agent.name} 오픈카톡 열기` : `문구 복사됨 · ${agent.name}에게 전달해 주세요`);
+      Dgr.showToast(`문구 복사됨 · ${agent.name}에게 전달해 주세요`);
     } else {
-      Dgr.showToast(opened ? `${agent.name} 오픈카톡 열기 · 복사가 막혔어요` : "복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요");
+      Dgr.showToast("복사가 막혔어요. 내용을 길게 눌러 직접 복사해 주세요");
     }
   }
 
@@ -2005,7 +1955,7 @@
     btn.dataset.agentId = a.id;
     btn.dataset.tier = match.tier;
     btn.title = `${a.name} · ${match.label} (${a.regions.map(regionFull).join(", ")})`;
-    btn.setAttribute("aria-label", `${a.name} · ${match.label} — 문구 복사${a.openKakaoUrl ? " 후 오픈카톡 열기" : ""}`);
+    btn.setAttribute("aria-label", `${a.name} · ${match.label} — 문구 복사`);
 
     const dot = document.createElement("span");
     dot.className = "agent-dot";
@@ -2130,7 +2080,6 @@
     editingAgentId = null;
     pendingRegions = [];
     elAgName.value = "";
-    elAgKakao.value = "";
     elAgSido.value = "";
     syncSelectPlaceholder(elAgSido);
     fillSigunguOptions("", "");
@@ -2153,12 +2102,6 @@
       elAgSido.focus();
       return;
     }
-    const kakao = normalizeKakaoUrl(elAgKakao.value);
-    if (!kakao.ok) {
-      showAgentError("오픈카톡 링크는 https:// 주소만 넣을 수 있어요. 일반 카톡 ID는 비워 두세요. (오픈카톡 1:1 링크 추천)");
-      elAgKakao.focus();
-      return;
-    }
     const agents = loadAgents();
     const regionCopy = pendingRegions.map(r => ({ sido: r.sido, sigungu: r.sigungu }));
     if (editingAgentId) {
@@ -2168,7 +2111,6 @@
           ...agents[idx],
           name: name.slice(0, MAX_AGENT_NAME),
           regions: regionCopy,
-          openKakaoUrl: kakao.url,
           updatedAt: new Date().toISOString()
         };
         saveAgents(agents);
@@ -2184,7 +2126,6 @@
       id: "ag_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
       name: name.slice(0, MAX_AGENT_NAME),
       regions: regionCopy,
-      openKakaoUrl: kakao.url,
       createdAt: new Date().toISOString()
     });
     saveAgents(agents);
@@ -2211,8 +2152,8 @@
 
   /* ---------- 대리인 목록 ---------- */
   const SAMPLE_AGENTS = [
-    { name: "김민수", regions: [{ sido: "대구광역시", sigungu: "서구" }], openKakaoUrl: "https://open.kakao.com/o/example1" },
-    { name: "이영희", regions: [{ sido: "대구광역시", sigungu: "" }], openKakaoUrl: "" }
+    { name: "김민수", regions: [{ sido: "대구광역시", sigungu: "서구" }] },
+    { name: "이영희", regions: [{ sido: "대구광역시", sigungu: "" }] }
   ];
 
   function fillSampleAgents() {
@@ -2226,7 +2167,6 @@
         id: "ag_sample_" + now.toString(36) + "_" + i,
         name: s.name,
         regions: s.regions.map(r => ({ ...r })),
-        openKakaoUrl: s.openKakaoUrl,
         createdAt: new Date(now + i).toISOString()
       });
       added++;
@@ -2244,7 +2184,6 @@
     confirmDeleteAgentId = null;
     pendingRegions = agent.regions.map(r => ({ sido: r.sido, sigungu: r.sigungu }));
     elAgName.value = agent.name;
-    elAgKakao.value = agent.openKakaoUrl || "";
     const first = pendingRegions[0];
     if (first && REGIONS && REGIONS[first.sido]) {
       elAgSido.value = first.sido;
@@ -2294,7 +2233,7 @@
   }
 
   function renderAgents() {
-    /* v29: 대리인 관리 패널은 관리자 화면 전용 — 대리인에게는 다른 대리인의 오픈카톡 링크·관리 UI 를 보이지 않는다. */
+    /* v29: 대리인 관리 패널은 관리자 화면 전용 — 대리인에게는 다른 대리인의 관리 UI 를 보이지 않는다. */
     if (!isAdminRole()) { if (elAgentsList) elAgentsList.innerHTML = ""; return; }
     const agents = loadAgents();
     if (confirmDeleteAgentId && !agents.some(a => a.id === confirmDeleteAgentId)) confirmDeleteAgentId = null;
@@ -2330,10 +2269,6 @@
       name.className = "agent-name";
       name.textContent = agent.name;
 
-      const badge = document.createElement("span");
-      badge.className = "agent-kakao-badge" + (agent.openKakaoUrl ? " has-link" : "");
-      badge.textContent = agent.openKakaoUrl ? "오픈카톡 있음" : "오픈카톡 없음";
-
       const btns = document.createElement("span");
       btns.className = "agent-card-btns";
 
@@ -2355,7 +2290,7 @@
       });
 
       btns.append(editBtn, delBtn);
-      top.append(name, badge, btns);
+      top.append(name, btns);
       card.appendChild(top);
 
       const regionsEl = document.createElement("div");
@@ -2659,7 +2594,7 @@
         </div>
       `;
       // 판매 지역 바로 아래 — 시/도 > 시/군/구 2단계 자동 매칭(대리인 관리에서 등록한 담당 지역 기준)
-      // v29: 대리인 화면에는 다른 대리인 배정 칩(오픈카톡 링크)을 보이지 않는다.
+      // v29: 대리인 화면에는 다른 대리인 배정 칩을 보이지 않는다.
       if (isAdminRole()) info.appendChild(buildMatchRow(item, agents));
       const metaLine = document.createElement("div");
       metaLine.className = "item-meta";
