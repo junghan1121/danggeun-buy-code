@@ -27,9 +27,9 @@
 </script>
 <style>
   /* =========================================================================
-     v43.3: 모던 앱 디자인 재설계
+     v43.4: 모던 앱 디자인 재설계 + 검정 버튼 채움 제거
      - 표면(surface) 위주: 옅은 1px 테두리 + 부드러운 그림자 + 큰 radius(20~24px)
-     - 강조색(틸)은 절제 — soft tint/hairline 로만 쓰고, 꽉 찬 색면은 주요 CTA(중립 잉크) 하나
+     - 강조색(틸)은 절제 — soft tint/hairline 로 쓰고, 꽉 찬 버튼은 차분한 딥 틸(#0F766E + 흰 글자)
      - 상태 색(대기·문의 중·바로구매 열림·거절됨)은 은은한 틴트 + 또렷한 글자로 구분
      - 다크 모드도 같은 언어(순검정 대신 짙은 차콜 표면 계층)
      ========================================================================= */
@@ -42,10 +42,10 @@
     --text: #0F1419;
     --quiet: #58606B;
     --faint: #626B77;
-    --key: #0F1419;
-    --on-key: #FFFFFF;
-    --ink: #11161C;
+    --ink: #0F766E;
     --ink-fg: #FFFFFF;
+    --ink-hover: #0D6660;
+    --ink-active: #0B5651;
     --green: #0F6B33;
     --green-bg: #E9F7EE;
     --green-line: #BFE5CC;
@@ -117,10 +117,10 @@
       --text: #F2F4F6;
       --quiet: #A8B0BC;
       --faint: #8B93A0;
-      --key: #F2F4F6;
-      --on-key: #0E1114;
       --ink: #F2F4F6;
       --ink-fg: #0E1114;
+      --ink-hover: #E2E8F0;
+      --ink-active: #D2DBE4;
       --green: #4ADE80;
       --green-bg: rgb(74 222 128 / .13);
       --green-line: rgb(74 222 128 / .26);
@@ -190,10 +190,10 @@
     --text: #F2F4F6;
     --quiet: #A8B0BC;
     --faint: #8B93A0;
-    --key: #F2F4F6;
-    --on-key: #0E1114;
     --ink: #F2F4F6;
     --ink-fg: #0E1114;
+    --ink-hover: #E2E8F0;
+    --ink-active: #D2DBE4;
     --green: #4ADE80;
     --green-bg: rgb(74 222 128 / .13);
     --green-line: rgb(74 222 128 / .26);
@@ -464,9 +464,10 @@
     font-size: 15px;
     font-weight: 700;
     cursor: pointer;
-    transition: transform .12s ease-out;
+    transition: transform .12s ease-out, background-color .15s ease-out;
   }
-  .lock-submit:active { transform: scale(.98); }
+  .lock-submit:hover:not(:disabled) { background: var(--ink-hover); }
+  .lock-submit:active:not(:disabled) { transform: scale(.98); background: var(--ink-active); }
   .lock-submit:disabled { opacity: .55; cursor: default; }
   /* v39: 전용 링크 모드 — Google 로그인으로 돌아가는 보조 링크 버튼 */
   .lock-alt { display: block; box-sizing: border-box; line-height: 50px; text-decoration: none; }
@@ -783,7 +784,7 @@
     background: var(--red-bg);
     box-shadow: inset 0 0 0 1px var(--red-line);
   }
-  /* 카드 주 액션(멘트 복사 · 상품 열기) — 화면의 유일한 꽉 찬 버튼(중립 잉크) */
+  /* 카드 주 액션(멘트 복사 · 상품 열기) — 화면의 유일한 꽉 찬 버튼(차분한 딥 틸 + 흰 글자) */
   .actions .btn-soft {
     min-height: 46px;
     background: var(--ink);
@@ -792,7 +793,10 @@
     font-weight: 700;
     letter-spacing: -0.01em;
     box-shadow: none;
+    transition: transform .12s ease-out, background-color .15s ease-out;
   }
+  .actions .btn-soft:hover { background: var(--ink-hover); }
+  .actions .btn-soft:active { background: var(--ink-active); }
   /* 상태 선택 — 뉴트럴 세그먼트 트랙 + 선택된 항목만 상태색 소프트 틴트 */
   .status-row {
     display: grid;
@@ -1240,9 +1244,10 @@
     font-weight: 700;
     letter-spacing: -0.01em;
     cursor: pointer;
-    transition: transform .12s ease-out;
+    transition: transform .12s ease-out, background-color .15s ease-out;
   }
-  .af-submit:active { transform: scale(.98); }
+  .af-submit:hover { background: var(--ink-hover); }
+  .af-submit:active { transform: scale(.98); background: var(--ink-active); }
   .af-actions .btn-soft { flex: 0 0 auto; min-height: 48px; }
 
   .agents-list { display: grid; gap: 8px; min-width: 0; }
@@ -1364,7 +1369,7 @@
     max-width: calc(100vw - 32px);
     text-align: center;
     z-index: 20;
-    box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+    box-shadow: 0 8px 24px rgb(11 86 81 / .28);
     transition: opacity .16s ease-out, transform .16s ease-out;
   }
   .toast.show {
