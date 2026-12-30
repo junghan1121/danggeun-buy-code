@@ -70,7 +70,7 @@
  *        delete · helper_token 같은 관리자 전용 액션은 무조건 forbidden_role.
  *      - helperToken 은 응답(whoami·list)에 절대 담지 않는다. 시트에서 지우거나 active=0 이면 즉시 차단.
  *      - add 완료 시 스크립트 속성 TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID 가 모두 있으면 텔레그램 봇 sendMessage 로
- *        [새 바로구매 요청] 알림(인라인 버튼: 당근 상품 열기 · 대리인 보드 열기)을 보낸다. 미설정이면 조용히 스킵(no-op).
+ *        [새 바로구매 요청] 알림(인라인 버튼: 대리인 보드 열기 1개)을 보낸다. 미설정이면 조용히 스킵(no-op).
  *        공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
  *      - 관리자 전용 액션 helper_token / helper_token_revoke (Google 관리자 또는 adminKey)
  *        · 편집기 수동 함수 generateHelperToken · revokeHelperToken · testTelegramNotify.
@@ -1119,7 +1119,7 @@ function findAssignedHelper_(toRegion) {
 /* v39: (순수) 텔레그램 새 요청 알림 메시지 + 인라인 버튼.
    - item: { id, code, title, price, toRegion, link } · assigned: { name, distanceKm } | null
    - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
-   - '당근 상품 열기' 버튼은 유효한 https URL 일 때만 붙인다. */
+   - v40: 인라인 버튼은 '대리인 보드 열기' 1개만 둔다('당근 상품 열기' 버튼 제거). */
 function buildTelegramMessage_(item, assigned, helperUrl) {
   var src = item || {};
   var region = text_(src.toRegion, 60) || '지역 미정';
@@ -1138,10 +1138,7 @@ function buildTelegramMessage_(item, assigned, helperUrl) {
   } else {
     lines.push('담당: 미배정 (관리자 확인)');
   }
-  var row = [];
-  var link = url_(src.link);
-  if (link) row.push({ text: '당근 상품 열기', url: link });
-  row.push({ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) });
+  var row = [{ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) }];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: [row] } };
 }
 

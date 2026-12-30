@@ -83,7 +83,7 @@
 **텔레그램 봇 알림** — `add` 완료 시 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 **모두 있을 때만** Telegram Bot API `sendMessage`를 호출합니다. 하나라도 비어 있으면 조용히 스킵(no-op)입니다.
 
 - 메시지(HTML): `<b>[새 바로구매 요청] {지역}</b>` · `상품:` · `가격:` · `구매코드:` · `담당: {대리인 이름} · {거리}km`(없으면 `미배정 (관리자 확인)`). 모든 값은 HTML 이스케이프합니다.
-- 인라인 버튼: **`당근 상품 열기`**(유효한 `https://` 상품 링크가 있을 때만) · **`대리인 보드 열기`**(`HELPER_URL` 고정 — 공용 방에는 `helperToken`이 든 URL을 절대 넣지 않음).
+- 인라인 버튼: **`대리인 보드 열기`** 1개만(`HELPER_URL` 고정 — 공용 방에는 `helperToken`이 든 URL을 절대 넣지 않음). v40에서 메시지의 `당근 상품 열기` 버튼은 제거했습니다.
 - 발송 실패(네트워크·HTTP 4xx/5xx)는 모두 try/catch로 막아 `add` 응답에 영향을 주지 않습니다. 봇 토큰은 스크립트 속성에만 있고 로그·응답에 남기지 않습니다.
 - 설정 후 편집기에서 `testTelegramNotify()`를 한 번 실행하면 테스트 메시지가 갑니다(`telegram_sent` / `telegram_not_configured` 반환).
 
