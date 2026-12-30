@@ -53,6 +53,19 @@
     --rtag-buyer-fg: #2B4A6F;
     --rtag-seller-bg: #FFF1E6;
     --rtag-seller-fg: #A34000;
+    /* v43: 대리인 보드 색 위계 — 판매 라벨 · 지역 3단계(시/도 → 시/군/구 → 읍/면/동) · 상태 강조 */
+    --line: rgb(17 18 20 / .12);
+    --seller-badge-bg: #B34A00;
+    --seller-badge-fg: #FFFFFF;
+    --rtag-lv1-bg: #EEF0F4;
+    --rtag-lv1-fg: #3E444D;
+    --rtag-lv2-bg: #FFE0C7;
+    --rtag-lv2-fg: #7A2E00;
+    --rtag-lv3-fg: #4B515A;
+    --st-asking-solid: #1D4ED8;
+    --st-opened-solid: #147236;
+    --st-closed-solid: #B91C1C;
+    --on-solid: #FFFFFF;
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -86,6 +99,18 @@
       --rtag-buyer-fg: #C9DBF1;
       --rtag-seller-bg: #3B2A1C;
       --rtag-seller-fg: #FFB279;
+      --line: rgb(255 255 255 / .14);
+      --seller-badge-bg: #FF9A4D;
+      --seller-badge-fg: #1B1206;
+      --rtag-lv1-bg: rgb(255 255 255 / .10);
+      --rtag-lv1-fg: #C3C8D1;
+      --rtag-lv2-bg: rgb(255 111 15 / .24);
+      --rtag-lv2-fg: #FFC08A;
+      --rtag-lv3-fg: #B0B5BF;
+      --st-asking-solid: #60A5FA;
+      --st-opened-solid: #4ADE80;
+      --st-closed-solid: #F87171;
+      --on-solid: #101114;
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -117,6 +142,18 @@
     --rtag-buyer-fg: #C9DBF1;
     --rtag-seller-bg: #3B2A1C;
     --rtag-seller-fg: #FFB279;
+    --line: rgb(255 255 255 / .14);
+    --seller-badge-bg: #FF9A4D;
+    --seller-badge-fg: #1B1206;
+    --rtag-lv1-bg: rgb(255 255 255 / .10);
+    --rtag-lv1-fg: #C3C8D1;
+    --rtag-lv2-bg: rgb(255 111 15 / .24);
+    --rtag-lv2-fg: #FFC08A;
+    --rtag-lv3-fg: #B0B5BF;
+    --st-asking-solid: #60A5FA;
+    --st-opened-solid: #4ADE80;
+    --st-closed-solid: #F87171;
+    --on-solid: #101114;
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -338,7 +375,7 @@
   /* Cards */
   .card {
     background: var(--card);
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: var(--r-card);
     padding: 12px;
     display: grid;
@@ -359,31 +396,47 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+  /* v43: 구매코드 — 잉크색 판 위 숫자로 카드에서 가장 먼저 눈에 들어오게 */
   .code-badge {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: 0.04em;
-    background: var(--fill);
-    color: var(--text);
-    padding: 3px 10px;
-    border-radius: 8px;
+    line-height: 1.15;
+    letter-spacing: 0.05em;
+    background: var(--key);
+    color: var(--on-key);
+    padding: 4px 9px 4px 11px;
+    border-radius: 10px;
   }
+  /* v43: 예시·다른 기기 태그는 중립 외곽선 칩(색은 상태·지역에만) */
   .sample-tag {
     font-size: 11px;
     font-weight: 700;
-    color: var(--orange);
-    background: var(--orange-bg);
-    padding: 3px 8px;
+    color: var(--quiet);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 2px 7px;
     border-radius: 999px;
   }
+  /* v43: 상태 배지 — 앞 점으로 색 말고도 구분 */
   .status-pill {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 800;
     line-height: 1.25;
-    padding: 3px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
+    white-space: nowrap;
+  }
+  .status-pill::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
   }
   .st-waiting { background: var(--fill); color: var(--quiet); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
@@ -400,11 +453,12 @@
   }
   .item-thumb {
     flex: 0 0 auto;
-    width: 64px;
-    height: 64px;
+    width: 68px;
+    height: 68px;
     border-radius: 14px;
     overflow: hidden;
     background: var(--fill);
+    box-shadow: 0 0 0 1px var(--line);
   }
   .item-thumb img {
     display: block;
@@ -420,26 +474,27 @@
     display: grid;
     gap: 4px;
   }
+  /* v43: 상품명(한 줄 전체 폭) 아래 가격 — 긴 제목이 가격에 밀려 어색하게 꺾이지 않게 */
   .item-headline {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
     min-width: 0;
   }
   .item-title {
-    flex: 1 1 auto;
     min-width: 0;
     margin: 0;
-    font-size: 15px;
+    font-size: 15.5px;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.38;
+    letter-spacing: -0.01em;
   }
   .item-price {
-    flex: 0 0 auto;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 800;
     line-height: 1.3;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: var(--text);
     white-space: nowrap;
   }
@@ -447,7 +502,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.35;
     color: var(--quiet);
   }
@@ -473,16 +528,23 @@
     line-height: 1.25;
     color: var(--quiet);
   }
-  /* 판매 지역만 남긴 한 줄 — 크고 선명한 당근 오렌지 강조 */
+  /* v43: 판매 지역 한 줄 — '판매'는 꽉 찬 오렌지 배지, 지역은 3단계 색으로 구분 */
+  .region-tag-row.is-seller { gap: 5px; }
   .region-tag-row.is-seller .rtag-label {
-    color: var(--orange);
-    font-size: 13.5px;
+    min-width: 0;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: var(--seller-badge-bg);
+    color: var(--seller-badge-fg);
+    font-size: 11.5px;
     font-weight: 800;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
   }
   .region-tag-row.is-seller .rtag-sep {
-    font-size: 13px;
-    color: var(--orange);
-    opacity: .75;
+    font-size: 11px;
+    color: var(--faint);
+    opacity: 1;
   }
   .rtag-none {
     font-size: 13px;
@@ -520,12 +582,28 @@
     user-select: none;
   }
   .rtag-buyer .rtag { background-color: var(--rtag-buyer-bg); color: var(--rtag-buyer-fg); }
-  .rtag-seller .rtag {
-    background-color: var(--rtag-seller-bg);
-    color: var(--rtag-seller-fg);
-    font-size: 14px;
+  /* v43: 판매 지역 3단계 구분 — 시/도(중립 회색) → 시/군/구(오렌지 강조) → 읍/면/동(배경 없는 글자) */
+  .rtag-seller .rtag { border-radius: 8px; }
+  .rtag-seller .rtag-lv1 {
+    background-color: var(--rtag-lv1-bg);
+    color: var(--rtag-lv1-fg);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+  }
+  .rtag-seller .rtag-lv2 {
+    background-color: var(--rtag-lv2-bg);
+    color: var(--rtag-lv2-fg);
+    font-size: 13.5px;
     font-weight: 800;
-    padding: 4px 10px;
+    padding: 3px 9px;
+  }
+  .rtag-seller .rtag-lv3 {
+    background-color: transparent;
+    color: var(--rtag-lv3-fg);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 3px 2px;
   }
   /* 표준 멘트 접기 (1건이면 기본 열림 · 2건 이상이면 기본 접힘) */
   .ment-details { min-width: 0; }
@@ -590,6 +668,7 @@
     gap: 6px;
     text-align: center;
     text-decoration: none;
+    box-shadow: inset 0 0 0 1px var(--line);
     transition: transform .12s ease-out, background-color .15s ease-out;
   }
   .btn-soft:active { transform: scale(.97); }
@@ -615,13 +694,20 @@
     padding: 0 4px;
     white-space: nowrap;
     cursor: pointer;
+    box-shadow: inset 0 0 0 1px var(--line);
     transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
   }
   .st-btn:active { transform: scale(.96); }
   .st-btn.active {
     background: var(--key);
     color: var(--on-key);
+    font-weight: 700;
+    box-shadow: none;
   }
+  /* v43: 선택된 상태 버튼은 상태 배지와 같은 색으로 */
+  .st-btn.active[data-status="asking"] { background: var(--st-asking-solid); color: var(--on-solid); }
+  .st-btn.active[data-status="opened"] { background: var(--st-opened-solid); color: var(--on-solid); }
+  .st-btn.active[data-status="closed"] { background: var(--st-closed-solid); color: var(--on-solid); }
   /* 삭제 — 상태 버튼 줄에서 떼어 낸 작은 보조 줄 (오터치 방지) */
   .del-row {
     display: flex;
@@ -673,8 +759,10 @@
     border-radius: 999px;
     white-space: nowrap;
     cursor: pointer;
+    box-shadow: inset 0 0 0 1px var(--line);
     transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
   }
+  .reason-chip.active { box-shadow: none; }
   .reason-chip:active { transform: scale(.96); }
   .reason-chip.active {
     background: var(--red-bg);
@@ -732,7 +820,7 @@
   .chip {
     appearance: none;
     border: 0;
-    background: var(--fill);
+    background: var(--card);
     color: var(--text);
     font: inherit;
     font-size: 13px;
@@ -741,12 +829,15 @@
     padding: 0 14px;
     border-radius: 999px;
     cursor: pointer;
+    box-shadow: inset 0 0 0 1px var(--line);
     transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
   }
   .chip:active { transform: scale(.97); }
+  .chip:not([aria-pressed="true"]) .chip-n { color: var(--quiet); }
   .chip[aria-pressed="true"] {
     background: var(--key);
     color: var(--on-key);
+    box-shadow: none;
   }
   .filter-row .chip {
     flex: 0 0 auto;
@@ -793,9 +884,10 @@
   .remote-tag {
     font-size: 11px;
     font-weight: 700;
-    color: var(--blue);
-    background: var(--blue-bg);
-    padding: 3px 8px;
+    color: var(--quiet);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 2px 7px;
     border-radius: 999px;
   }
 
@@ -807,6 +899,7 @@
     gap: 6px;
     min-width: 0;
   }
+  .match-row .rtag-label { font-size: 12px; font-weight: 700; color: var(--quiet); }
   .agent-chip {
     appearance: none;
     border: 0;
@@ -1151,9 +1244,9 @@
   }
 
   @media (max-width: 480px) {
-    .card { padding: 10px; gap: 6px; }
+    .card { padding: 12px; gap: 8px; }
     .card-head { gap: 10px; }
-    .item-thumb { width: 60px; height: 60px; border-radius: 12px; }
+    .item-thumb { width: 64px; height: 64px; border-radius: 13px; }
     h1 { font-size: 22px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -2700,6 +2793,10 @@
           <span class="rtag-label">판매</span>${sellerTags}
         </div>
       `;
+      /* v43: 판매 지역 칩을 단계별로 구분 — 시/도(lv1) · 시/군/구(lv2) · 읍/면/동(lv3) */
+      info.querySelectorAll(".region-tag-row.is-seller .rtag-group .rtag").forEach((el, idx) => {
+        el.classList.add(idx === 0 ? "rtag-lv1" : idx === 1 ? "rtag-lv2" : "rtag-lv3");
+      });
       // 판매 지역 바로 아래 — 시/도 > 시/군/구 2단계 자동 매칭(대리인 관리에서 등록한 담당 지역 기준)
       // v29: 대리인 화면에는 다른 대리인 배정 칩을 보이지 않는다.
       if (isAdminRole()) info.appendChild(buildMatchRow(item, agents));
@@ -2763,6 +2860,7 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "st-btn" + (item.status === st ? " active" : "");
+        b.dataset.status = st; /* v43: 선택된 상태 버튼 색 구분용 */
         b.textContent = lbl;
         b.setAttribute("aria-pressed", String(item.status === st));
         b.addEventListener("click", () => {
