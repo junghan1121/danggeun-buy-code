@@ -924,15 +924,15 @@
     text-align: left;
   }
   /* v46: 좌측 고정 컬럼 — 위: 4자리 구매코드 배지, 아래: 상태 배지. 컬럼(코드 배지 포함)을 누르면 코드 복사 */
+  /* v48: 컬럼 폭은 최소 70px, 상태 문구('상태 바로구매 열림')가 길면 글자에 맞게 넓어진다. */
   .req-left {
-    flex: 0 0 70px;
-    width: 70px;
-    max-width: 70px;
-    min-width: 0;
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 70px;
     align-self: stretch;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
     gap: 4px;
     cursor: pointer;
@@ -940,17 +940,19 @@
   }
   /* v47: 좌측 2줄 컬럼의 구매코드 배지·상태 배지 크기 통일 — 폭 70px·높이 24px·글자 11.5px/700·모서리 8px·패딩 동일.
      가장 긴 '바로구매 열림'도 줄바꿈·넘침 없이 들어가는 폭(실측)이며, 어느 상태에서도 배지 바깥 크기가 같다. */
+  /* v48: 높이 24px는 유지하고 폭은 최소 70px에서 글자 길이에 맞게 늘어난다(한 행의 코드·상태 배지는 같은 폭). */
   .req-left .req-code,
   .req-left .req-status {
     flex: 0 0 auto;
     box-sizing: border-box;
-    width: 70px;
-    height: 24px;
+    width: auto;
+    min-width: 70px;
     max-width: 100%;
+    height: 24px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0 3px;
+    padding: 0 8px;
     font-size: 11.5px;
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -959,9 +961,14 @@
     white-space: nowrap;
     text-align: center;
   }
-  .req-code {
-    color: var(--orange);
-    background: var(--orange-bg);
+  /* v48: 구매코드 배지 — 진한 키 컬러 바탕(라이트=검정 / 다크=흰색) + 반대색 모노 숫자로 상태 배지와 색을 확실히 가른다. */
+  .req-code,
+  .req-left .req-code {
+    color: var(--on-key);
+    background: var(--key);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
   }
   /* v43: 구매코드 배지 — 탭하면 4자리 코드만 복사 */
   .req-code-btn {
@@ -1021,7 +1028,8 @@
     text-align: center;
     cursor: default;
   }
-  .st-waiting { background: var(--amber-bg); color: var(--amber); }
+  /* v48: 대기 상태는 회색 계열 — 구매코드(키 컬러) 배지와 색으로 확실히 구분된다. */
+  .st-waiting { background: var(--fill-strong); color: var(--quiet); }
   .st-asking { background: var(--blue-bg); color: var(--blue); }
   .st-opened { background: var(--green-bg); color: var(--green); }
   .st-closed { background: var(--red-bg); color: var(--red); }
@@ -1053,7 +1061,7 @@
   .lookup-new { min-height: 46px; font-size: 14px; font-weight: 800; }
   /* v32: 내 요청 — 바로구매 열림 행 강조 */
   .req-row.is-opened { background: var(--green-bg); }
-  .req-row.is-opened .req-code { background: var(--card); }
+  /* v48: 구매코드는 열림 행에서도 키 컬러 배지를 유지한다(카드색으로 바꾸면 흰 글자가 묻힘). */
   .req-row.is-opened .req-status { background: var(--card); }
   .req-row.is-opened-flash { animation: openedFlash 1.1s ease-out 2; }
   @keyframes openedFlash { 0% { box-shadow: 0 0 0 0 rgb(21 128 61 / .45); } 100% { box-shadow: 0 0 0 10px rgb(21 128 61 / 0); } }
@@ -1986,7 +1994,8 @@
   }
 
   /* ---------- 아이디어 3: 내 요청 상태 한눈에 보기 ---------- */
-  const REQ_STATUS_LABEL = { waiting: "대기", asking: "문의 중", opened: "바로구매 열림", closed: "거절됨" };
+  /* v48: 상태 배지 문구 앞에 '상태' 라벨을 붙인다 — 상태 대기 / 상태 문의 중 / 상태 바로구매 열림 / 상태 거절됨 */
+  const REQ_STATUS_LABEL = { waiting: "상태 대기", asking: "상태 문의 중", opened: "상태 바로구매 열림", closed: "상태 거절됨" };
 
   /* '당근 상품 열기'·상품 영역 탭에 쓸 URL인지 검증한다.
      v43: https 이고 호스트가 당근 공식 도메인(daangn.com · daangn.co.kr · karrotmarket.com 및 그 하위 도메인)일 때만
@@ -2167,8 +2176,8 @@
       const st = document.createElement("span");
       const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
       st.className = "req-status st-" + key;
-      /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
-      st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
+      /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. v48: '상태 종료됨' */
+      st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "상태 종료됨" : REQ_STATUS_LABEL[key];
       left.append(st);
 
       /* v46: 행 = 좌측 컬럼(코드·상태) + 우측 상품 영역(썸네일·제목·가격) 2칸 */
@@ -2222,8 +2231,8 @@
     $("lookup-missing").classList.add("hidden");
     $("lookup-main").classList.remove("hidden");
     const key = REQ_STATUS_LABEL[data.status] ? data.status : "waiting";
-    /* v41: 자동 감지 종료 사유면 배지를 '종료됨'으로 */
-    const badgeLabel = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(data.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
+    /* v41: 자동 감지 종료 사유면 배지를 '종료됨'으로. v48: '상태 종료됨' */
+    const badgeLabel = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(data.reason)) >= 0) ? "상태 종료됨" : REQ_STATUS_LABEL[key];
     const badge = $("lookup-status");
     badge.className = "req-status st-" + key;
     badge.textContent = badgeLabel;
