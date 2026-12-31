@@ -179,16 +179,21 @@
   /* ---------- ment / code / url ---------- */
   /* v31: 판매자에게 보낼 멘트 — 요청 폼을 2단계로 간소화하며 금액 추가 안내 문구를 뺏다.
      - 예전 요청(레거시 항목)에 금액 필드(tip)가 남아 있어도 멘트에는 절대 넣지 않는다.
-     - 구매코드 4자리는 이 멘트에 넣지 않는다(결제 전 판매자에게 코드가 노출되지 않도록 · 결제 후 구매자가 당근 채팅으로 보냄).
-     - 바로 결제하실 예정이니 잠시 예약중 처리 후 바로구매를 열어 달라고 요청한다. */
+     - v43: 제목 앞에 [예약중-{구매코드}]를 적어 달라고 요청한다(다른 사람이 먼저 결제하지 못하게 제목에 표시 · 결제 후 구매자가 당근 채팅으로 코드를 보냄).
+       item.code가 비어 있으면(예외 안전망) 예약중 처리만 요청한다. */
   function buildMent(item) {
     item = item || {};
     const cleanItem = String(item.item == null ? "" : item.item).replace(/\s+/g, " ").trim();
+    const cleanCode = String(item.code == null ? "" : item.code).trim();
 
     const lines = ["안녕하세요!"];
     if (cleanItem) lines.push(`[${cleanItem}]`);
     lines.push("바로구매(택배) 구매를 원하는 타지역 구매자분이 계셔서 연락드려요.");
-    lines.push("구매자분이 바로 결제하실 예정이라, 잠시 예약중 처리 후 바로구매 열어 주실 수 있을까요?");
+    if (cleanCode) {
+      lines.push("구매자분이 바로 결제하실 예정이라, 제목 앞에 [예약중-" + cleanCode + "] 적어주시고 바로구매 열어 주실 수 있을까요?");
+    } else {
+      lines.push("구매자분이 바로 결제하실 예정이라, 잠시 예약중 처리 후 바로구매 열어 주실 수 있을까요?");
+    }
     return lines.join("\n");
   }
 
