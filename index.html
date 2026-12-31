@@ -285,66 +285,53 @@
   }
   .btn-paste:active { transform: scale(.97); }
 
-  /* 요약 카드 (아이디어 2) — 썸네일 + 상품명·가격·판매자 지역 */
+  /* 요약 카드 (v56) — 당근 관리자 보드 '전체 요청' 카드(helper.html v53 .rc-card)와 같은 톤.
+     왼쪽 썸네일(60px, 있을 때만) + 상품명(15px/600 · 2줄) + `가격 · 판매 지역` 메타 한 줄(13px) + 수정 버튼.
+     카드 배경·라운딩은 helper.html v53 --rc-* 와 같은 값(--fill · radius 14px)을 쓴다. */
   .summary {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     background: var(--fill);
     border-radius: 14px;
-    padding: 10px 10px 10px 10px;
+    padding: 12px;
     min-width: 0;
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
   .summary-thumb {
     flex: 0 0 auto;
     display: block;
-    width: 72px;
-    height: 72px;
+    width: 60px;
+    height: 60px;
     border-radius: 12px;
     object-fit: cover;
-    background: var(--fill-strong);
+    background: var(--card);
   }
   .summary-main {
     flex: 1 1 auto;
     min-width: 0;
     display: grid;
-    gap: 2px;
+    gap: 4px;
     align-content: center;
   }
   .summary-title {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.35;
     letter-spacing: -0.01em;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
   .summary-title.is-quiet { color: var(--quiet); font-weight: 600; }
-  .summary-price {
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    line-height: 1.3;
-    color: var(--text);
-  }
-  .summary-region {
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+  .summary-meta {
     font-size: 13px;
-    font-weight: 700;
-    line-height: 1.4;
-    color: var(--orange);
-  }
-  .summary-region.is-quiet {
-    display: block;
+    font-weight: 400;
+    line-height: 1.35;
     color: var(--quiet);
-    font-weight: 500;
-    font-size: 12.5px;
   }
 
   /* 지역 태그 (칩) — shared.js regionTagsHtml() */
@@ -1314,11 +1301,10 @@
     </div>
 
     <div id="summary-card" class="summary hidden" aria-live="polite">
-      <img id="sum-thumb" class="summary-thumb hidden" alt="상품 사진" width="72" height="72" decoding="async" referrerpolicy="no-referrer">
+      <img id="sum-thumb" class="summary-thumb hidden" alt="상품 사진" width="60" height="60" decoding="async" referrerpolicy="no-referrer">
       <div class="summary-main">
         <div class="summary-title" id="sum-title"></div>
-        <div class="summary-price hidden" id="sum-price"></div>
-        <div class="summary-region hidden" id="sum-region"></div>
+        <div class="summary-meta hidden" id="sum-meta"></div>
       </div>
       <button type="button" class="btn-edit" id="btn-edit" aria-expanded="false" aria-controls="edit-panel">수정</button>
     </div>
@@ -1616,8 +1602,7 @@
   const urlHint = $("url-hint");
   const summaryCard = $("summary-card");
   const sumTitle = $("sum-title");
-  const sumPrice = $("sum-price");
-  const sumRegion = $("sum-region");
+  const sumMeta = $("sum-meta");
   const sumThumb = $("sum-thumb");
   const editPanel = $("edit-panel");
   const btnEdit = $("btn-edit");
@@ -1678,25 +1663,22 @@
 
     updateSummaryThumb();
 
+    /* v56: 가격·판매 지역을 `19,000원 · 대구광역시 서구 비산동` 한 줄 메타로 통합.
+       (관리자 보드 전체 요청 카드 .req-meta · helper.html v53 .rc-meta 와 같은 문구 형식) */
     const price = currentMeta.price || "";
-    if (price) {
-      sumPrice.textContent = price;
-      sumPrice.classList.remove("hidden");
-    } else {
-      sumPrice.textContent = "";
-      sumPrice.classList.add("hidden");
-    }
-
     const regionText = toPicker.getValue() || currentMeta.region || "";
-    sumRegion.classList.remove("hidden", "is-quiet");
-    if (regionText) {
-      sumRegion.innerHTML = `<span class="rtag-label">판매</span>${Dgr.regionTagsHtml(regionText, "seller")}`;
+    sumMeta.classList.remove("hidden", "is-quiet");
+    if (price || regionText) {
+      const metaParts = [];
+      if (price) metaParts.push(price);
+      metaParts.push(regionText || "지역 정보 없음");
+      sumMeta.textContent = metaParts.join(" · ");
     } else if (currentMeta.loading) {
-      sumRegion.textContent = "판매자 정보를 불러오는 중…";
-      sumRegion.classList.add("is-quiet");
+      sumMeta.textContent = "판매자 정보를 불러오는 중…";
+      sumMeta.classList.add("is-quiet");
     } else {
-      sumRegion.textContent = "가격·지역 정보를 불러오지 못했어요. 수정에서 직접 입력해 주세요.";
-      sumRegion.classList.add("is-quiet");
+      sumMeta.textContent = "가격·지역 정보를 불러오지 못했어요. 수정에서 직접 입력해 주세요.";
+      sumMeta.classList.add("is-quiet");
     }
   }
 
