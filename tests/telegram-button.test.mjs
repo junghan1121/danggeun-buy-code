@@ -4,9 +4,12 @@
         (웹훅 시크릿·관리자 chat_id 검증, 시트 상태 쓰기, 구매자 푸시 재사용, 중복 클릭·삭제 요청) 테스트 추가.
    v47: 관리자(admin) 담당 배정 테스트 5개. 텔레그램 버튼은 1행 네이티브 copy_text·당근 열기 분리를 되돌려
         v44·v46의 2줄 구조('멘트 복사 · 상품 열기' | '대리인 보드 열기' / '문의 중' | '바로구매 열림')를 유지한다.
+   v48: open.html '멘트 복사 · 상품 열기' 클릭 시 문의 중 자동 전환 — open.html URL 의 id·HMAC 서명 검증(정상/위조/누락),
+        waiting → asking 전환 + 알림 메시지 갱신, 이미 asking/opened/closed 면 무시(덮어쓰지 않음), URL 에 tg_secret 미노출 테스트 추가.
    실행: node --test tests/telegram-button.test.mjs (의존성 없음 · Node 18+) */
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -316,7 +319,8 @@ function makeSheet(name, data) {
 gasCtx.PropertiesService = {
   getScriptProperties: () => ({
     getProperty: (k) => (Object.prototype.hasOwnProperty.call(gasState.props, k) ? gasState.props[k] : null),
-    setProperty: (k, v) => { gasState.props[k] = String(v); }
+    setProperty: (k, v) => { gasState.props[k] = String(v); },
+    deleteProperty: (k) => { delete gasState.props[k]; }
   })
 };
 gasCtx.LockService = {
@@ -324,7 +328,12 @@ gasCtx.LockService = {
 };
 gasCtx.Utilities = {
   formatDate: () => "",
-  getUuid: () => "11111111-2222-4333-8444-555555555555"
+  getUuid: () => "11111111-2222-4333-8444-555555555555",
+  /* v48: Apps Script 와 같은 서명 있는 Byte[](-128..127) HMAC-SHA256(value, key) */
+  computeHmacSha256Signature: (value, key) => {
+    const buf = crypto.createHmac("sha256", String(key)).update(String(value), "utf8").digest();
+    return Array.from(buf).map((b) => (b > 127 ? b - 256 : b));
+  }
 };
 gasCtx.ContentService = {
   MimeType: { JSON: "application/json", JAVASCRIPT: "application/javascript" },
@@ -347,7 +356,12 @@ gasCtx.UrlFetchApp = {
     const rec = { url, method: (opts && opts.method) || "get", headers: (opts && opts.headers) || {} };
     try { rec.payload = opts && opts.payload ? JSON.parse(opts.payload) : null; } catch (e) { rec.payload = opts ? opts.payload : null; }
     gasState.calls.push(rec);
-    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, result: true }) };
+    /* v48: sendMessage 응답에 result.message_id 를 담아 준다(다른 메서드는 기존처럼 ok:true). */
+    const isSend = /\/sendMessage$/.test(url);
+    return {
+      getResponseCode: () => 200,
+      getContentText: () => JSON.stringify(isSend ? { ok: true, result: { message_id: 501, chat: { id: 7471144928 } } } : { ok: true, result: true })
+    };
   }
 };
 
@@ -664,4 +678,225 @@ test("v47 admin 권한 자체는 그대로: 권한 문맥 regions=['*'] · canSe
   assert.equal(agents.length, 1);
   assert.equal(agents[0].name, "홍길동");
   assert.equal(agents[0].role, "helper");
+});
+
+/* =====================================================================
+   v48: open.html '멘트 복사 · 상품 열기' 클릭 시 문의 중 자동 전환 (mark_asking)
+   ===================================================================== */
+
+function signFor(id) {
+  return gasCtx.markAskingSignature_(id, gasCtx.telegramOpenSignSecret_(true));
+}
+function markAskingBody(id, sig) {
+  const body = { action: "mark_asking", id };
+  if (sig !== undefined) body.sig = sig;
+  return body;
+}
+function postAction(body) {
+  return gasCtx.doPost({ parameter: {}, postData: { contents: JSON.stringify(body) } });
+}
+
+test("v48 bytesToHex_/markAskingSignature_: 부호 있는 Byte[] → hex · HMAC-SHA256('mark_asking:<id>') 앞 16바이트", () => {
+  assert.equal(gasCtx.bytesToHex_([-1, 0, 127, -128]), "ff007f80");
+  resetEnv();
+  const sig = gasCtx.markAskingSignature_(REQ_ID, gasCtx.telegramOpenSignSecret_(true));
+  assert.match(sig, /^[0-9a-f]{32}$/);
+  const secret = gasState.props.TELEGRAM_OPEN_SIGN_SECRET;
+  assert.ok(secret && secret.length >= 32, "서명 키는 첫 사용 때 스크립트 속성에 자동 생성된다");
+  const expected = crypto.createHmac("sha256", secret).update("mark_asking:" + REQ_ID, "utf8").digest("hex").slice(0, 32);
+  assert.equal(sig, expected);
+  /* id 마다 서명이 다르다 — 다른 요청에 재사용 불가 */
+  assert.notEqual(sig, gasCtx.markAskingSignature_("req_1798105600001", secret));
+  /* 잘못된 id·빈 키는 서명 없음 */
+  assert.equal(gasCtx.markAskingSignature_("../evil", secret), "");
+  assert.equal(gasCtx.markAskingSignature_(REQ_ID, ""), "");
+});
+
+test("v48 buildOpenPageUrl_/buildTelegramMessage_: 버튼 URL 에 id·sig 를 붙이고 tg_secret·관리자 토큰은 넣지 않는다", () => {
+  resetEnv();
+  const msg = gasCtx.buildTelegramMessage_(baseItem(), { name: "홍길동", distanceKm: 1.2 }, HELPER);
+  const bridge = new URL(msg.reply_markup.inline_keyboard[0][0].url);
+  assert.equal(bridge.origin + bridge.pathname, "https://junghan1121.github.io/danggeun-buy-code/open.html");
+  assert.equal(bridge.searchParams.get("u"), LISTING);
+  assert.equal(bridge.searchParams.get("code"), "5153");
+  assert.equal(bridge.searchParams.get("title"), TITLE);
+  /* v48: 그 요청 id 전용 서명 — hex 32자 */
+  assert.equal(bridge.searchParams.get("id"), REQ_ID);
+  const sig = bridge.searchParams.get("sig");
+  assert.match(sig, /^[0-9a-f]{32}$/);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, sig), true);
+  assert.equal(sig, signFor(REQ_ID));
+  /* open.html URL 안전 상한(1000자) 이내 */
+  assert.ok(msg.reply_markup.inline_keyboard[0][0].url.length <= 1000);
+  /* URL 에 비밀 값(tg_secret·봇 토큰·관리자 chat id·웹훅 시크릿)이 절대 없다 */
+  const url = msg.reply_markup.inline_keyboard[0][0].url;
+  assert.ok(!url.includes("tg_secret"));
+  assert.ok(!url.includes(WEBHOOK_SECRET));
+  assert.ok(!url.includes(BOT_TOKEN));
+  assert.ok(!url.includes("adminKey"));
+  assert.ok(!url.includes("TELEGRAM_WEBHOOK_SECRET"));
+});
+
+test("v48 validMarkAskingSig_: 정상만 통과 — 위조·다른 id·누락·형식 오류·키 없음은 모두 거절", () => {
+  resetEnv();
+  const sig = signFor(REQ_ID);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, sig), true);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, sig.toUpperCase()), true, "hex 대문자는 소문자로 정규화");
+  /* 한 글자만 바꿔도 거절 */
+  const flipped = (sig[0] === "a" ? "b" : "a") + sig.slice(1);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, flipped), false);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, "0".repeat(32)), false);
+  /* 다른 요청 id 의 서명은 쓸 수 없다 */
+  assert.equal(gasCtx.validMarkAskingSig_("req_1798105600001", sig), false);
+  /* 누락·형식 오류 */
+  for (const bad of [undefined, null, "", "abc", sig.slice(0, 31), sig + "0", sig + "zz", "g".repeat(32)]) {
+    assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, bad), false, "must reject: " + bad);
+  }
+  /* 서명 키가 없으면(autoCreate=false) 같은 값이어도 전부 거절 — 잠금 실패 = 안전 */
+  resetEnv();
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, sig), false);
+  /* 전용 키가 없고 웹훅 시크릿도 비어 있으면 같은 값이어도 거절 */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, sig), false);
+  /* 전용 키를 저장할 수 없으면 TELEGRAM_WEBHOOK_SECRET 으로 폴백해 서명·검증이 같은 키를 쓴다 */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "fallbackWebhookSecret123456" } });
+  const fallbackSig = crypto.createHmac("sha256", "fallbackWebhookSecret123456").update("mark_asking:" + REQ_ID, "utf8").digest("hex").slice(0, 32);
+  assert.equal(gasCtx.validMarkAskingSig_(REQ_ID, fallbackSig), true);
+});
+
+test("v48 doPost mark_asking: waiting → asking 전환 + 저장해 둔 알림 메시지를 ✓ 문의 중으로 갱신 · 구매자 푸시 없음", () => {
+  resetEnv();
+  const sig = signFor(REQ_ID);
+  gasCtx.rememberTelegramNotice_(REQ_ID, ADMIN_CHAT, 501, "");
+  const res = outJson(postAction(markAskingBody(REQ_ID, sig)));
+  assert.deepEqual(res, { ok: true, id: REQ_ID, status: "asking", changed: true });
+  /* 시트: E status = asking · P reason 비움 · N updatedAt 갱신 */
+  assert.equal(sheetRow()[4], "asking");
+  assert.equal(sheetRow()[15], "");
+  assert.ok(Number(sheetRow()[13]) > 1798105600000);
+  /* 구매자 푸시 없음(opened 만 발송) · 콜백 토스트(answerCallbackQuery) 없음 */
+  assert.equal(gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL).length, 0);
+  assert.equal(apiCalls("answerCallbackQuery").length, 0);
+  /* 저장된 chat_id·message_id 로 editMessageText — 상태 줄 + ✓ 문의 중 버튼 */
+  const edits = apiCalls("editMessageText");
+  assert.equal(edits.length, 1);
+  const ep = edits[0].payload;
+  assert.equal(ep.chat_id, ADMIN_CHAT);
+  assert.equal(ep.message_id, 501);
+  assert.equal(ep.parse_mode, "HTML");
+  assert.ok(ep.text.endsWith("상태: 💬 문의 중"));
+  const kb = ep.reply_markup.inline_keyboard;
+  assert.equal(kb.length, 2);
+  assert.equal(kb[0][0].text, "멘트 복사 · 상품 열기");
+  assert.equal(kb[1][0].text, "✓ 문의 중");
+  assert.equal(kb[1][1].text, "✅ 바로구매 열림");
+  /* 같은 요청을 다시 보내도(중복 비콘) 덮어쓰지 않고 skipped · 추가 edit 없음 */
+  const again = outJson(postAction(markAskingBody(REQ_ID, sig)));
+  assert.equal(again.ok, true);
+  assert.equal(again.skipped, true);
+  assert.equal(again.status, "asking");
+  assert.equal(apiCalls("editMessageText").length, 1);
+});
+
+test("v48 doGet mark_asking: GET 쿼리(id·sig)로도 같은 waiting → asking 전환", () => {
+  resetEnv();
+  const sig = signFor(REQ_ID);
+  const out = outJson(gasCtx.doGet({ parameter: { action: "mark_asking", id: REQ_ID, sig } }));
+  assert.equal(out.ok, true);
+  assert.equal(out.status, "asking");
+  assert.equal(sheetRow()[4], "asking");
+  assert.equal(apiCalls("editMessageText").length, 0, "저장된 알림 메시지가 없으면 상태만 바꾼다");
+});
+
+test("v48 mark_asking: 이미 asking/opened/closed 인 요청은 덮어쓰지 않고 조용히 무시한다", () => {
+  for (const status of ["asking", "opened", "closed"]) {
+    resetEnv({ status });
+    const sig = signFor(REQ_ID);
+    gasCtx.rememberTelegramNotice_(REQ_ID, ADMIN_CHAT, 501, "");
+    const res = outJson(postAction(markAskingBody(REQ_ID, sig)));
+    assert.equal(res.ok, true);
+    assert.equal(res.skipped, true);
+    assert.equal(res.status, status);
+    assert.equal(sheetRow()[4], status, "status must not change for " + status);
+    assert.equal(sheetRow()[13], 1798105600000, "updatedAt unchanged for " + status);
+    assert.equal(apiCalls("editMessageText").length, 0);
+    assert.equal(gasState.calls.length, 0, "no outbound calls for " + status);
+    assert.equal(gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL).length, 0);
+  }
+});
+
+test("v48 mark_asking: 서명 누락·위조·다른 id 서명은 거절(시트 무변경) · 없는 요청은 not_found", () => {
+  resetEnv();
+  const sig = signFor(REQ_ID);
+  const cases = [
+    [markAskingBody(REQ_ID), "invalid_request"],
+    [markAskingBody(REQ_ID, ""), "invalid_request"],
+    [markAskingBody(REQ_ID, "zzzz"), "invalid_request"],
+    [markAskingBody(REQ_ID, "0".repeat(32)), "forbidden_sig"],
+    [markAskingBody(REQ_ID, (sig[0] === "a" ? "b" : "a") + sig.slice(1)), "forbidden_sig"]
+  ];
+  for (const [body, error] of cases) {
+    const res = outJson(postAction(body));
+    assert.equal(res.ok, false);
+    assert.equal(res.error, error, JSON.stringify(body));
+    assert.equal(sheetRow()[4], "waiting");
+    assert.equal(gasState.calls.length, 0, "no outbound calls for " + JSON.stringify(body));
+  }
+  /* 다른 id 로 서명한 값을 이 요청에 쓰면 거절 */
+  resetEnv();
+  const otherSig = signFor("req_1798105600001");
+  assert.equal(outJson(postAction(markAskingBody(REQ_ID, otherSig))).error, "forbidden_sig");
+  assert.equal(sheetRow()[4], "waiting");
+  /* 서명이 맞아도 없는/삭제된 요청이면 not_found */
+  const missingId = "req_9999999999999";
+  assert.equal(outJson(postAction(markAskingBody(missingId, signFor(missingId)))).error, "not_found");
+  resetEnv({ deleted: "1" });
+  assert.equal(outJson(postAction(markAskingBody(REQ_ID, signFor(REQ_ID)))).error, "not_found");
+  assert.equal(sheetRow()[4], "waiting");
+  assert.equal(apiCalls("editMessageText").length, 0);
+});
+
+test("v48 notifyTelegram_ → open.html URL → mark_asking: 발송 응답의 message_id 를 저장해 그 메시지를 갱신한다", () => {
+  resetEnv();
+  gasCtx.notifyTelegram_(baseItem());
+  const sends = apiCalls("sendMessage");
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].payload.chat_id, ADMIN_CHAT);
+  /* 발송 성공 → TG_NOTICE_<id> 에 chat_id·message_id 저장 */
+  const stored = JSON.parse(gasState.props["TG_NOTICE_" + REQ_ID]);
+  assert.deepEqual(stored, [{ c: ADMIN_CHAT, m: 501 }]);
+  /* 알림 버튼의 open.html URL 에서 id·sig 를 꺼내 그대로 mark_asking 에 보낸다 */
+  const url = new URL(sends[0].payload.reply_markup.inline_keyboard[0][0].url);
+  assert.ok(!url.search.includes(WEBHOOK_SECRET) && !url.search.includes("tg_secret"));
+  const res = outJson(postAction(markAskingBody(url.searchParams.get("id"), url.searchParams.get("sig"))));
+  assert.equal(res.ok, true);
+  assert.equal(res.status, "asking");
+  assert.equal(sheetRow()[4], "asking");
+  const edits = apiCalls("editMessageText");
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].payload.chat_id, ADMIN_CHAT);
+  assert.equal(edits[0].payload.message_id, 501);
+  assert.ok(edits[0].payload.text.endsWith("상태: 💬 문의 중"));
+  assert.equal(edits[0].payload.reply_markup.inline_keyboard[1][0].text, "✓ 문의 중");
+});
+
+test("v48 open.html: 로드 즉시 mark_asking 을 sendBeacon/keepalive 로 논블로킹 발사 · 허용된 /exec 만 호출 · tg_secret 없음", () => {
+  assert.ok(openHtml.includes("action: \"mark_asking\""));
+  assert.ok(openHtml.includes("navigator.sendBeacon"));
+  assert.ok(openHtml.includes("keepalive: true"));
+  assert.ok(openHtml.includes("params.get(\"id\")"));
+  assert.ok(openHtml.includes("params.get(\"sig\")"));
+  /* 허용 도메인 화이트리스트: script.google.com/macros/s/.../exec */
+  assert.ok(openHtml.includes("^https:\\/\\/script\\.google\\.com\\/macros\\/s\\/[A-Za-z0-9_-]+\\/exec$"));
+  /* 비동기 대기·차단 없음: fireMarkAsking 은 await 없이 호출되고 응답을 기다리지 않는다 */
+  assert.ok(openHtml.includes("fireMarkAsking();"));
+  assert.ok(!/await\s+fireMarkAsking/.test(openHtml));
+  assert.ok(!/await\s+fetch\(endpoint/.test(openHtml));
+  /* open.html 에 tg_secret·관리자 토큰이 없다 */
+  assert.ok(!openHtml.includes("tg_secret"));
+  assert.ok(!openHtml.includes("adminKey"));
+  /* 문의 중 전환은 복사·이동보다 먼저(같은 시점에) 불린다 */
+  const fireAt = openHtml.indexOf("fireMarkAsking();");
+  const copyAt = openHtml.indexOf("navigator.clipboard.writeText(ment)");
+  assert.ok(fireAt > 0 && copyAt > 0 && fireAt < copyAt, "fireMarkAsking must fire together with auto copy");
 });

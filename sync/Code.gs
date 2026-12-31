@@ -113,6 +113,16 @@
  *        · 상태 쓰기는 setStatus_ 와 같은 열(E 상태 · P reason 비움 · N updatedAt)을 쓰고, opened 로 바뀔 때만 notifyBuyerPush_ 로 구매자 푸시를 보낸다.
  *        · answerCallbackQuery 토스트 + editMessageText 로 메시지를 현재 상태(상태 줄 · 현재 상태 버튼 ✓)로 다시 그린다. 중복 클릭·삭제된 요청도 안전 처리.
  *      - 배포 후 1회: 편집기에서 setTelegramWebhook_() 실행(시크릿 자동 생성 → setWebhook · allowed_updates callback_query). 해제는 deleteTelegramWebhook_().
+ * v48: '멘트 복사 · 상품 열기' 클릭(open.html) 만으로 문의 중 자동 전환
+ *      - 버튼 URL(open.html)에 그 요청 id 로만 쓸 수 있는 서명 `&id=<id>&sig=<hex32>` 를 붙인다. 서명 = HMAC-SHA256(키: 스크립트 속성
+ *        TELEGRAM_OPEN_SIGN_SECRET, 없으면 첫 사용 때 자동 생성, 실패 시 TELEGRAM_WEBHOOK_SECRET 폴백) 의 앞 16바이트 hex.
+ *        URL 에는 tg_secret·관리자 토큰을 절대 넣지 않는다(서명 값만).
+ *      - open.html 은 로드하자마자(멘트 복사·당근 이동과 동시에) `action=mark_asking&id=&sig=` 를 sendBeacon/keepalive fetch 로
+ *        논블로킹 발사한다. 멘트 복사·이동은 상태 전환 요청의 성패와 무관하게 절대 기다리지 않는다.
+ *      - doGet/doPost 공개 액션 `mark_asking`: 서명 검증(상수 시간 비교) 통과 + 현재 상태가 waiting 일 때만 asking 으로 바꾼다
+ *        (asking/opened/closed 는 덮어쓰지 않고 그대로 skipped 응답). 상태를 바꿀 때 알림 발송 시 저장해 둔 chat_id·message_id 로
+ *        editMessageText 를 호출해 본문 `상태: 💬 문의 중` 줄과 `✓ 문의 중` 버튼으로 갱신한다.
+ *      - 발송한 알림 메시지의 chat_id·message_id 는 스크립트 속성 `TG_NOTICE_<id>`(최근 200건 · 요청당 최대 6개)에만 보관한다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -174,6 +184,15 @@ var TELEGRAM_ADMIN_CHAT_ID_PROP = 'TELEGRAM_ADMIN_CHAT_ID'; /* 콜백을 누를 
 var TELEGRAM_WEBHOOK_SECRET_PROP = 'TELEGRAM_WEBHOOK_SECRET'; /* 웹훅 URL 쿼리 시크릿(tg_secret) — 16자 이상, 스크립트 속성에만 */
 var TELEGRAM_WEBHOOK_SECRET_MIN_LEN = 16;
 var TELEGRAM_CALLBACK_DATA_MAX = 64; /* Telegram callback_data UTF-8 바이트 상한 */
+/* v48: open.html '멘트 복사 · 상품 열기' 클릭 시 문의 중 자동 전환 — 서명 토큰·알림 메시지 매칭 */
+var TELEGRAM_OPEN_SIGN_SECRET_PROP = 'TELEGRAM_OPEN_SIGN_SECRET'; /* 서명 키(스크립트 속성 · 없으면 첫 사용 때 자동 생성) */
+var MARK_ASKING_SIG_PREFIX = 'mark_asking:'; /* 서명 대상 문자열 = mark_asking:<id> */
+var MARK_ASKING_SIG_LEN = 32;                /* hex 32자 = HMAC-SHA256 앞 16바이트(128비트) */
+var MARK_ASKING_SIG_RE = /^[0-9a-f]{32}$/;
+var TG_NOTICE_PROP_PREFIX = 'TG_NOTICE_';    /* 요청 id → 발송한 알림 메시지 [{c:chatId, m:messageId, h:helperUrl}] */
+var TG_NOTICE_INDEX_PROP = 'TG_NOTICE_INDEX'; /* TG_NOTICE_* 키 목록(최근 TG_NOTICE_MAX_IDS 개만 보관) */
+var TG_NOTICE_MAX_IDS = 200;
+var TG_NOTICE_MAX_ENTRIES = 6;
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -1421,14 +1440,81 @@ function safeDaangnProductUrl_(raw) {
   return s;
 }
 
-/* v44: (순수) 텔레그램 '멘트 복사 · 상품 열기' 버튼 URL — open.html?u=<당근 URL>&code=<코드>&title=<상품명>.
-   - 유효한 https 당근 상품 URL 이 아니거나 버튼 URL 상한(1000자)을 넘으면 '' (→ 호출부에서 직접 링크/버튼 1개로 폴백). */
-function buildOpenPageUrl_(link, title, code) {
+/* v48: open.html 자동 문의 중 전환 서명 키 — 스크립트 속성 TELEGRAM_OPEN_SIGN_SECRET.
+   - 없으면(autoCreate !== false) 새로 만들어 저장한다(관리자 설정 불필요).
+   - 저장이 실패했거나 이미 저장된 키가 없을 때는 TELEGRAM_WEBHOOK_SECRET(16자 이상)으로 폴백한다.
+   - 둘 다 없으면 '' — 검증(validMarkAskingSig_)은 이때 조용히 거절한다(잠금 실패 = 안전). */
+function telegramOpenSignSecret_(autoCreate) {
+  var stored = scriptProp_(TELEGRAM_OPEN_SIGN_SECRET_PROP);
+  if (stored.length >= 32) return stored;
+  var webhook = scriptProp_(TELEGRAM_WEBHOOK_SECRET_PROP);
+  if (webhook.length < TELEGRAM_WEBHOOK_SECRET_MIN_LEN) webhook = '';
+  if (autoCreate === false) return webhook;
+  var generated = newTelegramWebhookSecret_();
+  try {
+    PropertiesService.getScriptProperties().setProperty(TELEGRAM_OPEN_SIGN_SECRET_PROP, generated);
+    return generated;
+  } catch (e) {
+    return webhook;
+  }
+}
+
+/* v48: (순수) Byte[](Apps Script 는 부호 있는 -128..127) → 소문자 hex. */
+function bytesToHex_(bytes) {
+  var out = '';
+  var list = bytes || [];
+  for (var i = 0; i < list.length; i++) {
+    var b = Number(list[i]) || 0;
+    if (b < 0) b += 256;
+    b = b & 0xff;
+    var h = b.toString(16);
+    out += h.length < 2 ? '0' + h : h;
+  }
+  return out;
+}
+
+/* v48: (순수) mark_asking 서명 — HMAC-SHA256(secret, 'mark_asking:<id>') 앞 16바이트를 hex 32자로.
+   - 그 요청 id 1건의 waiting→asking 전환에만 쓸 수 있다(id 마다 서명이 다름 · 위조 불가). */
+function markAskingSignature_(id, secret) {
+  var sid = safeId_(id);
+  var key = String(secret == null ? '' : secret);
+  if (!sid || !key) return '';
+  try {
+    var raw = Utilities.computeHmacSha256Signature(MARK_ASKING_SIG_PREFIX + sid, key);
+    if (!raw || !raw.length) return '';
+    return bytesToHex_(raw).slice(0, MARK_ASKING_SIG_LEN);
+  } catch (e) {
+    return '';
+  }
+}
+
+/* v48: 서명 검증 — hex 32자 형식 + 상수 시간 비교. 키가 없거나 형식이 틀리면 false. */
+function validMarkAskingSig_(id, sig) {
+  var sid = safeId_(id);
+  if (!sid) return false;
+  var provided = String(sig == null ? '' : sig).trim().toLowerCase();
+  if (!MARK_ASKING_SIG_RE.test(provided)) return false;
+  var secret = telegramOpenSignSecret_(false);
+  if (!secret) return false;
+  var expected = markAskingSignature_(sid, secret);
+  if (expected.length !== provided.length) return false;
+  return constantTimeEquals_(provided, expected);
+}
+
+/* v44: (순수) 텔레그램 '멘트 복사 · 상품 열기' 버튼 URL — open.html?u=<당근 URL>&code=<코드>&title=<상품명>[&id=<id>&sig=<hex32>].
+   - 유효한 https 당근 상품 URL 이 아니거나 버튼 URL 상한(1000자)을 넘으면 '' (→ 호출부에서 직접 링크/버튼 1개로 폴백).
+   - v48: id 가 유효하고 서명 키가 있으면 그 id 전용 서명(sig)을 붙인다. tg_secret·관리자 토큰은 절대 넣지 않는다. */
+function buildOpenPageUrl_(link, title, code, id) {
   var listingUrl = safeDaangnProductUrl_(link);
   if (!listingUrl) return '';
   var q = 'u=' + encodeURIComponent(listingUrl)
     + '&code=' + encodeURIComponent(String(code == null ? '' : code).trim())
     + '&title=' + encodeURIComponent(String(title == null ? '' : title).replace(/\s+/g, ' ').trim());
+  var sid = safeId_(id);
+  if (sid) {
+    var sig = markAskingSignature_(sid, telegramOpenSignSecret_(true));
+    if (sig) q += '&id=' + encodeURIComponent(sid) + '&sig=' + sig;
+  }
   var full = OPEN_PAGE_URL + '?' + q;
   return full.length <= TELEGRAM_BUTTON_URL_MAX ? full : '';
 }
@@ -1499,7 +1585,8 @@ function buildTelegramMessage_(item, assigned, helperUrl, currentStatus) {
   var row = [];
   var listingUrl = safeDaangnProductUrl_(src.link);
   if (listingUrl) {
-    var bridgeUrl = buildOpenPageUrl_(listingUrl, title, code);
+    /* v48: id 를 넘겨 open.html 이 클릭 즉시 문의 중으로 바꿀 수 있는 전용 서명 URL 을 만든다. */
+    var bridgeUrl = buildOpenPageUrl_(listingUrl, title, code, src.id);
     if (bridgeUrl) row.push({ text: '멘트 복사 · 상품 열기', url: bridgeUrl });
     else row.push({ text: '당근 상품 바로가기', url: listingUrl });
   }
@@ -1615,10 +1702,14 @@ function telegramApiPost_(method, payload) {
     try { console.error('telegram_' + m + '_http_' + rc); } catch (e1) {}
     return { ok: false, error: 'http_' + rc };
   }
-  return { ok: true };
+  /* v48: 응답 본문(JSON)도 돌려준다 — sendMessage 의 result.message_id 를 저장해 두기 위해서(파싱 실패는 null). */
+  var data = null;
+  try { data = JSON.parse(resp.getContentText()); } catch (e2) { data = null; }
+  return { ok: true, data: data };
 }
 
-/* v39: 텔레그램 Bot API sendMessage 1건. 실패는 예외 대신 { ok:false, error } 로 돌려준다. */
+/* v39: 텔레그램 Bot API sendMessage 1건. 실패는 예외 대신 { ok:false, error } 로 돌려준다.
+   v48: 응답에 result.message_id 가 있으면 { ok:true, messageId: <숫자> } 로 함께 돌려준다. */
 function sendTelegramMessage_(chatId, msg) {
   if (!telegramBotToken_()) return { ok: false, error: 'not_configured' };
   if (!chatId || !msg) return { ok: false, error: 'not_configured' };
@@ -1633,7 +1724,14 @@ function sendTelegramMessage_(chatId, msg) {
   if (!res.ok && String(res.error || '').indexOf('http_') === 0) {
     try { console.error('telegram_send_' + res.error); } catch (e1) {}
   }
-  return res;
+  if (!res.ok) return res;
+  var out = { ok: true };
+  try {
+    var result = res.data && typeof res.data === 'object' ? res.data.result : null;
+    var mid = result && typeof result === 'object' ? Number(result.message_id) : 0;
+    if (isFinite(mid) && mid > 0) out.messageId = Math.floor(mid);
+  } catch (e3) {}
+  return out;
 }
 
 /* v46: 인라인 버튼 콜백에 토스트 응답(answerCallbackQuery). text 는 180자 이내. */
@@ -1723,6 +1821,139 @@ function handleTelegramCallback_(e, update) {
   }
 }
 
+/* v48: 발송한 텔레그램 알림 메시지의 chat_id·message_id 를 요청 id 별로 보관한다(스크립트 속성 전용).
+   - 키: `TG_NOTICE_<id>`, 값: JSON [{ c: chatId, m: messageId, h: helperUrl(개인 전용 링크일 때만) }] — 요청당 최대 6개.
+   - 최근 TG_NOTICE_MAX_IDS(200)개 id 만 남기고 오래된 키는 지운다(스크립트 속성 용량 보호).
+   - 실패해도 알림 발송 add 응답에 영향을 주지 않는다. */
+function telegramNoticeKey_(id) {
+  return TG_NOTICE_PROP_PREFIX + safeId_(id);
+}
+
+function readTelegramNotices_(id) {
+  var sid = safeId_(id);
+  if (!sid) return [];
+  var raw = scriptProp_(telegramNoticeKey_(sid));
+  if (!raw) return [];
+  try {
+    var arr = JSON.parse(raw);
+    if (!isFinite(arr.length)) return [];
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var e = arr[i] || {};
+      var chat = String(e.c == null ? '' : e.c).trim();
+      var mid = Math.floor(Number(e.m));
+      if (!chat || !isFinite(mid) || mid <= 0) continue;
+      out.push({ chatId: chat, messageId: mid, helperUrl: String(e.h == null ? '' : e.h) });
+    }
+    return out;
+  } catch (err) {
+    return [];
+  }
+}
+
+function rememberTelegramNotice_(id, chatId, messageId, helperUrl) {
+  try {
+    var sid = safeId_(id);
+    var chat = String(chatId == null ? '' : chatId).trim();
+    var mid = Math.floor(Number(messageId));
+    if (!sid || !chat || !isFinite(mid) || mid <= 0) return;
+    var list = readTelegramNotices_(sid);
+    var url = String(helperUrl == null ? '' : helperUrl).trim();
+    if (url === HELPER_URL) url = ''; /* 공용 링크는 저장하지 않는다 */
+    var updated = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].chatId === chat) {
+        list[i].messageId = mid;
+        list[i].helperUrl = url;
+        updated = true;
+        break;
+      }
+    }
+    if (!updated) list.push({ chatId: chat, messageId: mid, helperUrl: url });
+    if (list.length > TG_NOTICE_MAX_ENTRIES) list = list.slice(list.length - TG_NOTICE_MAX_ENTRIES);
+    var arr = [];
+    for (var j = 0; j < list.length; j++) {
+      var rec = { c: list[j].chatId, m: list[j].messageId };
+      if (list[j].helperUrl) rec.h = list[j].helperUrl;
+      arr.push(rec);
+    }
+    var props = PropertiesService.getScriptProperties();
+    props.setProperty(telegramNoticeKey_(sid), JSON.stringify(arr));
+    rememberTelegramNoticeIndex_(sid, props);
+  } catch (e0) {}
+}
+
+function rememberTelegramNoticeIndex_(sid, props) {
+  try {
+    var raw = props.getProperty(TG_NOTICE_INDEX_PROP);
+    var ids = [];
+    if (raw) {
+      try {
+        var a = JSON.parse(raw);
+        if (a && isFinite(a.length)) ids = a;
+      } catch (e1) { ids = []; }
+    }
+    var out = [];
+    for (var i = 0; i < ids.length; i++) {
+      var v = String(ids[i] == null ? '' : ids[i]);
+      if (v && v !== sid && out.indexOf(v) < 0) out.push(v);
+    }
+    out.push(sid);
+    while (out.length > TG_NOTICE_MAX_IDS) {
+      var drop = out.shift();
+      try { props.deleteProperty(telegramNoticeKey_(drop)); } catch (e2) {}
+    }
+    props.setProperty(TG_NOTICE_INDEX_PROP, JSON.stringify(out));
+  } catch (e3) {}
+}
+
+/* v48: open.html 이 보낸 `mark_asking` 처리 — '멘트 복사 · 상품 열기' 클릭 즉시 문의 중으로 바꾼다.
+   - 인증: 그 요청 id 전용 HMAC 서명(sig, constantTimeEquals_ 비교)만 — 로그인·tg_secret 불필요(URL 에도 넣지 않는다).
+   - idempotent: 현재 상태가 waiting 일 때만 asking 으로 쓰고, asking/opened/closed 는 덮어쓰지 않고 skipped 로 응답한다.
+   - 바꿀 때만 알림 발송 시 저장해 둔 chat_id·message_id 로 알림 메시지를 다시 그린다(editMessageText · 상태 줄 + ✓ 문의 중).
+     저장된 메시지가 없으면(이 기능 이전에 보낸 알림) 상태만 바꾸고 조용히 끝낸다. 구매자 푸시 없음(opened 만 발송). */
+function markAskingFromOpenPage_(params) {
+  var p = params || {};
+  var id = safeId_(p.id);
+  var sig = String(p.sig == null ? '' : p.sig).trim().toLowerCase();
+  if (!id || !MARK_ASKING_SIG_RE.test(sig)) return json_({ ok: false, error: 'invalid_request' });
+  if (!validMarkAskingSig_(id, sig)) return json_({ ok: false, error: 'forbidden_sig' });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+  try {
+    var sh = sheet_();
+    var rows = readRows_(sh);
+    var r = findRow_(rows, id);
+    if (r < 0) return json_({ ok: false, error: 'not_found' });
+    var prev = rowToItem_(rows[r - 2]);
+    if (prev.status !== 'waiting') {
+      return json_({ ok: true, id: id, status: prev.status, skipped: true });
+    }
+    var now = Date.now();
+    sh.getRange(r, 5).setValue('asking');
+    sh.getRange(r, 16).setValue('');
+    sh.getRange(r, 14).setValue(now);
+    var cur = rowToItem_(rows[r - 2]);
+    cur.status = 'asking';
+    cur.reason = '';
+    cur.updatedAt = now;
+    var notices = readTelegramNotices_(id);
+    if (notices.length) {
+      var assigned = findAssignedHelper_(cur.toRegion || '');
+      for (var i = 0; i < notices.length; i++) {
+        try {
+          var helperUrl = notices[i].helperUrl || HELPER_URL;
+          var render = buildTelegramMessage_(cur, assigned, helperUrl, 'asking');
+          editTelegramMessage_(notices[i].chatId, notices[i].messageId, render);
+        } catch (e1) {}
+      }
+    }
+    return json_({ ok: true, id: id, status: 'asking', changed: true });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* v46: 편집기 수동 실행 1회 — 웹훅 시크릿(없으면 생성해 스크립트 속성에 저장)으로 setWebhook 를 등록한다.
    - URL: <웹앱 /exec URL>?tg_secret=<시크릿>. Apps Script 는 HTTP 헤더를 못 읽으므로 쿼리 시크릿으로 검증한다.
    - allowed_updates 는 callback_query 만(봇은 계속 알림 발송만 하고 일반 메시지는 받지 않는다).
@@ -1794,7 +2025,9 @@ function notifyTelegram_(item) {
       var helperUrl = (t.direct && t.helperToken) ? (HELPER_URL + '?k=' + encodeURIComponent(t.helperToken)) : HELPER_URL;
       var msg = buildTelegramMessage_(src, assigned, helperUrl);
       try {
-        sendTelegramMessage_(t.chatId, msg);
+        var sent = sendTelegramMessage_(t.chatId, msg);
+        /* v48: 보낸 메시지의 message_id 를 요청 id 별로 저장 — open.html 의 mark_asking 이 이 메시지를 갱신한다. */
+        if (sent && sent.ok && sent.messageId) rememberTelegramNotice_(src.id, t.chatId, sent.messageId, helperUrl);
       } catch (e1) {
         try { console.error('telegram_send_failed: ' + String((e1 && e1.message) || e1)); } catch (e2) {}
       }
@@ -2103,6 +2336,8 @@ function doGet(e) {
     var action = p.action || 'list';
     /* v32: 공개 읽기 전용 단건 조회. action 이 status_one 이면 로그인 없이 viewToken으로 1건만. */
     if (action === 'status_one') return statusOne_(p.token, cb);
+    /* v48: open.html 자동 문의 중 전환 — id 전용 HMAC 서명(sig)만으로 waiting→asking (GET 쿼리 호환). */
+    if (action === 'mark_asking') return markAskingFromOpenPage_(p);
     /* v38: 공개 설정 — VAPID Public Key만 로그인 없이 돌려준다. */
     if (action === 'push_config') return json_(pushConfig_(), cb);
     if (action !== 'list') return json_({ ok: false, error: 'unknown_action' }, cb);
@@ -2132,6 +2367,9 @@ function doPost(e) {
 
     /* v32: 공개 읽기 전용 단건 상태 조회 — viewToken(token)이 일치하는 요청 1건만 최소 필드로. 로그인 불필요. */
     if (action === 'status_one') return statusOne_(body.token);
+    /* v48: open.html 자동 문의 중 전환 — sendBeacon/keepalive fetch POST(text/plain) 호환. 서명 검증은 핸들러 안에서. */
+    if (action === 'mark_asking') return markAskingFromOpenPage_(body);
+    if (!action && e && e.parameter && String(e.parameter.action || '') === 'mark_asking') return markAskingFromOpenPage_(e.parameter);
     /* v38: 공개 설정 — VAPID Public Key만. */
     if (action === 'push_config') return json_(pushConfig_());
     /* v43: 구매자 웹 푸시 구독 저장·해제 — 로그인 없이 요청의 viewToken 보유자만. 쓰기 직렬화. */

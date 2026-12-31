@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v47 · 배포 버전 27 (다음 배포 = 28))
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v48 · 배포 버전 27 (다음 배포 = 28))
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -112,6 +112,12 @@
   - 상태 쓰기는 `status` 액션과 같은 열(E `status` · P `reason` 비움 · N `updatedAt`)을 쓰며, `opened` 로 **바뀔 때만** 기존 `notifyBuyerPush_` 로 그 요청(`viewToken`) 구독자에게 구매자 웹 푸시를 1회 보냅니다(바뀌지 않는 중복 클릭은 시트도 푸시도 없음).
   - 응답: `answerCallbackQuery` 토스트(`💬 문의 중 처리 완료` / `✅ 바로구매 열림 처리 완료` / `이미 … 상태예요` / `요청을 찾을 수 없어요`) + `editMessageText` 로 본문 끝에 `상태: 💬 문의 중` · `상태: ✅ 바로구매 열림` 줄을 붙이고 누른 버튼을 `✓` 로 바꿔 다시 그립니다. 삭제된 요청·없는 id 는 `not_found`, 형식이 아닌 `callback_data` 는 `invalid_callback` 입니다.
   - **배포 후 1회 설정**: Apps Script 새 버전(버전 25) 배포 → 편집기에서 `setTelegramWebhook_()` 1회 실행. 시크릿이 없으면 자동 생성해 스크립트 속성 `TELEGRAM_WEBHOOK_SECRET` 에 저장하고, 웹앱 `/exec` URL 뒤에 `?tg_secret=…` 을 붙여 `setWebhook`(`allowed_updates: ["callback_query"]`, `drop_pending_updates: true`)을 호출합니다. 반환값 `telegram_webhook_set` 이면 성공입니다(시크릿 값은 반환·로그에 남기지 않음). 해제는 `deleteTelegramWebhook_()`. `TELEGRAM_ADMIN_CHAT_ID` 를 따로 두지 않으면 기존 `TELEGRAM_CHAT_ID`(관리자 개인 톡)를 그대로 씁니다.
+- **v48 — `멘트 복사 · 상품 열기` 클릭(open.html) 즉시 문의 중 자동 전환:** 알림 버튼의 `open.html` URL 에 그 요청 id 전용 서명 `&id=<id>&sig=<hex32>` 를 붙입니다(서명 = HMAC-SHA256(키: 스크립트 속성 `TELEGRAM_OPEN_SIGN_SECRET`, 없으면 첫 사용 때 자동 생성, 저장 실패 시 `TELEGRAM_WEBHOOK_SECRET` 폴백) 의 `mark_asking:<id>` 앞 16바이트 hex). URL 에는 `tg_secret`·관리자 토큰을 절대 넣지 않습니다.
+  - `open.html` 은 로드하자마자(멘트 복사·당근 이동과 동시에) `{action:'mark_asking', id, sig}` 를 `navigator.sendBeacon`(실패 시 `fetch(…, {keepalive:true, mode:'no-cors'})`)로 논블로킹 발사합니다. 응답을 기다리지 않으므로 상태 전환 요청이 느리거나 실패해도 복사·이동은 절대 막히거나 늦어지지 않습니다.
+  - 공개 액션 `mark_asking`(POST 본문·GET 쿼리 호환): 서명 검증(상수 시간 비교 · 형식 `^[0-9a-f]{32}$`) 통과 + 현재 상태가 `waiting` 일 때만 `asking` 으로 바꿉니다(E `status` · P `reason` 비움 · N `updatedAt`). 이미 `asking`/`opened`/`closed` 면 덮어쓰지 않고 `{ ok:true, skipped:true, status }` 로 조용히 무시합니다(idempotent, 중복 비콘에도 안전). 시트를 쓰거나 텔레그램을 호출하지 않으므로 구매자 푸시도 없습니다.
+  - 상태를 바꿀 때만 발송 시 저장해 둔 알림 메시지를 다시 그립니다: `sendMessage` 응답의 `result.message_id` 와 발송 `chat_id`·개인 전용 `helperUrl` 을 스크립트 속성 `TG_NOTICE_<id>` 에 JSON(`[{c,m,h?}]` · 요청당 최대 6개 · 최근 200건 id 만 유지)으로 보관하고, 각각 `editMessageText` 로 본문 끝 `상태: 💬 문의 중` 줄과 `✓ 문의 중` 버튼으로 갱신합니다(기존 callback 버튼과 같은 렌더링). 이 기능 이전에 보낸 알림처럼 저장된 `message_id` 가 없으면 상태만 바꾸고 조용히 끝납니다.
+  - 보안: 서명은 그 id 1건의 `waiting → asking` 전환에만 쓸 수 있고(HMAC 값만 URL 에 노출 · 키 추측 불가), 서명 누락·위조·다른 id 서명은 `invalid_request`/`forbidden_sig` 로 거절하며 시트·텔레그램 무변경입니다.
+  - 배포: Apps Script 새 버전(**버전 28**) + GitHub Pages(`open.html`) 반영이 **모두** 필요합니다. 새 스크립트 속성은 자동 생성되므로 직접 설정할 필요가 없고 새 시트도 없습니다.
 - **v47(버튼은 되돌림) — 관리자 담당 배정:** `findAssignedHelper_`가 관리자(`role=admin`) 행도 담당 후보에 넣습니다(권한 문맥의 `*`가 아니라 시트 `regions` 열의 실제 값만 · `*`·빈 값·비활성·반경 밖은 제외). 1행을 `📋 멘트 복사`(native `copy_text`) | `🛒 당근 상품 열기`로 나눈 3줄 버튼은 사용자 요청으로 되돌렸고, **1행 `멘트 복사 · 상품 열기` | `대리인 보드 열기` / 2행 `💬 문의 중` | `✅ 바로구매 열림` 2줄 구조**(v44·v46)를 그대로 유지합니다. `copy_text`용 `telegramCopyTextButton_`·`TELEGRAM_COPY_TEXT_MAX`는 없습니다.
 - 발송 실패(네트워크·HTTP 4xx/5xx)는 모두 try/catch로 막아 `add` 응답에 영향을 주지 않습니다. 봇 토큰은 스크립트 속성에만 있고 로그·응답에 남기지 않습니다.
 - 설정 후 편집기에서 `testTelegramNotify()`를 한 번 실행하면 테스트 메시지가 갑니다(`telegram_sent` / `telegram_not_configured` 반환).
@@ -158,6 +164,8 @@
   - `TELEGRAM_BOT_TOKEN` · `TELEGRAM_CHAT_ID` — v39 텔레그램 봇 알림(BotFather 토큰, 단톡방/채팅 id). 둘 다 있어야만 발송하고 빈 값이면 no-op입니다. 저장소·문서에 값은 적지 않습니다.
   - `TELEGRAM_ADMIN_CHAT_ID` (v46, 선택) — 상태변경 콜백 버튼을 누를 수 있는 관리자 개인 chat id(쉼표 구분). 비어 있으면 `TELEGRAM_CHAT_ID` 를 씁니다. 양의 정수 개인 채팅만 허용합니다.
   - `TELEGRAM_WEBHOOK_SECRET` (v46) — 텔레그램 웹훅 URL 쿼리 시크릿(`?tg_secret=`), 16자 이상. `setTelegramWebhook_()` 가 없으면 자동 생성해 저장합니다. 값은 저장소·문서에 적지 않습니다.
+  - `TELEGRAM_OPEN_SIGN_SECRET` (v48) — `open.html` 문의 중 자동 전환 서명(HMAC-SHA256) 키. 없으면 첫 알림 URL 생성 때 자동 생성해 저장하며 직접 설정할 필요는 없습니다(값은 저장소·문서에 적지 않습니다). 저장 실패 시 `TELEGRAM_WEBHOOK_SECRET` 로 폴백합니다.
+  - `TG_NOTICE_<id>` · `TG_NOTICE_INDEX` (v48, 자동) — 발송한 텔레그램 알림 메시지의 `chat_id`·`message_id`·개인 전용 링크를 요청 id 별로 보관하는 내부 키(최근 200건 · 요청당 최대 6개).
 - 공개 `helper.html`/`shared.js`에는 **OAuth 웹 클라이언트 ID**(공개 식별자)만 들어 있습니다. 클라이언트 보안 비밀번호·허용 이메일·개인 메일 주소는 저장소에 넣지 않습니다.
 
 ## API
@@ -198,6 +206,10 @@
    (유효 토큰 없음 → invalid_token · endpoint/키 형식 오류 → invalid_subscription)
 { "action": "buyer_push_unsubscribe", "endpoint": "https://…" }
 → { "ok": true, "unsubscribed": true }               (v43 · 공개 · 그 endpoint 행 모두 삭제)
+
+{ "action": "mark_asking", "id": "req_…", "sig": "<hex32>" }
+→ { "ok": true, "id": "req_…", "status": "asking", "changed": true }
+   (v48 · 공개 · 로그인 불필요 · open.html 이 sendBeacon/keepalive fetch 로 자동 호출. 그 id 전용 HMAC 서명 필수 · waiting 일 때만 asking 으로 바꾸고 알림 메시지를 editMessageText 로 갱신. 이미 asking/opened/closed 면 { ok:true, skipped:true, status } · 서명 누락 invalid_request · 위조/다른 id forbidden_sig · 없는/삭제 요청 not_found)
 ```
 
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
@@ -205,6 +217,8 @@
 **GET** `?action=status_one&token=<viewToken>[&callback=fn]` (v32 · 공개 단건 상태 조회 — 로그인 불필요, 응답은 POST `status_one`과 같고 `callback`을 붙이면 JSONP)
 
 **GET** `?action=push_config[&callback=fn]` (v38 · 공개 · VAPID Public Key만)
+
+**GET** `?action=mark_asking&id=<id>&sig=<hex32>` (v48 · 공개 · 서명 검증 후 waiting → asking — POST 와 같은 동작)
 
 **v39 추가** — `helperToken`을 `id_token` 자리에 넣어 `whoami`·`list`·`status`·`push_subscribe`·`push_unsubscribe`를 부를 수 있습니다(GET `list`는 `?action=list&helperToken=…`). `DELETE`·`helper_token`은 `forbidden_role`. 예: `{ "action":"whoami", "helperToken":"<24자 이상>" }` → `{ ok:true, email, role:"agent", name, regions, radiusKm, via:"helperToken" }`
 
@@ -251,7 +265,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
 5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
-6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성).
+6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성). v48 `open.html` 자동 문의 중 전환은 **Apps Script 새 버전 배포(버전 28) 1회 + GitHub Pages(`open.html`) 반영**이 **모두** 필요합니다(Worker 재배포 불필요 · 새 시트 없음 · `TELEGRAM_OPEN_SIGN_SECRET` 는 자동 생성). 병합 후 GitHub Pages 배포가 끝나야 버튼의 `open.html?…&id=&sig=` 주소가 새 버전으로 열립니다.
 
 ## 한계 / 주의
 
