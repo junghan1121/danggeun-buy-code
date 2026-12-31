@@ -974,83 +974,128 @@
     padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
-  /* v46: 내 요청 한 칸 = 좌측 고정 컬럼[구매코드(위)·상태(아래)] + 우측[썸네일(44px) · 제목(최대 2줄)+가격] — 원형 카톡 버튼 없음 */
+  /* v57: 내 요청 카드 — 당근 관리자 보드 `전체 요청` 카드(.req) · helper v53 카드(.rc-card)와 같은 톤.
+     카드 안에서만 쓰는 색 토큰을 관리자 보드 CSS에서 그대로 옮겨 라이트·다크 모드를 맞춘다. */
   .req-item { min-width: 0; }
   .req-row {
+    --rc-card: #FFFFFF;
+    --rc-fill: #F1F3F5;
+    --rc-text: #111214;
+    --rc-quiet: #6B7078;
+    --rc-carrot: #EA580C;
+    --rc-amber: #B45309;
+    --rc-amber-bg: #FEF3C7;
+    --rc-blue: #1D4ED8;
+    --rc-blue-bg: #DBEAFE;
+    --rc-green: #047857;
+    --rc-green-bg: #D1FAE5;
+    --rc-red: #B91C1C;
+    --rc-red-bg: #FEE2E2;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
-    min-height: 62px;
-    padding: 8px 10px;
+    display: grid;
+    gap: 5px;
+    padding: 12px 14px;
     border: 0;
-    border-radius: 12px;
-    background: var(--fill);
-    color: var(--text);
+    border-radius: 14px;
+    background: var(--rc-fill);
+    color: var(--rc-text);
     text-align: left;
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
-  /* v46: 좌측 고정 컬럼 — 위: 4자리 구매코드 배지, 아래: 상태 배지. 컬럼(코드 배지 포함)을 누르면 코드 복사 */
-  .req-left {
-    flex: 0 0 70px;
-    width: 70px;
-    max-width: 70px;
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .req-row {
+      --rc-card: #1B1D22;
+      --rc-fill: rgb(255 255 255 / .08);
+      --rc-text: #F4F5F7;
+      --rc-quiet: #B0B6C2;
+      --rc-carrot: #FB923C;
+      --rc-amber: #FBBF24;
+      --rc-amber-bg: rgb(245 158 11 / .18);
+      --rc-blue: #93C5FD;
+      --rc-blue-bg: rgb(59 130 246 / .2);
+      --rc-green: #6EE7B7;
+      --rc-green-bg: rgb(16 185 129 / .18);
+      --rc-red: #FCA5A5;
+      --rc-red-bg: rgb(239 68 68 / .2);
+    }
+  }
+  :root[data-theme="dark"] .req-row {
+    --rc-card: #1B1D22;
+    --rc-fill: rgb(255 255 255 / .08);
+    --rc-text: #F4F5F7;
+    --rc-quiet: #B0B6C2;
+    --rc-carrot: #FB923C;
+    --rc-amber: #FBBF24;
+    --rc-amber-bg: rgb(245 158 11 / .18);
+    --rc-blue: #93C5FD;
+    --rc-blue-bg: rgb(59 130 246 / .2);
+    --rc-green: #6EE7B7;
+    --rc-green-bg: rgb(16 185 129 / .18);
+    --rc-red: #FCA5A5;
+    --rc-red-bg: rgb(239 68 68 / .2);
+  }
+  /* v57: 1행 — [구매코드 pill] [M/D H:mm 시각] ... [상태 pill] (관리자 보드 .req-top) */
+  .req-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
   }
-  /* v47: 좌측 2줄 컬럼의 구매코드 배지·상태 배지 크기 통일 — 폭 70px·높이 24px·글자 11.5px/700·모서리 8px·패딩 동일.
-     가장 긴 '바로구매 열림'도 줄바꿈·넘침 없이 들어가는 폭(실측)이며, 어느 상태에서도 배지 바깥 크기가 같다. */
-  .req-left .req-code,
-  .req-left .req-status {
-    flex: 0 0 auto;
-    box-sizing: border-box;
-    width: 70px;
-    height: 24px;
-    max-width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 3px;
-    font-size: 11.5px;
+  /* v57: 구매코드 pill — 흰 바탕·주황 글자(관리자 보드 .code-pill). 탭하면 4자리 코드만 복사 */
+  .req-code {
+    flex-shrink: 0;
+    font-family: "JetBrains Mono", Pretendard, monospace;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1;
+    letter-spacing: 0;
+    line-height: 1.35;
+    color: var(--rc-carrot);
+    background: var(--rc-card);
+    padding: 3px 8px;
     border-radius: 8px;
     white-space: nowrap;
-    text-align: center;
-  }
-  .req-code {
-    color: var(--orange);
-    background: var(--orange-bg);
   }
   /* v43: 구매코드 배지 — 탭하면 4자리 코드만 복사 */
   .req-code-btn {
     appearance: none;
+    -webkit-appearance: none;
     border: 0;
-    font-family: inherit;
+    font-family: "JetBrains Mono", Pretendard, monospace;
     cursor: pointer;
     transition: transform .12s ease-out, filter .12s ease-out;
   }
   .req-code-btn:active { transform: scale(.96); filter: brightness(.95); }
-  /* v43: 상품 영역(썸네일 + 제목 + 가격) — 당근 URL이 있으면 탭해서 바로 연다. v46: 우측 영역 전체를 차지 */
+  /* v57: 접수 시각 — M/D H:mm, 12px 회색(관리자 보드 .time) */
+  .req-time {
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.35;
+    color: var(--rc-quiet);
+    white-space: nowrap;
+  }
+  /* v57: 2행(상품 영역) — 썸네일(60×60 · radius 12px) + 상품명·`가격 · 판매 지역` 메타 + 오른쪽 `열기 ↗` */
+  .req-body {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* v43: 상품 영역(썸네일 + 제목 + 메타) — 당근 URL이 있으면 탭해서 바로 연다. */
   .req-product {
     flex: 1 1 0;
     min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: flex-start;
+    gap: 10px;
     color: inherit;
     text-decoration: none;
   }
@@ -1058,27 +1103,35 @@
   .req-product.is-link:active { opacity: .72; }
   .req-thumb {
     flex: 0 0 auto;
-    width: 44px;
-    height: 44px;
-    border-radius: 9px;
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
     object-fit: cover;
-    background: var(--card);
+    background: var(--rc-card);
   }
-  .req-main { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; align-content: center; }
-  /* v45: 제목은 최대 2줄까지 보여 주고 넘치면 말줄임 */
+  .req-main { flex: 1 1 0; min-width: 0; display: grid; gap: 4px; align-content: center; }
+  /* v57: 제목은 최대 2줄까지 보여 주고 넘치면 말줄임 — 관리자 보드 .req-title(15px/600 · 1.35) */
   .req-name {
     min-width: 0;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.32;
-    letter-spacing: -0.01em;
+    line-height: 1.35;
+    letter-spacing: 0;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
   }
-  .req-price { font-size: 12.5px; font-weight: 800; line-height: 1.3; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* v57: `가격 · 판매 지역` 한 줄 메타 — 관리자 보드 .req-meta(13px quiet) */
+  .req-meta {
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--rc-quiet);
+  }
   .req-status {
     flex: 0 0 auto;
     box-sizing: border-box;
@@ -1098,6 +1151,27 @@
   .st-opened { background: var(--green-bg); color: var(--green); }
   .st-closed { background: var(--red-bg); color: var(--red); }
   .st-checking { background: var(--fill-strong); color: var(--quiet); }
+  /* v57: 내 요청 카드 안의 상태 pill — 관리자 보드 .status-pill(12px/600 · 3px 8px · 999px)과 같은 모양·색.
+     조회 카드(#lookup-status)의 작은 .req-status 배지는 기존 스타일 그대로 둔다. */
+  .req-row .req-status {
+    margin-left: auto;
+    flex: 0 0 auto;
+    max-width: 100%;
+    padding: 3px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.35;
+    border-radius: 999px;
+    white-space: nowrap;
+    text-align: center;
+    cursor: default;
+  }
+  .req-row .st-waiting { background: var(--rc-amber-bg); color: var(--rc-amber); }
+  .req-row .st-asking { background: var(--rc-blue-bg); color: var(--rc-blue); }
+  .req-row .st-opened { background: var(--rc-green-bg); color: var(--rc-green); }
+  .req-row .st-closed { background: var(--rc-red-bg); color: var(--rc-red); }
+  .req-row .st-checking { background: var(--rc-fill); color: var(--rc-quiet); }
 
   /* v32: 전용 조회 링크(?t=viewToken) 단건 상태 카드 */
   .lookup-card { border: 1px solid rgb(255 111 15 / .32); gap: 12px; }
@@ -1135,8 +1209,8 @@
     padding: 0 7px;
     border: 1px solid var(--border);
     border-radius: 999px;
-    background: var(--card);
-    color: var(--quiet);
+    background: var(--rc-card);
+    color: var(--rc-quiet);
     font-size: 11.5px;
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -1149,10 +1223,7 @@
   .req-open-arrow { font-size: 11px; line-height: 1; color: var(--point); }
   .req-open:hover { background: var(--fill-strong); color: var(--text); }
   .req-open:active { transform: scale(.94); background: var(--fill-strong); }
-  /* v32: 내 요청 — 바로구매 열림 행 강조 */
-  .req-row.is-opened { background: var(--green-bg); }
-  .req-row.is-opened .req-code { background: var(--card); }
-  .req-row.is-opened .req-status { background: var(--card); }
+  /* v57: 바로구매 열림도 카드 배경은 관리자 보드 `전체 요청`처럼 그대로 두고, 초록 상태 pill과 아래 flash로만 알린다. */
   .req-row.is-opened-flash { animation: openedFlash 1.1s ease-out 2; }
   @keyframes openedFlash { 0% { box-shadow: 0 0 0 0 rgb(21 128 61 / .45); } 100% { box-shadow: 0 0 0 10px rgb(21 128 61 / 0); } }
 
@@ -2155,6 +2226,24 @@
     }
   }
 
+  /* v57: 저장된 접수 시각을 `M/D H:mm` 표시용으로 다듬는다(예: "1/1 02:52" → "1/1 2:52"). 형식이 다르면 원문 그대로. */
+  function reqTimeText(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
+    if (!m) return s;
+    return `${Number(m[1])}/${Number(m[2])} ${Number(m[3])}:${m[4]}`;
+  }
+
+  /* v57: 가격 표시 — 이미 `19,000원` 문자열이면 그대로, 숫자만 남은 값이면 `19,000원`으로 맞춘다. */
+  function reqPriceText(raw) {
+    if (raw == null) return "";
+    if (typeof raw === "number" && isFinite(raw)) return `${raw.toLocaleString("ko-KR")}원`;
+    const s = String(raw).trim();
+    if (!s) return "";
+    if (/^\d+$/.test(s)) return `${Number(s).toLocaleString("ko-KR")}원`;
+    return s;
+  }
+
   function renderMyRequests() {
     const card = $("my-requests");
     const list = $("my-req-list");
@@ -2186,25 +2275,43 @@
       if (it.status === "opened") row.classList.add("is-opened");
       if (openedFlashIds.has(it.id)) row.classList.add("is-opened-flash");
 
-      /* v46: 좌측 고정 컬럼 — 위: 구매코드 배지, 아래: 상태 배지.
-         컬럼 전체(코드 배지 포함)를 누르면 4자리 코드만 복사하고, 상태 배지만 누른 경우는 아무 동작도 하지 않는다.
-         우측 상품 영역(당근 링크)과 겹치지 않아 상품 열기와 충돌하지 않는다. */
-      const left = document.createElement("div");
-      left.className = "req-left";
+      /* v57: 1행 — [구매코드 pill] [접수 시각] ... [상태 pill] (관리자 보드 `전체 요청` 카드와 같은 순서·톤).
+         구매코드 pill을 누르면 기존처럼 4자리 코드만 복사 + 토스트, 상태 pill은 아무 동작도 하지 않는다. */
+      const top = document.createElement("div");
+      top.className = "req-top";
       const codeBtn = document.createElement("button");
       codeBtn.type = "button";
       codeBtn.className = "req-code req-code-btn";
       codeBtn.textContent = code || "---";
       codeBtn.setAttribute("aria-label", `구매코드 ${code || "없음"} 복사`);
-      left.append(codeBtn);
-      left.addEventListener("click", (e) => {
+      codeBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (e.target && e.target.closest && e.target.closest(".req-status")) return;
         if (!code) return;
         copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
       });
+      top.append(codeBtn);
 
-      /* 상품 영역(썸네일 사진 + 제목 + 가격) — 유효한 https 당근 URL이 있으면 누를 때 바로 연다 */
+      /* v57: 등록 시각 `M/D H:mm` — 저장된 값이 없으면 시간 칸을 비우지 않고 생략한다. */
+      const whenText = reqTimeText(it.createdAt);
+      if (whenText) {
+        const when = document.createElement("span");
+        when.className = "req-time";
+        when.textContent = whenText;
+        top.append(when);
+      }
+
+      const st = document.createElement("span");
+      const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
+      st.className = "req-status st-" + key;
+      /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
+      st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
+      top.append(st);
+      row.append(top);
+
+      /* v57: 2행 — 썸네일(60×60) + 상품명·`가격 · 판매 지역` 메타(당근 링크가 있으면 이 영역 전체가 링크)
+         + 오른쪽 `열기 ↗`(v49과 같은 링크·target·rel). 담당자 정보는 구매자 응답에 없어 표시하지 않는다. */
+      const bodyRow = document.createElement("div");
+      bodyRow.className = "req-body";
       const product = document.createElement(openUrl ? "a" : "div");
       product.className = "req-product" + (openUrl ? " is-link" : "");
       if (openUrl) {
@@ -2220,8 +2327,8 @@
         img.className = "req-thumb";
         img.src = imgSrc;
         img.alt = "";
-        img.width = 44;
-        img.height = 44;
+        img.width = 60;
+        img.height = 60;
         img.loading = "lazy";
         img.decoding = "async";
         img.referrerPolicy = "no-referrer";
@@ -2235,26 +2342,22 @@
       name.textContent = title;
       main.append(name);
 
-      /* v45: 가격은 제목 바로 아래 한 줄 */
-      if (it.price) {
-        const price = document.createElement("span");
-        price.className = "req-price";
-        price.textContent = String(it.price);
-        main.append(price);
+      /* v57: 가격 · 판매 지역을 `19,000원 · 대구광역시 서구 비산동` 한 줄 13px 회색 메타로 통합.
+         없는 값은 그리지 않고, 둘 다 없으면 메타 줄 자체를 생략한다. */
+      const metaParts = [];
+      const priceText = reqPriceText(it.price);
+      if (priceText) metaParts.push(priceText);
+      const regionText = String(it.toRegion || "").trim();
+      if (regionText) metaParts.push(regionText);
+      if (metaParts.length) {
+        const meta = document.createElement("span");
+        meta.className = "req-meta";
+        meta.textContent = metaParts.join(" · ");
+        main.append(meta);
       }
       product.append(main);
+      bodyRow.append(product);
 
-      /* v46: 상태 배지 — 좌측 컬럼의 코드 배지 바로 아래 줄 */
-      const st = document.createElement("span");
-      const key = REQ_STATUS_LABEL[it.status] ? it.status : "waiting";
-      st.className = "req-status st-" + key;
-      /* v41: 당근 매물 자동 감지로 종료된 건은 '종료됨'으로 표시한다. */
-      st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
-      left.append(st);
-
-      /* v46: 행 = 좌측 컬럼(코드·상태) + 우측 상품 영역(썸네일·제목·가격) 2칸
-         v49: 유효한 당근 URL이 있으면 오른쪽 끝에 '열기 ↗' 표시를 덧붙인다(상품 영역과 같은 링크를 새 탭으로 연다). */
-      row.append(left, product);
       if (openUrl) {
         const open = document.createElement("a");
         open.className = "req-open";
@@ -2268,8 +2371,9 @@
         arrow.setAttribute("aria-hidden", "true");
         arrow.textContent = "↗";
         open.append(arrow);
-        row.append(open);
+        bodyRow.append(open);
       }
+      row.append(bodyRow);
       li.append(row);
       list.append(li);
     }
@@ -2442,14 +2546,17 @@
         if (res.updatedAt) cur.serverUpdatedAt = res.updatedAt;
         cur.status = nextStatus;
         cur.reason = nextReason;
-        if (!cur.item && res.title) cur.item = res.title;
-        if (!cur.toRegion && res.toRegion) cur.toRegion = res.toRegion;
+        let filled = false;
+        if (!cur.item && res.title) { cur.item = res.title; filled = true; }
+        if (!cur.toRegion && res.toRegion) { cur.toRegion = res.toRegion; filled = true; }
+        /* v57: 이 기기에 접수 시각이 없는 예전 요청은 status_one 이 내려준 createdAt으로 채운다. */
+        if (!cur.createdAt && res.createdAt) { cur.createdAt = res.createdAt; filled = true; }
         Dgr.saveItem(cur);
         if (changed && (prevStatus === "waiting" || prevStatus === "asking") && nextStatus === "opened") {
           openedFlashIds.add(cur.id);
           Dgr.showToast(`바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [${cur.code}]를 보내 주세요`);
         }
-        if (changed) renderMyRequests();
+        if (changed || filled) renderMyRequests();
       }
     } finally {
       myPollInFlight = false;
