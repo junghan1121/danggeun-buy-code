@@ -1118,6 +1118,27 @@
     return host === "daangn.com" || host.endsWith(".daangn.com");
   }
 
+  /* v44: 텔레그램 '멘트 복사 · 상품 열기' 브리지 페이지(open.html)용 검증 —
+     https:// 이고 호스트가 daangn.com 또는 그 하위 도메인일 때만 정규화된 URL을 돌려준다.
+     http · javascript: · 다른 도메인 · userinfo(@) · 500자 초과 · 공백/제어문자는 모두 "" (오픈 리다이렉트 차단). */
+  function strictDaangnUrl(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s || s.length > 500) return "";
+    if (/[\s\u0000-\u001f\u007f]/.test(s)) return "";
+    if (!/^https:\/\//i.test(s)) return "";
+    let u;
+    try {
+      u = new URL(s);
+    } catch {
+      return "";
+    }
+    if (u.protocol !== "https:") return "";
+    if (u.username || u.password || u.port) return "";
+    const host = String(u.hostname || "").toLowerCase();
+    if (host === "daangn.com" || host.endsWith(".daangn.com")) return u.href;
+    return "";
+  }
+
   function cleanExtractedUrl(candidate) {
     let s = String(candidate || "").replace(/[.,;:!?)\]}>'"」』）]+$/u, "");
     if (!s) return "";
@@ -1255,6 +1276,7 @@
     showToast,
     initTheme,
     extractDanggeunUrl,
-    parseDanggeunUrl
+    parseDanggeunUrl,
+    strictDaangnUrl
   };
 })(window);

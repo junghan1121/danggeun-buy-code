@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>멘트 복사 · 당근 상품 열기</title>
+<meta name="description" content="텔레그램 알림의 표준 멘트를 복사하고 당근 상품으로 이동하는 브리지 페이지입니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6F0F'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E당%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+  try {
+    var t = localStorage.getItem("dgr_theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #8C929C;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --green: #147236;
+    --green-bg: #E8F5EC;
+    --amber: #A16207;
+    --amber-bg: #FEF6E0;
+    --point: #FF6F0F;
+    --orange-bg: #FFF1E6;
+    --border: rgb(17 18 20 / .07);
+    --r-card: 20px;
+    --r-part: 12px;
+    --shadow: 0 1px 2px rgb(17 18 20 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #787E8A;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .14);
+      --amber: #FBBF24;
+      --amber-bg: rgb(251 191 36 / .14);
+      --point: #FF6F0F;
+      --orange-bg: rgb(255 111 15 / .16);
+      --border: rgb(255 255 255 / .06);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #787E8A;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --green: #4ADE80;
+    --green-bg: rgb(74 222 128 / .14);
+    --amber: #FBBF24;
+    --amber-bg: rgb(251 191 36 / .14);
+    --point: #FF6F0F;
+    --orange-bg: rgb(255 111 15 / .16);
+    --border: rgb(255 255 255 / .06);
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 430px;
+    margin: 0 auto;
+    padding: 28px 16px calc(28px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow);
+    padding: 20px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .hidden { display: none !important; }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--quiet);
+  }
+  .eyebrow img { width: 22px; height: 22px; border-radius: 6px; }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+  .desc { margin: 0; font-size: 13px; color: var(--quiet); line-height: 1.55; }
+  .ment {
+    margin: 0;
+    background: var(--fill);
+    border-radius: var(--r-part);
+    padding: 13px 14px;
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    -webkit-user-select: all;
+    user-select: all;
+  }
+  .status {
+    margin: 0;
+    min-height: 20px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--quiet);
+  }
+  .status[data-kind="ok"] { color: var(--green); }
+  .status[data-kind="warn"] { color: var(--amber); }
+  .go-btn {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    min-height: 52px;
+    border-radius: var(--r-part);
+    background: var(--key);
+    color: var(--on-key);
+    font: inherit;
+    font-size: 15.5px;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 16px;
+    transition: transform .12s ease-out, opacity .12s ease-out;
+  }
+  .go-btn:active { transform: scale(.98); }
+  .go-btn:disabled { opacity: .55; cursor: default; }
+  .error-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+  .error-desc { margin: 0; font-size: 13.5px; color: var(--quiet); line-height: 1.6; }
+  .error-dot {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--orange-bg);
+    color: var(--point);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    font-weight: 800;
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="card" id="main-card" aria-labelledby="page-title">
+    <div class="eyebrow"><img src="assets/bunny-carrot-box.png" alt="">당근 바로구매</div>
+    <h1 id="page-title">멘트를 복사하고<br>당근 상품으로 이동해요</h1>
+    <p class="desc" id="desc">표준 멘트를 복사한 뒤 당근 상품 페이지를 열어요.</p>
+    <pre class="ment" id="ment" aria-label="표준 멘트"></pre>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <button type="button" class="go-btn" id="go-btn">멘트 복사 · 당근 상품 열기</button>
+  </section>
+
+  <section class="card hidden" id="error-card" aria-labelledby="error-title">
+    <div class="error-dot" aria-hidden="true">!</div>
+    <h1 class="error-title" id="error-title">열 수 없는 주소예요</h1>
+    <p class="error-desc">유효한 당근 상품 주소가 아니에요. 텔레그램 알림의 <b>멘트 복사 · 상품 열기</b> 버튼으로 다시 들어와 주세요.</p>
+  </section>
+</main>
+<script src="shared.js?v=20261231-44"></script>
+<script>
+(function () {
+  "use strict";
+  var Dgr = window.Dgr;
+  var mainCard = document.getElementById("main-card");
+  var errorCard = document.getElementById("error-card");
+  var mentEl = document.getElementById("ment");
+  var statusEl = document.getElementById("status");
+  var goBtn = document.getElementById("go-btn");
+  var hideTimer = 0;
+
+  function showError() {
+    if (mainCard) mainCard.classList.add("hidden");
+    if (errorCard) errorCard.classList.remove("hidden");
+    document.title = "열 수 없는 주소예요";
+  }
+
+  function setStatus(text, kind) {
+    if (!statusEl) return;
+    statusEl.textContent = text || "";
+    if (kind) statusEl.setAttribute("data-kind", kind);
+    else statusEl.removeAttribute("data-kind");
+  }
+
+  /* v44: 동기 복사 — navigator.clipboard.writeText 시도 + 같은 클릭 제스처 안에서 execCommand('copy') 폴백.
+     (index.html 의 copyTextSync 와 같은 방식 — await 로 제스처를 놓치지 않는다.) */
+  function copyTextSync(text) {
+    if (!text) return false;
+    var wrote = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        var p = navigator.clipboard.writeText(text);
+        if (p && typeof p.catch === "function") p.catch(function () {});
+        wrote = true;
+      }
+    } catch (_) {}
+    var ok = false;
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch (_) {}
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+    } catch (_) {}
+    return ok || wrote;
+  }
+
+  var params = new URLSearchParams(location.search);
+  var rawU = params.get("u") || "";
+  /* v44: 오픈 리다이렉트 금지 — https 이고 호스트가 daangn.com(또는 하위 도메인)일 때만 통과. */
+  var productUrl = (Dgr && typeof Dgr.strictDaangnUrl === "function") ? Dgr.strictDaangnUrl(rawU) : "";
+  if (!productUrl) {
+    showError();
+    return;
+  }
+
+  var title = String(params.get("title") || "").replace(/\s+/g, " ").trim();
+  var code = String(params.get("code") || "").trim();
+  var ment = (Dgr && typeof Dgr.buildMent === "function") ? Dgr.buildMent({ item: title, code: code }) : "";
+  if (!ment) {
+    showError();
+    return;
+  }
+  if (mentEl) mentEl.textContent = ment;
+
+  var navigated = false;
+  function navigateToListing() {
+    if (navigated) return;
+    navigated = true;
+    try { location.replace(productUrl); } catch (_) { location.href = productUrl; }
+  }
+
+  function onGo() {
+    if (navigated) return;
+    var ok = copyTextSync(ment);
+    setStatus(ok ? "멘트를 복사했어요! 당근 상품으로 이동합니다…" : "멘트를 복사하고 당근 상품으로 이동합니다…", ok ? "ok" : "");
+    /* 클립보드 쓰기가 끝날 틈을 아주 짧게 준 뒤 이동한다. */
+    hideTimer = window.setTimeout(navigateToListing, 150);
+  }
+  if (goBtn) goBtn.addEventListener("click", onGo);
+
+  /* 로드하자마자 자동 복사 시도 — 브라우저가 사용자 제스처 없는 복사를 막으면 큰 버튼 1탭으로 안내한다. */
+  (function autoCopy() {
+    var canAuto = !!(navigator.clipboard && typeof navigator.clipboard.writeText === "function");
+    if (!canAuto) {
+      setStatus("자동 복사가 막혔어요. 아래 버튼을 누르면 멘트를 복사하고 당근 상품으로 열어요.", "warn");
+      return;
+    }
+    navigator.clipboard.writeText(ment).then(function () {
+      setStatus("멘트를 복사했어요! 당근 상품으로 이동합니다…", "ok");
+      hideTimer = window.setTimeout(navigateToListing, 300);
+    }).catch(function () {
+      setStatus("자동 복사가 막혔어요. 아래 버튼을 누르면 멘트를 복사하고 당근 상품으로 열어요.", "warn");
+    });
+  })();
+})();
+</script>
+</body>
+</html>
