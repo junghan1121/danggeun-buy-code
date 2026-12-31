@@ -353,22 +353,138 @@
     display: grid;
     gap: 10px;
   }
-  .item-top {
+  /* v52: 요청 카드 상단(표준 멘트 보기 위) — 당근 관리자 보드 미니앱(mini-apps/danggeun-admin)의
+     '전체 요청' 카드와 같은 디자인·색상·문구. 색 토큰은 관리자 보드 CSS를 그대로 옮겨 와(라이트·다크)
+     카드 상단 블록에만 적용한다. */
+  .rc-card {
+    --rc-card: #FFFFFF;
+    --rc-fill: #F1F3F5;
+    --rc-text: #111214;
+    --rc-quiet: #6B7078;
+    --rc-carrot: #EA580C;
+    --rc-amber: #B45309;
+    --rc-amber-bg: #FEF3C7;
+    --rc-blue: #1D4ED8;
+    --rc-blue-bg: #DBEAFE;
+    --rc-green: #047857;
+    --rc-green-bg: #D1FAE5;
+    --rc-red: #B91C1C;
+    --rc-red-bg: #FEE2E2;
+    background: var(--rc-fill);
+    color: var(--rc-text);
+    border-radius: 14px;
+    padding: 12px 14px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .rc-card {
+      --rc-card: #1B1D22;
+      --rc-fill: rgb(255 255 255 / .08);
+      --rc-text: #F4F5F7;
+      --rc-quiet: #B0B6C2;
+      --rc-carrot: #FB923C;
+      --rc-amber: #FBBF24;
+      --rc-amber-bg: rgb(245 158 11 / .18);
+      --rc-blue: #93C5FD;
+      --rc-blue-bg: rgb(59 130 246 / .2);
+      --rc-green: #6EE7B7;
+      --rc-green-bg: rgb(16 185 129 / .18);
+      --rc-red: #FCA5A5;
+      --rc-red-bg: rgb(239 68 68 / .2);
+    }
+  }
+  :root[data-theme="dark"] .rc-card {
+    --rc-card: #1B1D22;
+    --rc-fill: rgb(255 255 255 / .08);
+    --rc-text: #F4F5F7;
+    --rc-quiet: #B0B6C2;
+    --rc-carrot: #FB923C;
+    --rc-amber: #FBBF24;
+    --rc-amber-bg: rgb(245 158 11 / .18);
+    --rc-blue: #93C5FD;
+    --rc-blue-bg: rgb(59 130 246 / .2);
+    --rc-green: #6EE7B7;
+    --rc-green-bg: rgb(16 185 129 / .18);
+    --rc-red: #FCA5A5;
+    --rc-red-bg: rgb(239 68 68 / .2);
+  }
+  .rc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .rc-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .rc-code {
+    font-family: "JetBrains Mono", Pretendard, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--rc-carrot);
+    background: var(--rc-card);
+    padding: 3px 8px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    user-select: all;
+    -webkit-user-select: all;
+  }
+  .rc-time { font-size: 12px; color: var(--rc-quiet); white-space: nowrap; }
+  .rc-status {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .rc-s-waiting { background: var(--rc-amber-bg); color: var(--rc-amber); }
+  .rc-s-asking { background: var(--rc-blue-bg); color: var(--rc-blue); }
+  .rc-s-opened { background: var(--rc-green-bg); color: var(--rc-green); }
+  .rc-s-closed { background: var(--rc-red-bg); color: var(--rc-red); }
+  .rc-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    margin-bottom: 4px;
+  }
+  .rc-meta {
+    font-size: 13px;
+    color: var(--rc-quiet);
+    line-height: 1.35;
+  }
+  .rc-assign-row {
+    margin-top: 6px;
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--rc-quiet);
   }
-  .code-badge {
-    font-size: 17px;
-    font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: 0.04em;
-    background: var(--fill);
-    color: var(--text);
-    padding: 3px 10px;
-    border-radius: 8px;
+  .rc-assign-badge {
+    appearance: none;
+    border: 0;
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1.35;
   }
+  button.rc-assign-badge { cursor: pointer; transition: transform .12s ease-out; }
+  button.rc-assign-badge:active { transform: scale(.97); }
+  button.rc-assign-badge:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+  .rc-assign-helper { background: var(--rc-green-bg); color: var(--rc-green); }
+  .rc-assign-admin { background: var(--rc-card); color: var(--rc-quiet); }
   .sample-tag {
     font-size: 11px;
     font-weight: 700;
@@ -377,157 +493,7 @@
     padding: 3px 8px;
     border-radius: 999px;
   }
-  .status-pill {
-    margin-left: auto;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.25;
-    padding: 3px 10px;
-    border-radius: 999px;
-  }
-  .st-waiting { background: var(--fill); color: var(--quiet); }
-  .st-asking { background: var(--blue-bg); color: var(--blue); }
-  /* 바로구매 열림 배지 — 라이트 #147236 on #E8F5EC 5.36:1 · 다크 7.2:1 */
-  .st-opened { background: var(--green-bg); color: var(--green); }
-  .st-closed { background: var(--red-bg); color: var(--red); }
-
-  /* 카드 상단: 상품 사진(썸네일) + 상품명·가격·지역 */
-  .card-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    min-width: 0;
-  }
-  .item-thumb {
-    flex: 0 0 auto;
-    width: 64px;
-    height: 64px;
-    border-radius: 14px;
-    overflow: hidden;
-    background: var(--fill);
-  }
-  .item-thumb img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-  }
-  .item-thumb.is-loaded img { opacity: 1; }
-  .item-body {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: grid;
-    gap: 4px;
-  }
-  .item-headline {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-  .item-title {
-    flex: 1 1 auto;
-    min-width: 0;
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.3;
-  }
-  .item-price {
-    flex: 0 0 auto;
-    font-size: 16px;
-    font-weight: 800;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    color: var(--text);
-    white-space: nowrap;
-  }
-  .item-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    font-size: 11.5px;
-    line-height: 1.35;
-    color: var(--quiet);
-  }
-
-  /* 지역 태그 (칩) — shared.js regionTagsHtml() */
-  .item-regions {
-    display: grid;
-    gap: 3px;
-    min-width: 0;
-  }
-  .region-tag-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .region-tag-row .rtag-label {
-    flex: 0 0 auto;
-    min-width: 26px;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.25;
-    color: var(--quiet);
-  }
-  /* 판매 지역만 남긴 한 줄 — 크고 선명한 당근 오렌지 강조 */
-  .region-tag-row.is-seller .rtag-label {
-    color: var(--orange);
-    font-size: 13.5px;
-    font-weight: 800;
-  }
-  .region-tag-row.is-seller .rtag-sep {
-    font-size: 13px;
-    color: var(--orange);
-    opacity: .75;
-  }
-  .rtag-none {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--quiet);
-  }
-  .rtag-group {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    max-width: 100%;
-    vertical-align: middle;
-  }
-  .rtag {
-    display: inline-block;
-    max-width: 100%;
-    padding: 2px 8px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .rtag-sep {
-    flex: 0 0 auto;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--faint);
-    user-select: none;
-  }
-  .rtag-buyer .rtag { background-color: var(--rtag-buyer-bg); color: var(--rtag-buyer-fg); }
-  .rtag-seller .rtag {
-    background-color: var(--rtag-seller-bg);
-    color: var(--rtag-seller-fg);
-    font-size: 14px;
-    font-weight: 800;
-    padding: 4px 10px;
-  }
-  /* 표준 멘트 접기 (1건이면 기본 열림 · 2건 이상이면 기본 접힘) */
+    /* 표준 멘트 접기 (1건이면 기본 열림 · 2건 이상이면 기본 접힘) */
   .ment-details { min-width: 0; }
   .ment-details summary {
     list-style: none;
@@ -776,76 +742,6 @@
     padding: 3px 8px;
     border-radius: 999px;
   }
-
-  /* ---------- 2단계 자동 매칭 (카드 안 '배정 가능' 줄) ---------- */
-  .match-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .agent-chip {
-    appearance: none;
-    border: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 34px;
-    max-width: 100%;
-    padding: 0 10px;
-    border-radius: 999px;
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    cursor: pointer;
-    transition: transform .12s ease-out, filter .15s ease-out;
-  }
-  .agent-chip:active { transform: scale(.97); }
-  .agent-chip:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
-  /* 1순위 같은 구 — 초록 배지 (라이트 5.65:1 · 다크 7.2:1) */
-  .agent-chip.is-gu { background: var(--match-gu-bg); color: var(--match-gu-fg); }
-  /* v42: 반경(radiusKm) 안 자동 배정 — 같은 구와 같은 초록 배지 + 거리(예: 5.3km) 표시 */
-  .agent-chip.is-near { background: var(--match-gu-bg); color: var(--match-gu-fg); }
-  /* v50: 일반 대리인 매칭이 없을 때 '관리자 담당' 폴백 배지 — 관리자 역할 배지와 같은 파랑 */
-  .agent-chip.is-admin { background: var(--blue-bg); color: var(--blue); }
-  /* 2순위 같은 시/도 — 차분한 회색 배지 (라이트 5.53:1 · 다크 6.51:1) */
-  .agent-chip.is-sido { background: var(--fill); color: var(--quiet); }
-  .agent-dot {
-    flex: 0 0 auto;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-  .agent-chip.is-gu .agent-dot { background: currentColor; }
-  .agent-chip.is-near .agent-dot { background: currentColor; }
-  .agent-chip.is-sido .agent-dot { border: 1.5px solid currentColor; background: transparent; }
-  .agent-chip.is-admin .agent-dot { background: currentColor; }
-  .agent-chip-name {
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .agent-chip-tier { white-space: nowrap; }
-  .agent-chip-dist { white-space: nowrap; font-variant-numeric: tabular-nums; opacity: .85; }
-  .match-register {
-    appearance: none;
-    border: 0;
-    background: none;
-    min-height: 34px;
-    padding: 0 2px;
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--blue);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
-  .match-register:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; border-radius: 6px; }
 
   /* ---------- 대리인 관리 패널 (v49: 요청 목록 위 접기 <details>) ---------- */
   .agents-panel {
@@ -1133,8 +1029,6 @@
 
   @media (max-width: 480px) {
     .card { padding: 10px; gap: 6px; }
-    .card-head { gap: 10px; }
-    .item-thumb { width: 60px; height: 60px; border-radius: 12px; }
     h1 { font-size: 22px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1753,6 +1647,23 @@
     closed: "거절·종료"
   };
 
+  /* v52: 카드 상단 상태 배지 — 당근 관리자 보드 미니앱의 STATUS_LABEL·s-* 색과 같은 문구·색.
+     (아래 상태 버튼·필터 칩의 BOARD_STATUS_LABEL 은 그대로 둔다) */
+  const RC_STATUS_LABEL = {
+    waiting: "대기",
+    asking: "문의 중",
+    opened: "열림",
+    closed: "거절·종료"
+  };
+  const RC_STATUS_CLASS = {
+    waiting: "rc-s-waiting",
+    asking: "rc-s-asking",
+    opened: "rc-s-opened",
+    closed: "rc-s-closed"
+  };
+  /* v52: 관리자 보드(app.py)의 ADMIN_DISPLAY_NAME 과 같은 표시 이름 — whoami 의 '관리자' 대신 실제 이름. */
+  const ADMIN_DISPLAY_NAME = "송정한";
+
   /* 상품 가격 표시 — 숫자(25000)든 문자열("25,000원")이든 안전하게 포맷 */
   function formatPrice(raw) {
     if (raw == null) return "";
@@ -1761,19 +1672,6 @@
     if (!s) return "";
     if (/^\d+$/.test(s)) return `${Number(s).toLocaleString("ko-KR")}원`;
     return s;
-  }
-
-  /* 경과 시간 — 요청 시각(item.ts) 기준. 방금 전 / N분 전 / N시간 전 / N일 전 */
-  function formatElapsed(ts, now) {
-    const t = Number(ts);
-    if (!isFinite(t) || t <= 0) return "";
-    const diff = Math.max(0, (now || Date.now()) - t);
-    const min = Math.floor(diff / 60000);
-    if (min < 1) return "방금 전";
-    if (min < 60) return `${min}분 전`;
-    const hrs = Math.floor(min / 60);
-    if (hrs < 24) return `${hrs}시간 전`;
-    return `${Math.floor(hrs / 24)}일 전`;
   }
 
   /* 배정 칩 전달 문구 — 요청 정보(코드·상품·가격·판매 지역·링크) + 표준 멘트 (v31: 금액 추가 제안 줄 제거) */
@@ -1997,51 +1895,15 @@
     }
   }
 
-  function buildAgentChip(item, match) {
-    const a = match.agent;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `agent-chip is-${match.tier}`;
-    btn.dataset.agentId = a.id;
-    btn.dataset.tier = match.tier;
-    /* v42: 반경 매칭은 '테스트 대리인 (5.3km)' 처럼 거리 꼬리표, 같은 구/시는 기존 '같은 구'·'같은 시' 꼬리표 */
-    const hasDist = match.distanceKm !== undefined && match.distanceKm !== null && isFinite(match.distanceKm);
-    const distText = hasDist ? `${Number(match.distanceKm).toFixed(1)}km` : "";
-    const regionText = (a.regions || []).map(regionFull).join(", ");
-    btn.title = hasDist
-      ? `${a.name} (${distText}) · 반경 ${Dgr.normalizeRadiusKm(a.radiusKm)}km (${regionText})`
-      : `${a.name} · ${match.label} (${regionText})`;
-    btn.setAttribute("aria-label", hasDist ? `${a.name} (${distText}) — 문구 복사` : `${a.name} · ${match.label} — 문구 복사`);
-
-    const dot = document.createElement("span");
-    dot.className = "agent-dot";
-    dot.setAttribute("aria-hidden", "true");
-    const name = document.createElement("span");
-    name.className = "agent-chip-name";
-    name.textContent = a.name;
-    btn.append(dot, name);
-    if (hasDist) {
-      const dist = document.createElement("span");
-      dist.className = "agent-chip-dist";
-      dist.textContent = ` (${distText})`;
-      btn.append(dist);
-    } else {
-      const sep = document.createElement("span");
-      sep.className = "agent-chip-sep";
-      sep.setAttribute("aria-hidden", "true");
-      sep.textContent = "·";
-      const tier = document.createElement("span");
-      tier.className = "agent-chip-tier";
-      tier.textContent = match.label;
-      btn.append(sep, tier);
-    }
-    btn.addEventListener("click", () => sendItemToAgent(item, a));
-    return btn;
-  }
-
-  /* v50: 관리자 담당 폴백 — 일반 대리인(helper) 매칭이 없을 때 '미배정 · 등록' 대신 관리자를 기본 담당으로 보여 준다.
-     미니앱(당근 관리자 보드) 의 '송정한 (7.7km)' 와 같은 기준: 관리자(regions '*')의 기본 동네는 '대구 북구' 이고,
-     판매 지역까지의 직선거리를 shared.js 좌표(findRegionCoord + haversineKm)로 잰다. */
+  /* v52: 카드 4행 '담당' 배지 — 당근 관리자 보드(app.py _match_agents)와 같은 순서로 고른다.
+     · 관리자 화면: 가까운 일반 대리인(같은 구 → 반경 안 → 같은 시)이 있으면 그 이름(반경 매칭은 거리 포함),
+       없으면 관리자(기본 동네 '대구 북구' 기준 거리, 반경 안일 때) → '담당: 송정한 (5.3km)'.
+       둘 다 없으면 관리자 보드와 같이 '전담 대리인 없음 (관리자)'.
+     · 대리인(agent·전용 링크) 화면: 이 보드에 보이는 요청은 내 담당 지역 요청이므로 담당은 나 자신(auth.name).
+     클릭: 매칭된 대리인이면 기존처럼 전달 문구 복사(sendItemToAgent), 관리자 담당·미배정이면 대리인 관리 패널 열기. */
+  /* v50: 관리자 담당 거리 기준 — 미니앱(당근 관리자 보드)의 '송정한 (7.7km)' 와 같은 기준:
+     관리자(regions '*')의 기본 동네는 '대구 북구' 이고, 판매 지역까지의 직선거리를
+     shared.js 좌표(findRegionCoord + haversineKm)로 잰다. */
   const ADMIN_HOME_REGIONS = ["대구 북구"];
   function adminHomeDistanceKm(item) {
     const itemCoord = Dgr.findRegionCoord(item && item.toRegion);
@@ -2056,70 +1918,65 @@
     return best;
   }
 
-  /* v50: 관리자 담당 배지 — 클릭하면 기존 '미배정 · 등록' 처럼 상단 대리인 관리 패널을 열어 판매 지역을 미리 세팅한다.
-     관리자 화면이 아니거나 판매 지역이 비어 있으면 null(→ 기존 '미배정 · 등록' 링크). */
-  function buildAdminFallbackChip(item) {
-    if (!isAdminRole()) return null;
-    if (!item || !String(item.toRegion || "").trim()) return null;
-    const dist = adminHomeDistanceKm(item);
-    const hasDist = dist !== null && isFinite(dist) && dist > 0.05;
-    const distText = hasDist ? `${dist.toFixed(1)}km` : "";
-    const labelText = hasDist ? `관리자 담당 (${distText})` : "관리자 담당";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "agent-chip is-admin";
-    btn.dataset.tier = "admin";
-    btn.title = `${labelText} · 누르면 대리인 관리 패널이 열려요`;
-    btn.setAttribute("aria-label", `${labelText} — 대리인 관리 열기`);
-    const dot = document.createElement("span");
-    dot.className = "agent-dot";
-    dot.setAttribute("aria-hidden", "true");
-    const name = document.createElement("span");
-    name.className = "agent-chip-name";
-    name.textContent = "관리자 담당";
-    btn.append(dot, name);
-    if (hasDist) {
-      const d = document.createElement("span");
-      d.className = "agent-chip-dist";
-      d.textContent = ` (${distText})`;
-      btn.append(d);
-    }
-    btn.addEventListener("click", () => openAgentsPanelForItem(item));
-    return btn;
+  function adminDisplayName() {
+    const n = String((auth && auth.name) || "").trim();
+    return (!n || n === "관리자") ? ADMIN_DISPLAY_NAME : n;
   }
 
-  /* 카드 안 '배정 가능' 1줄 — 판매 지역 태그 바로 아래 */
-  function buildMatchRow(item, agents) {
-    const row = document.createElement("div");
-    row.className = "match-row";
-    const label = document.createElement("span");
-    label.className = "rtag-label";
-    label.textContent = "배정 가능";
-    row.appendChild(label);
+  function selfAgentForAuth() {
+    if (!auth) return null;
+    const strings = Array.isArray(auth.regions) ? auth.regions.slice() : [];
+    const regions = [];
+    for (const s of strings) {
+      if (s === "*") { regions.push({ sido: "*", sigungu: "" }); continue; }
+      const toks = String(s).split(" ").filter(Boolean);
+      if (!toks.length) continue;
+      regions.push({ sido: toks[0], sigungu: toks.slice(1).join(" ") });
+    }
+    return { id: "self", name: auth.name || "대리인", regions: regions, regionStrings: strings, radiusKm: allowedRadiusKm() };
+  }
 
-    const matches = matchAgentsForItem(item, agents);
-    if (!matches.length) {
-      label.remove();
-      // v50: 일반 대리인(helper) 매칭이 없으면 관리자 화면에서는 '관리자 담당' 배지(거리 포함)를 보여 준다.
-      const adminChip = buildAdminFallbackChip(item);
-      if (adminChip) {
-        row.appendChild(adminChip);
-        return row;
+  function resolveAssignee(item, agents) {
+    const region = String((item && item.toRegion) || "").trim();
+    if (isAdminRole()) {
+      const matches = matchAgentsForItem(item, agents || []);
+      if (matches.length) {
+        const m = matches[0];
+        const a = m.agent;
+        const hasDist = m.distanceKm !== undefined && m.distanceKm !== null && isFinite(m.distanceKm) && m.distanceKm > 0.05;
+        const text = hasDist ? `담당: ${a.name} (${Number(m.distanceKm).toFixed(1)}km)` : `담당: ${a.name}`;
+        return {
+          text: text,
+          kind: "helper",
+          title: `${text} · 누르면 ${a.name}에게 전달할 문구를 복사해요`,
+          onClick: () => sendItemToAgent(item, a)
+        };
       }
-      // 그 밖에는 '배정 가능' 라벨 대신 '미배정 · 등록' 링크 하나만 보여 준다.
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "match-register";
-      btn.textContent = "미배정 · 등록";
-      btn.addEventListener("click", () => openAgentsPanelForItem(item));
-      row.appendChild(btn);
-      return row;
+      if (region) {
+        const dist = adminHomeDistanceKm(item);
+        const inRange = dist !== null && isFinite(dist) && dist <= allowedRadiusKm();
+        if (inRange) {
+          const name = adminDisplayName();
+          const text = dist > 0.05 ? `담당: ${name} (${dist.toFixed(1)}km)` : `담당: ${name}`;
+          return { text: text, kind: "helper", title: `${text} · 누르면 대리인 관리 패널이 열려요`, onClick: () => openAgentsPanelForItem(item) };
+        }
+      }
+      return { text: "전담 대리인 없음 (관리자)", kind: "none", title: "누르면 대리인 관리 패널이 열려요", onClick: () => openAgentsPanelForItem(item) };
     }
-    for (const m of matches) row.appendChild(buildAgentChip(item, m));
-    return row;
+    const name = (auth && auth.name) || "대리인";
+    let dist = null;
+    const self = selfAgentForAuth();
+    if (self && region) {
+      const m = matchAgentsForItem(item, [self]);
+      if (m.length && m[0].distanceKm !== undefined && m[0].distanceKm !== null && isFinite(m[0].distanceKm) && m[0].distanceKm > 0.05) {
+        dist = m[0].distanceKm;
+      }
+    }
+    const text = dist !== null ? `담당: ${name} (${Number(dist).toFixed(1)}km)` : `담당: ${name}`;
+    return { text: text, kind: "helper", title: text, onClick: null };
   }
 
-  /* ---------- 대리인 관리 폼 ---------- */
+    /* ---------- 대리인 관리 폼 ---------- */
   function syncSelectPlaceholder(sel) {
     sel.classList.toggle("is-placeholder", !sel.value);
   }
@@ -2641,91 +2498,78 @@
     const mentOpenByDefault = filtered.length === 1;
     for (const item of filtered) {
       const stKey = Dgr.STATUS_META[item.status] ? item.status : "waiting";
-      const meta = Dgr.STATUS_META[stKey];
       const closedReason = stKey === "closed" ? Dgr.normalizeReason(item.reason) : "";
-      /* v41: 당근 매물 자동 감지 사유면 '거절됨' 대신 '자동 종료'로 표시한다. */
-      const autoClosed = closedReason && Dgr.AUTO_REASONS.indexOf(closedReason) >= 0;
-      const statusLabel = closedReason ? `${autoClosed ? "자동 종료" : "거절됨"} · ${closedReason}` : BOARD_STATUS_LABEL[stKey];
       const ment = Dgr.buildMent(item);
       const card = document.createElement("article");
       card.className = "card";
       card.dataset.code = item.code;
       card.dataset.id = item.id;
 
+      /* v52: 카드 상단(표준 멘트 보기 위) — 당근 관리자 보드 '전체 요청' 카드와 같은 4줄.
+         ① 구매코드 pill + 접수 시각 + 상태 pill ② 상품명 ③ 가격 · 전체 지역 ④ 담당 배지.
+         썸네일·지역 3칩·경과 시간은 관리자 보드와 같은 콤팩트 1열로 맞추느라 이 블록에서 뺐다. */
       const top = document.createElement("div");
-      top.className = "item-top";
-      top.innerHTML = `
-        <span class="code-badge">${Dgr.escapeHtml(item.code)}</span>
-        ${item.sample ? `<span class="sample-tag">예시</span>` : ""}
-        ${item.fromSync ? `<span class="remote-tag">다른 기기</span>` : ""}
-        <span class="status-pill ${meta.cls}">${statusLabel}</span>
-      `;
-      card.appendChild(top);
+      top.className = "rc-card";
 
-      /* 카드 상단: 상품 사진(있을 때만) + 상품명·가격·지역 */
-      const head = document.createElement("div");
-      head.className = "card-head";
-
-      const thumbUrl = typeof item.image === "string" ? item.image.trim() : "";
-      if (/^https:\/\//i.test(thumbUrl)) {
-        const thumb = document.createElement("div");
-        thumb.className = "item-thumb";
-        const img = document.createElement("img");
-        img.alt = "";
-        img.width = 64;
-        img.height = 64;
-        img.loading = "lazy";
-        img.decoding = "async";
-        img.referrerPolicy = "no-referrer";
-        img.addEventListener("load", () => thumb.classList.add("is-loaded"));
-        img.addEventListener("error", () => thumb.remove());
-        thumb.appendChild(img);
-        head.appendChild(thumb);
-        img.src = thumbUrl;
+      const topRow = document.createElement("div");
+      topRow.className = "rc-top";
+      const topLeft = document.createElement("div");
+      topLeft.className = "rc-left";
+      const codePill = document.createElement("span");
+      codePill.className = "rc-code";
+      codePill.textContent = item.code || "";
+      topLeft.appendChild(codePill);
+      if (item.sample) {
+        const sampleTag = document.createElement("span");
+        sampleTag.className = "sample-tag";
+        sampleTag.textContent = "예시";
+        topLeft.appendChild(sampleTag);
       }
+      if (item.fromSync) {
+        const remoteTag = document.createElement("span");
+        remoteTag.className = "remote-tag";
+        remoteTag.textContent = "다른 기기";
+        topLeft.appendChild(remoteTag);
+      }
+      if (item.createdAt) {
+        const when = document.createElement("span");
+        when.className = "rc-time";
+        when.textContent = item.createdAt;
+        topLeft.appendChild(when);
+      }
+      topRow.appendChild(topLeft);
+      const stPill = document.createElement("span");
+      stPill.className = `rc-status ${RC_STATUS_CLASS[stKey] || "rc-s-waiting"}`;
+      stPill.textContent = RC_STATUS_LABEL[stKey] || BOARD_STATUS_LABEL[stKey] || stKey;
+      topRow.appendChild(stPill);
+      top.appendChild(topRow);
 
-      const body = document.createElement("div");
-      body.className = "item-body";
-
-      const headline = document.createElement("div");
-      headline.className = "item-headline";
-      const title = document.createElement("h3");
-      title.className = "item-title";
+      const title = document.createElement("div");
+      title.className = "rc-title";
       title.textContent = item.item || "당근 상품 바로구매 요청";
-      headline.appendChild(title);
+      top.appendChild(title);
 
-      const priceText = formatPrice(item.price);
-      if (priceText) {
-        const price = document.createElement("span");
-        price.className = "item-price";
-        price.textContent = priceText;
-        headline.appendChild(price);
-      }
-      body.appendChild(headline);
-
-      const info = document.createElement("div");
-      info.className = "item-regions";
-      // 구매자(내 지역) 줄은 없앴다. 예전 카드에 fromRegion 값이 남아 있어도 읽지 않고 판매 지역만 보여 준다.
-      const sellerTags = item.toRegion
-        ? Dgr.regionTagsHtml(item.toRegion, "seller")
-        : `<span class="rtag-none">지역 정보 없음</span>`;
-      info.innerHTML = `
-        <div class="region-tag-row is-seller">
-          <span class="rtag-label">판매</span>${sellerTags}
-        </div>
-      `;
-      // 판매 지역 바로 아래 — 시/도 > 시/군/구 2단계 자동 매칭(대리인 관리에서 등록한 담당 지역 기준)
-      // v29: 대리인 화면에는 다른 대리인 배정 칩을 보이지 않는다.
-      if (isAdminRole()) info.appendChild(buildMatchRow(item, agents));
       const metaLine = document.createElement("div");
-      metaLine.className = "item-meta";
-      const elapsed = item.sample ? "" : formatElapsed(item.ts, Date.now());
-      const whenText = `${item.createdAt || ""}${elapsed ? ` (${elapsed})` : ""}`.trim();
-      metaLine.textContent = whenText;
-      if (whenText) info.appendChild(metaLine);
-      body.appendChild(info);
-      head.appendChild(body);
-      card.appendChild(head);
+      metaLine.className = "rc-meta";
+      const metaParts = [];
+      const priceText = formatPrice(item.price);
+      if (priceText) metaParts.push(priceText);
+      metaParts.push(item.toRegion ? String(item.toRegion) : "지역 정보 없음");
+      metaLine.textContent = metaParts.join(" · ");
+      top.appendChild(metaLine);
+
+      const assignRow = document.createElement("div");
+      assignRow.className = "rc-assign-row";
+      const assign = resolveAssignee(item, agents);
+      const assignBadge = document.createElement(assign.onClick ? "button" : "span");
+      if (assign.onClick) assignBadge.type = "button";
+      assignBadge.className = `rc-assign-badge ${assign.kind === "helper" ? "rc-assign-helper" : "rc-assign-admin"}`;
+      assignBadge.textContent = assign.text;
+      if (assign.title) assignBadge.title = assign.title;
+      if (assign.onClick) assignBadge.addEventListener("click", assign.onClick);
+      assignRow.appendChild(assignBadge);
+      top.appendChild(assignRow);
+      card.appendChild(top);
 
       /* 표준 멘트 — 1건일 때 기본 열림, 2건 이상일 때 기본 접힘 (탭하면 펼침) */
       const details = document.createElement("details");
