@@ -1366,7 +1366,9 @@ function escapeTelegramHtml_(v) {
     .replace(/>/g, '&gt;');
 }
 
-/* v39: 이 지역 담당 대리인 1명(활성 helper 중 담당 지역·반경 8km 일치, 가장 가까운 사람) — 알림 메시지의 '담당:' 줄용. */
+/* v39: 이 지역 담당 대리인 1명(활성 대리인·관리자 중 담당 지역·반경 8km 일치, 가장 가까운 사람) — 알림 메시지의 '담당:' 줄용.
+   v47: 관리자(role=admin) 행도 담당 후보에 넣는다 — 단 담당 지역은 권한 문맥의 ['*'] 가 아니라 시트 regions 열(인덱스 3)의
+   실제 값만 쓰고, 비어 있거나 '*' 가 들어 있으면 모든 지역에 자동 배정되지 않도록 후보에서 뺀다. 권한 문맥(admin 전체 허용)은 그대로다. */
 function findAssignedHelper_(toRegion) {
   var rows = readPermissionRows_();
   var best = null;
@@ -1374,10 +1376,13 @@ function findAssignedHelper_(toRegion) {
   for (var i = 0; i < rows.length; i++) {
     var em = normEmail_(rows[i][0]);
     if (!em || !isActiveFlag_(rows[i][4])) continue;
-    var role = String(rows[i][1] == null ? '' : rows[i][1]).trim().toLowerCase();
-    if (role === 'admin') continue; /* 관리자보다는 담당 대리인을 먼저 안내한다. */
     var a = permissionRowToAuth_(em, rows[i]);
-    if (!a || a.role === 'admin') continue;
+    if (!a) continue;
+    if (a.role === 'admin') {
+      var adminRegions = parseRegionList_(rows[i][3]);
+      if (!adminRegions.length || adminRegions.indexOf('*') >= 0) continue;
+      a = { ok: true, email: em, role: 'admin', name: a.name, regions: adminRegions, active: true, radiusKm: a.radiusKm };
+    }
     if (!matchesRegions_(toRegion, a.regions, a.radiusKm)) continue;
     var dist = null;
     if (itemCoord) {
