@@ -73,8 +73,8 @@
  *        delete · helper_token 같은 관리자 전용 액션은 무조건 forbidden_role.
  *      - helperToken 은 응답(whoami·list)에 절대 담지 않는다. 시트에서 지우거나 active=0 이면 즉시 차단.
  *      - add 완료 시 스크립트 속성 TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID 가 모두 있으면 텔레그램 봇 sendMessage 로
- *        [새 바로구매 요청] 알림(인라인 버튼: 대리인 보드 열기 1개)을 보낸다. 미설정이면 조용히 스킵(no-op).
- *        공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
+ *        [새 바로구매 요청] 알림(본문에 탭-투-복사 표준 멘트 블록 · v44부터 인라인 버튼 2개: 멘트 복사 · 상품 열기 / 대리인 보드 열기)을 보낸다.
+ *        미설정이면 조용히 스킵(no-op). 공용 단톡방 알림에는 helperToken 이 든 개인 전용 링크를 절대 넣지 않는다.
  *      - 관리자 전용 액션 helper_token / helper_token_revoke (Google 관리자 또는 adminKey)
  *        · 편집기 수동 함수 generateHelperToken · revokeHelperToken · testTelegramNotify.
  * v42: 관리자 보드 '실제 배정' 동기화
@@ -97,6 +97,11 @@
  *      - status 로 상태가 opened(바로구매 열림) 또는 closed(거절됨)로 '바뀔 때만' 그 요청의 viewToken 구독자에게
  *        기존 Cloudflare Worker POST /push/send(X-Push-Secret)로 1회 발송한다(열림/거절 문구·url 은 ?t=<viewToken> 조회 링크).
  *        발송 실패·만료 구독 정리는 모두 try/catch 로 격리되어 상태 저장 응답은 절대 실패하지 않는다.
+ * v44: 텔레그램 새 요청 알림 — 표준 멘트 탭-투-복사 블록 + '멘트 복사 · 상품 열기' 브리지 버튼
+ *      - 메시지 본문 아래에 shared.js buildMent 와 같은 표준 멘트([제목] · [예약중-{구매코드}])를 <pre> 블록으로 넣는다(HTML 이스케이프).
+ *      - '멘트 복사 · 상품 열기' 버튼은 open.html?u=<당근 상품 URL>&code=<코드>&title=<상품명> 으로 연결한다
+ *        (유효한 https daangn.com URL 일 때만 · 아니면 버튼 1개만 유지 · open.html 은 호스트 화이트리스트로 오픈 리다이렉트 차단).
+ *      - 기존 '대리인 보드 열기' 버튼은 그대로 나란히 둔다(공용 방에는 helperToken 금지).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -112,6 +117,10 @@ var LISTING_CLOSED_REASON = '당근 판매완료 자동 감지';
 var LISTING_DELETED_REASON = '당근 게시글 삭제 자동 감지';
 var LISTING_AUTO_REASONS = [LISTING_CLOSED_REASON, LISTING_DELETED_REASON];
 var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
+/* v44: 텔레그램 '멘트 복사 · 상품 열기' 버튼이 여는 브리지 페이지(표준 멘트 복사 후 당근 상품으로 이동). */
+var OPEN_PAGE_URL = 'https://junghan1121.github.io/danggeun-buy-code/open.html';
+/* v44: 텔레그램 인라인 버튼 URL 안전 상한(문자 수). 넘으면 멘트 복사 없이 당근 상품 직접 링크로 폴백한다. */
+var TELEGRAM_BUTTON_URL_MAX = 1000;
 var STATUSES = ['waiting', 'asking', 'opened', 'closed'];
 var MAX_ROWS = 2000;
 var RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -1362,10 +1371,52 @@ function findAssignedHelper_(toRegion) {
   return best;
 }
 
+/* v44: (순수) 대리인 표준 멘트 — shared.js buildMent 와 같은 문구.
+   - 제목 앞 [예약중-{구매코드}] 를 적어 달라고 요청하고, 코드가 비어 있으면 예전 '잠시 예약중 처리' 문구를 쓴다. */
+function buildMentText_(title, code) {
+  var cleanTitle = String(title == null ? '' : title).replace(/\s+/g, ' ').trim();
+  var cleanCode = String(code == null ? '' : code).trim();
+  var lines = ['안녕하세요!'];
+  if (cleanTitle) lines.push('[' + cleanTitle + ']');
+  lines.push('바로구매(택배) 구매를 원하는 타지역 구매자분이 계셔서 연락드려요.');
+  if (cleanCode) {
+    lines.push('구매자분이 바로 결제하실 예정이라, 제목 앞에 [예약중-' + cleanCode + '] 적어주시고 바로구매 열어 주실 수 있을까요?');
+  } else {
+    lines.push('구매자분이 바로 결제하실 예정이라, 잠시 예약중 처리 후 바로구매 열어 주실 수 있을까요?');
+  }
+  return lines.join('\n');
+}
+
+/* v44: (순수) 텔레그램 버튼용 당근 상품 URL 검증 — https 이고 호스트가 daangn.com(또는 그 하위 도메인)일 때만 통과.
+   - http · javascript: · 다른 도메인 · userinfo(@) · 포트 · 공백/제어문자 · 500자 초과는 모두 '' (→ 버튼 미표시/직접 링크 폴백). */
+function safeDaangnProductUrl_(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s || s.length > 500) return '';
+  if (/[\s\u0000-\u001f\u007f]/.test(s)) return '';
+  var m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[\/?#]|$)/i.exec(s);
+  if (!m) return '';
+  var host = m[1].toLowerCase();
+  if (host !== 'daangn.com' && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.daangn\.com$/.test(host)) return '';
+  return s;
+}
+
+/* v44: (순수) 텔레그램 '멘트 복사 · 상품 열기' 버튼 URL — open.html?u=<당근 URL>&code=<코드>&title=<상품명>.
+   - 유효한 https 당근 상품 URL 이 아니거나 버튼 URL 상한(1000자)을 넘으면 '' (→ 호출부에서 직접 링크/버튼 1개로 폴백). */
+function buildOpenPageUrl_(link, title, code) {
+  var listingUrl = safeDaangnProductUrl_(link);
+  if (!listingUrl) return '';
+  var q = 'u=' + encodeURIComponent(listingUrl)
+    + '&code=' + encodeURIComponent(String(code == null ? '' : code).trim())
+    + '&title=' + encodeURIComponent(String(title == null ? '' : title).replace(/\s+/g, ' ').trim());
+  var full = OPEN_PAGE_URL + '?' + q;
+  return full.length <= TELEGRAM_BUTTON_URL_MAX ? full : '';
+}
+
 /* v39: (순수) 텔레그램 새 요청 알림 메시지 + 인라인 버튼.
    - item: { id, code, title, price, toRegion, link } · assigned: { name, distanceKm } | null
    - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
-   - v40: 인라인 버튼은 '대리인 보드 열기' 1개만 둔다('당근 상품 열기' 버튼 제거). */
+   - v44: 본문에 표준 멘트를 <pre> 탭-투-복사 블록으로 넣고, 유효한 https 당근 상품 URL 이 있으면
+     '멘트 복사 · 상품 열기'(open.html 브리지) + '대리인 보드 열기' 2버튼, 없으면 '대리인 보드 열기' 1버튼만 둔다. */
 function buildTelegramMessage_(item, assigned, helperUrl) {
   var src = item || {};
   var region = text_(src.toRegion, 60) || '지역 미정';
@@ -1384,7 +1435,17 @@ function buildTelegramMessage_(item, assigned, helperUrl) {
   } else {
     lines.push('담당: 미배정 (관리자 확인)');
   }
-  var row = [{ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) }];
+  var ment = buildMentText_(title, code);
+  lines.push('멘트 (탭해서 복사):');
+  lines.push('<pre>' + escapeTelegramHtml_(ment) + '</pre>');
+  var row = [];
+  var listingUrl = safeDaangnProductUrl_(src.link);
+  if (listingUrl) {
+    var bridgeUrl = buildOpenPageUrl_(listingUrl, title, code);
+    if (bridgeUrl) row.push({ text: '멘트 복사 · 상품 열기', url: bridgeUrl });
+    else row.push({ text: '당근 상품 바로가기', url: listingUrl });
+  }
+  row.push({ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) });
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: [row] } };
 }
 
