@@ -831,6 +831,8 @@
   .agent-chip.is-gu { background: var(--match-gu-bg); color: var(--match-gu-fg); }
   /* v42: 반경(radiusKm) 안 자동 배정 — 같은 구와 같은 초록 배지 + 거리(예: 5.3km) 표시 */
   .agent-chip.is-near { background: var(--match-gu-bg); color: var(--match-gu-fg); }
+  /* v50: 일반 대리인 매칭이 없을 때 '관리자 담당' 폴백 배지 — 관리자 역할 배지와 같은 파랑 */
+  .agent-chip.is-admin { background: var(--blue-bg); color: var(--blue); }
   /* 2순위 같은 시/도 — 차분한 회색 배지 (라이트 5.53:1 · 다크 6.51:1) */
   .agent-chip.is-sido { background: var(--fill); color: var(--quiet); }
   .agent-dot {
@@ -842,6 +844,7 @@
   .agent-chip.is-gu .agent-dot { background: currentColor; }
   .agent-chip.is-near .agent-dot { background: currentColor; }
   .agent-chip.is-sido .agent-dot { border: 1.5px solid currentColor; background: transparent; }
+  .agent-chip.is-admin .agent-dot { background: currentColor; }
   .agent-chip-name {
     max-width: 120px;
     overflow: hidden;
@@ -2080,6 +2083,55 @@
     return btn;
   }
 
+  /* v50: 관리자 담당 폴백 — 일반 대리인(helper) 매칭이 없을 때 '미배정 · 등록' 대신 관리자를 기본 담당으로 보여 준다.
+     미니앱(당근 관리자 보드) 의 '송정한 (7.7km)' 와 같은 기준: 관리자(regions '*')의 기본 동네는 '대구 북구' 이고,
+     판매 지역까지의 직선거리를 shared.js 좌표(findRegionCoord + haversineKm)로 잰다. */
+  const ADMIN_HOME_REGIONS = ["대구 북구"];
+  function adminHomeDistanceKm(item) {
+    const itemCoord = Dgr.findRegionCoord(item && item.toRegion);
+    if (!itemCoord) return null;
+    let best = null;
+    for (const r of ADMIN_HOME_REGIONS) {
+      const c = Dgr.findRegionCoord(r);
+      if (!c) continue;
+      const d = Dgr.haversineKm(itemCoord, c);
+      if (isFinite(d) && (best === null || d < best)) best = d;
+    }
+    return best;
+  }
+
+  /* v50: 관리자 담당 배지 — 클릭하면 기존 '미배정 · 등록' 처럼 상단 대리인 관리 패널을 열어 판매 지역을 미리 세팅한다.
+     관리자 화면이 아니거나 판매 지역이 비어 있으면 null(→ 기존 '미배정 · 등록' 링크). */
+  function buildAdminFallbackChip(item) {
+    if (!isAdminRole()) return null;
+    if (!item || !String(item.toRegion || "").trim()) return null;
+    const dist = adminHomeDistanceKm(item);
+    const hasDist = dist !== null && isFinite(dist) && dist > 0.05;
+    const distText = hasDist ? `${dist.toFixed(1)}km` : "";
+    const labelText = hasDist ? `관리자 담당 (${distText})` : "관리자 담당";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "agent-chip is-admin";
+    btn.dataset.tier = "admin";
+    btn.title = `${labelText} · 누르면 대리인 관리 패널이 열려요`;
+    btn.setAttribute("aria-label", `${labelText} — 대리인 관리 열기`);
+    const dot = document.createElement("span");
+    dot.className = "agent-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.className = "agent-chip-name";
+    name.textContent = "관리자 담당";
+    btn.append(dot, name);
+    if (hasDist) {
+      const d = document.createElement("span");
+      d.className = "agent-chip-dist";
+      d.textContent = ` (${distText})`;
+      btn.append(d);
+    }
+    btn.addEventListener("click", () => openAgentsPanelForItem(item));
+    return btn;
+  }
+
   /* 카드 안 '배정 가능' 1줄 — 판매 지역 태그 바로 아래 */
   function buildMatchRow(item, agents) {
     const row = document.createElement("div");
@@ -2091,8 +2143,14 @@
 
     const matches = matchAgentsForItem(item, agents);
     if (!matches.length) {
-      // 매칭이 없을 때는 '배정 가능' 라벨 대신 '미배정 · 등록' 링크 하나만 보여 준다.
       label.remove();
+      // v50: 일반 대리인(helper) 매칭이 없으면 관리자 화면에서는 '관리자 담당' 배지(거리 포함)를 보여 준다.
+      const adminChip = buildAdminFallbackChip(item);
+      if (adminChip) {
+        row.appendChild(adminChip);
+        return row;
+      }
+      // 그 밖에는 '배정 가능' 라벨 대신 '미배정 · 등록' 링크 하나만 보여 준다.
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "match-register";
@@ -2319,7 +2377,7 @@
     Dgr.showToast("대리인을 삭제했어요");
   }
 
-  /* 매칭 없는 카드의 '미배정 · 등록' — v49: 상단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
+  /* 매칭 없는 카드의 '미배정 · 등록' · v50 '관리자 담당' 배지 — v49: 상단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
   function openAgentsPanelForItem(item) {
     elAgentsPanel.open = true;
     const parts = Dgr.parseRegionParts(item && item.toRegion).parts;
