@@ -21,7 +21,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 | 경로 | 역할 |
 | --- | --- |
-| `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v51` (v51: 해피톡 고객문의 채팅 SDK, v50: 구매자 결과 웹 푸시 `🔔 결과 알림 받기`) |
+| `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v52` (v52: 등록 완료 화면 `카톡 문의` → 해피톡 `채팅 문의`·구매코드 자동 전송, v51: 해피톡 고객문의 채팅 SDK, v50: 구매자 결과 웹 푸시 `🔔 결과 알림 받기`) |
 | `helper.html` | 대리인/관리자 보드 (단일 파일). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
 | `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20261231-44`로 로드 |
 | `open.html` | v44 텔레그램 알림 브리지 — `멘트 복사 · 상품 열기` 버튼이 여는 페이지(표준 멘트 복사 후 당근 상품 이동 · `strictDaangnUrl` 화이트리스트) |
@@ -42,7 +42,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 1. **`내 요청` 0건이면 카드 통째로 숨김** — `renderMyRequests()`에서 항목이 없으면 `#my-requests`에 `hidden`을 붙이고 빈 상태 문구를 넣지 않습니다. 표시는 최근 5건.
 2. **구매코드 배지 탭 → 4자리 코드만 복사 + 토스트 `구매코드 {코드} 복사됨!`** — v46부터 `내 요청` 각 행은 **좌측 고정 컬럼(위: 구매코드 배지, 아래: 상태 배지) + 우측 상품 영역(썸네일·제목·가격)** 이며, 좌측 컬럼 전체(코드 배지 포함)를 누르면 코드만 복사하고 상태 배지만 누른 경우는 아무 동작도 하지 않습니다. 발급 배너의 큰 코드(`#issued-code`)도 같습니다. 코드는 `1000~9999` 4자리 숫자(기존 영문 코드 표시·복사 호환 유지).
 3. **상품 영역(썸네일·제목·가격) 탭 → 유효한 https 당근 URL만 새 탭으로 열기** — `safeDaangnProductUrl()`(daangn.com/co.kr, karrotmarket.com만 허용)을 통과한 URL만 `<a target="_blank" rel="noopener noreferrer">`. v49부터 같은 URL이 있는 행에는 오른쪽 끝에 `열기 ↗` 표시(`.req-open`, 같은 링크·같은 `target`/`rel`)가 함께 붙고, URL이 없으면 그리지 않습니다.
-4. **카톡 버튼(발급 배너·`?t=` 조회 카드의 `카톡 문의`) → 3줄 문구 동기 복사 + 토스트 + 오픈카톡 열기** — 문구는 정확히 아래 3줄(`buildKakaoInquiryText`), 복사 토스트는 `문구 복사됨 · 카톡에서 붙여넣기!`, 같은 클릭 제스처에서 `window.open('https://open.kakao.com/o/gJpLiI3i', '_blank', 'noopener,noreferrer')`(await로 미루지 말 것 — 모바일 팝업 차단). v45부터 `내 요청` 각 행의 원형 카톡 버튼은 없습니다.
+4. **등록 완료 화면(발급 배너)의 `채팅 문의` → 해피톡 상담창 + 구매코드 문구 자동 전송(v52)** — `btn-chat-notify`(구 `btn-kakao-notify`)를 누르면 `window.openHappytalkInquiry(text)`가 `ht.open()` 뒤 `ht.sendText()`로 `[상품명]` / `구매코드: XXXX` / `문의드립니다.` 3줄을 보냅니다(`buildHappytalkInquiryText`). 채팅방 준비 전 `sendText`는 빈 문구로 사라지므로 `happytalk:open` 뒤 1.2초(이미 열려 있으면 클릭 후 1.5초)에 전송합니다. SDK가 없으면 문구를 동기 복사하고 토스트로 안내합니다. **`?t=` 조회 카드의 `카톡 문의` 버튼은 v43 그대로** — 3줄 문구(`buildKakaoInquiryText`) 동기 복사 + 토스트 `문구 복사됨 · 카톡에서 붙여넣기!` + 오픈카톡 `window.open('https://open.kakao.com/o/gJpLiI3i', '_blank', 'noopener,noreferrer')`(await로 미루지 말 것 — 모바일 팝업 차단). v45부터 `내 요청` 각 행의 원형 카톡 버튼은 없습니다. 아래 3줄은 `?t=` 조회 카드 카톡 문의 문구이고, v52 등록 완료 화면 채팅 문의 문구는 셋째 줄이 `문의드립니다.`입니다.
    ```
    [{상품명}]
    구매코드: {코드}
@@ -76,7 +76,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 ## 버전 표기(v##)와 README 규칙
 
-- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v51, `helper.html` v42, `shared.js` v44, `Code.gs` v44·배포 버전 21(다음 배포 22)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v50`)를 쓰고, 바뀐 줄에 `/* v50: ... */` 주석을 남깁니다.
+- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v52, `helper.html` v42, `shared.js` v44, `Code.gs` v44·배포 버전 21(다음 배포 22)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v53`)를 쓰고, 바뀐 줄에 `/* v53: ... */` 주석을 남깁니다.
 - `README.md`의 `### 페이지 구성` 아래 해당 파일 항목 **맨 위에** 새 버전 요약 한 줄을 추가합니다. 기존 버전 기록은 지우지 않습니다.
 - `shared.js`를 바꾸면 `index.html`·`helper.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20261231-44`).
 - `sync/Code.gs`를 바꾸면 `sync/README.md`의 소스 버전·배포 버전 표기도 함께 맞추되, 실제 배포는 사용자가 Apps Script 편집기에서 새 버전을 만들어야 합니다.

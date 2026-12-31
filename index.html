@@ -750,6 +750,34 @@
     white-space: nowrap;
   }
   .btn-kakao.btn-slim svg { width: 15px; height: 15px; }
+  /* v52: 등록 완료 화면 '채팅 문의' — 해피톡 웹채팅(플로팅 버튼과 같은 파랑 #2C55DD · 흰 글자) */
+  .btn-happytalk {
+    appearance: none;
+    border: 0;
+    background: #2C55DD;
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    transition: transform .12s ease-out, filter .12s ease-out;
+  }
+  .btn-happytalk:active { transform: scale(.98); filter: brightness(.96); }
+  .btn-happytalk.btn-slim {
+    min-height: 39px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .btn-happytalk.btn-slim svg { width: 15px; height: 15px; flex: 0 0 auto; }
   /* v44: '당근 열기' 보조 버튼 — 진초록 대신 차분한 아웃라인(라이트: 흰 배경·테두리 / 다크: 다크 서피스·얇은 테두리·밝은 글자) */
   .btn-daangn {
     display: inline-flex;
@@ -1340,10 +1368,10 @@
           <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
         </li>
       </ol>
-      <p class="issued-guide" id="issued-guide">코드를 누르면 복사돼요 · 카톡으로 문의하면 문구가 자동으로 복사돼요</p>
+      <p class="issued-guide" id="issued-guide">코드를 누르면 복사돼요 · 채팅 문의를 누르면 구매코드가 함께 전달돼요</p>
       <div class="cta-row">
-        <button type="button" class="btn-kakao btn-slim" id="btn-kakao-notify" aria-label="카톡으로 문의 · 결과 받기" title="카톡으로 문의 · 결과 받기">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>카톡 문의
+        <button type="button" class="btn-happytalk btn-slim" id="btn-chat-notify" aria-label="채팅으로 문의하기 · 구매코드 자동 전달" title="채팅으로 문의하기 · 구매코드 자동 전달">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>채팅 문의
         </button>
         <a class="btn-daangn hidden" id="issued-open-url" target="_blank" rel="noopener noreferrer" aria-label="당근 상품 열기" title="당근 상품 열기">당근 열기<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></a>
       </div>
@@ -2648,14 +2676,23 @@
     copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
   });
 
-  /* ---------- v43: 카톡으로 문의 · 결과 받기 — 3줄 문구 동기 복사 + 오픈카톡 열기 ----------
-     [상품명] / 구매코드: XXXX / 바로구매 요청을 완료하였습니다.
-     클릭 처리 안에서 동기로 복사·토스트·window.open 순서로 끝낸다. */
-  $("btn-kakao-notify").addEventListener("click", () => {
+  /* ---------- v52: 등록 완료 화면 '채팅 문의' — 해피톡 상담창을 열고 구매코드·상품명을 첫 메시지로 자동 전송 ----------
+     [상품명] / 구매코드: XXXX / 문의드립니다. (v43 카톡 3줄 문구와 같은 형식)
+     해피톡 SDK(ht.sendText)가 없으면 문구를 복사해 두고 안내한다. */
+  function buildHappytalkInquiryText(title, code) {
+    const c = String(code == null ? "" : code).trim();
+    if (!c) return "";
+    const t = String(title == null ? "" : title).replace(/\s+/g, " ").trim() || "당근 상품 바로구매 요청";
+    return `[${t}]\n구매코드: ${c}\n문의드립니다.`;
+  }
+  $("btn-chat-notify").addEventListener("click", () => {
     const code = $("issued-code").textContent.trim();
     const title = issuedTitle || (lastIssuedEntry && lastIssuedEntry.item) || "";
-    openKakaoInquiry(title, code);
+    const text = buildHappytalkInquiryText(title, code);
+    if (typeof window.openHappytalkInquiry === "function" && window.openHappytalkInquiry(text)) return;
+    if (text) copyTextSyncWithToast(text, "문의 문구 복사됨 · 잠시 후 다시 시도해 주세요");
   });
+  /* v43: 카톡 문의(오픈카톡) — ?t= 조회 카드 버튼에서만 쓴다 */
   $("btn-lookup-kakao").addEventListener("click", () => {
     const d = currentLookupData || {};
     openKakaoInquiry(d.title, d.code);
@@ -2876,9 +2913,39 @@
 })();
 </script>
 <!-- v51: 해피톡 고객문의 채팅 — Happytalk Free 웹채팅 SDK(해피톡 채팅창 설정 > 버튼 설치 스크립트 그대로).
-     오른쪽 아래 플로팅 '상담하기' 버튼이 뜨고 누르면 해피톡 상담창이 열린다(ht.open()). siteId 등은 공개 값. -->
+     오른쪽 아래 플로팅 '상담하기' 버튼이 뜨고 누르면 해피톡 상담창이 열린다(ht.open()). siteId 등은 공개 값.
+     v52: 등록 완료 화면 '채팅 문의'가 window.openHappytalkInquiry(문구)로 상담창을 열고 ht.sendText로 문구를 보낸다. -->
 <script>
     var ht = null;
+    var htReady = false;
+    var htInquiryPending = "";
+    var htInquiryTimer = null;
+    var htOpenDeferred = false;
+
+    /* v52: 채팅방 데이터가 준비되기 전에 sendText를 부르면 빈 문구가 등록되고 사라진다(실측).
+       그래서 상담창이 열린 뒤(happytalk:open 이벤트 뒤 1.2초)에 보내고, 이미 열려 있어 open 이벤트가
+       다시 오지 않으면 호출 시점의 1.5초 타이머로 보낸다. */
+    function htSendInquiry() {
+      clearTimeout(htInquiryTimer);
+      htInquiryTimer = null;
+      if (!htInquiryPending || !ht || typeof ht.sendText !== "function") return;
+      var text = htInquiryPending;
+      htInquiryPending = "";
+      try { ht.sendText(text); } catch (_) {}
+    }
+    window.openHappytalkInquiry = function (text) {
+      if (!ht || typeof ht.open !== "function") return false;
+      htInquiryPending = String(text || "");
+      clearTimeout(htInquiryTimer);
+      htInquiryTimer = setTimeout(htSendInquiry, 1500);
+      if (htReady) {
+        htOpenDeferred = false;
+        try { ht.open(); } catch (_) {}
+      } else {
+        htOpenDeferred = true;
+      }
+      return true;
+    };
     (function(id, scriptSrc, callback) {
         var prevHt = document.getElementById(id);
         if (prevHt) return;
@@ -2901,6 +2968,18 @@
           categoryId: '220806',
           divisionId: '220807'
       });
+        ht.event.on('happytalk:ready', function () {
+          htReady = true;
+          if (htOpenDeferred && htInquiryPending) {
+            htOpenDeferred = false;
+            try { ht.open(); } catch (_) {}
+          }
+        });
+        ht.event.on('happytalk:open', function () {
+          if (!htInquiryPending) return;
+          clearTimeout(htInquiryTimer);
+          htInquiryTimer = setTimeout(htSendInquiry, 1200);
+        });
     });
 </script>
 </body>
