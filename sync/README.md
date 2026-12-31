@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, v42 · 배포 버전 21)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v43 · 라이브 배포 버전 21 · v43은 새 버전 배포 대기 = 버전 22)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -69,6 +69,24 @@
 - `p256dh` · `auth` — 브라우저가 만든 구독 공개키·인증 비밀(base64url).
 - `updatedAt` — 마지막 구독 갱신 시각(ms). 같은 `email + endpoint`는 새 행을 만들지 않고 키·시각만 덮어쓴다(upsert). 한 계정당 최대 10대 기기, 전체 2,000행 상한.
 - 발송 실패해도 `add` 응답은 절대 실패하지 않는다. Worker가 돌려준 `expiredEndpoints`(HTTP 404/410)는 `푸시구독` 탭에서 자동 삭제한다.
+
+## 구매자 푸시 구독 탭 (`구매자푸시`) — 구매자 결과 알림 (v43)
+
+요청 상태가 **`opened`(바로구매 열림)** 또는 **`closed`(거절됨)** 로 바뀔 때, 그 요청의 `viewToken` 구독자(구매자 기기)에게 폰 상단 **웹 푸시**를 1회 보냅니다. 구매자는 로그인 없이 `index.html`의 `내 요청` 헤더 오른쪽 **`🔔 결과 알림 받기`** 버튼을 한 번 누르면 됩니다. 구독 정보는 같은 스프레드시트의 **`구매자푸시`** 탭에 저장되고, 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensureBuyerPushSheet`).
+
+| A | B | C | D | E |
+| --- | --- | --- | --- | --- |
+| viewToken | endpoint | p256dh | auth | updatedAt |
+
+- `viewToken` — 그 요청의 Q열 `viewToken`(20~64자). **삭제되지 않은 실제 요청과 일치하는 토큰만** 저장합니다(없으면 `invalid_token`). 4자리 `code`로는 구독할 수 없습니다.
+- `endpoint` — 브라우저 푸시 서비스 주소. 대리인 푸시와 같은 허용 호스트만 저장·송신합니다.
+- 같은 `viewToken + endpoint` 는 upsert, 요청(토큰)당 최대 5대 기기, 전체 2,000행 상한. 한 번의 요청으로 최대 5개 viewToken(현재 기기 `내 요청` + `?t=` 조회 토큰)까지 구독합니다.
+- `buyer_push_unsubscribe` 는 그 `endpoint` 행을 모두 삭제합니다.
+- 발송은 기존 Cloudflare Worker `POST /push/send`(`X-Push-Secret`)를 그대로 씁니다. `expiredEndpoints`(404/410)는 `구매자푸시` 탭에서 자동 삭제하고, 발송 실패는 모두 try/catch로 격리해 `status` 저장 응답은 절대 실패하지 않습니다.
+- 상태가 바뀔 때만 발송합니다: `opened`(이전 상태가 `opened`가 아닐 때) · `closed`(이전 상태가 `closed`가 아닐 때). 같은 상태 재전송·사유만 바꾸는 경우는 보내지 않습니다.
+- 알림 문구: 열림 제목 `당근 바로구매 열림 (코드 4827)` · 본문 `{상품명} · 탭해서 바로 결제해 주세요!` / 거절 제목 `당근 바로구매 요청 안내 (코드 4827)` · 본문 `{상품명} · {사유 || '판매자가 거절했어요'}`. `url`은 `https://junghan1121.github.io/danggeun-buy-code/?t=<viewToken>` 조회 링크입니다(Worker의 허용 prefix 안).
+- **v43 배포 시 수동 단계는 Apps Script 새 버전 배포 1회뿐입니다.** Worker(`worker/index.js`)는 변경이 없고 다시 배포할 필요가 없습니다(같은 `/push/send` + 허용 prefix 안의 `?t=` URL). `구매자푸시` 탭은 첫 구독 때 자동으로 생깁니다(또는 편집기에서 `ensureBuyerPushSheet()` 1회 실행).
+- 참고: 당근 매물 자동 감지(v41 `checkListingStatusesNow`)의 `closed` 전환은 `status` 액션이 아니므로 구매자 푸시를 보내지 않습니다.
 
 ## 대리인 전용 링크 (`?k=helperToken`)와 텔레그램 봇 알림 (v39)
 
@@ -161,6 +179,12 @@
 { "action": "push_unsubscribe", "id_token": "<Google ID token>", "endpoint": "https://…" }
 → { "ok": true, "unsubscribed": true }               (그 email+endpoint 행 삭제)
    (허용되지 않는 호스트·형식 → invalid_subscription)
+
+{ "action": "buyer_push_subscribe", "tokens": ["<viewToken>", "…"], "subscription": { "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } } }
+→ { "ok": true, "subscribed": true, "count": 1 }     (v43 · 공개 · 로그인 불필요 · 삭제되지 않은 요청의 viewToken 만 저장 · count = 저장한 토큰 수)
+   (유효 토큰 없음 → invalid_token · endpoint/키 형식 오류 → invalid_subscription)
+{ "action": "buyer_push_unsubscribe", "endpoint": "https://…" }
+→ { "ok": true, "unsubscribed": true }               (v43 · 공개 · 그 endpoint 행 모두 삭제)
 ```
 
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
@@ -195,6 +219,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 ## 프런트 동작 (`shared.js` · `index.html` · `helper.html`)
 
 - 구매자: `바로구매 요청하기` → 로컬 저장(`dgr_item_<id>`) 후 `Dgr.pushAdd()`가 시트로 POST. 실패해도 로컬 발급·안내는 그대로 동작하고, `pendingSync`로 남아 다음 방문 때 `flushPending()`이 다시 보냅니다. 구매자 페이지는 `action:"list"`를 부르지 않습니다.
+- **v50 구매자 결과 알림 받기**: `내 요청` 헤더 오른쪽 슬림 버튼 **`🔔 결과 알림 받기`** → 알림 권한 요청 → `push_config` 공개키로 `pushManager.subscribe()` → 이 기기 `localStorage`의 요청 `viewToken` 목록(최대 5개, `?t=`로 열었으면 그 토큰 포함)을 `buyer_push_subscribe`로 저장합니다. 이미 허용+구독된 기기는 **`🔔 알림 켜짐`** 으로 표시하고 토큰 목록이 바뀌면 조용히 다시 upsert합니다. 다시 누르면 `buyer_push_unsubscribe` + `subscription.unsubscribe()`. 아이폰 사파리 탭(비-standalone)에서는 버튼 대신 `아이폰은 공유 → 홈 화면에 추가 후 알림을 받을 수 있어요.` 1줄 안내만 보입니다. `sw.js`는 같은 사이트 경로(`?t=` 조회 링크 등) 또는 `https` 당근 상품 URL만 열고, 그 밖의 주소는 `helper.html`로 대체합니다.
 - **v32 구매자 실시간 상태·전용 조회 링크**: 요청을 저장할 때 `Dgr.generateViewToken()`(crypto.getRandomValues, 24~32자)으로 만든 `viewToken`을 항목(`dgr_item_<id>`)에 함께 저장하고 `add`로 보냅니다(응답의 `viewToken`이 다르면 그 값으로 맞춤). 구매자 페이지는 `list`를 부르지 않고, `viewToken`이 있는 `내 요청`(대기·문의 중, 또는 최근 1시간 내 바뀐 최종 상태)을 화면이 보일 때만 10초마다 `status_one`으로 최대 5건까지 확인해 상태 배지를 바로 갱신합니다. `대기`/`문의 중` → `opened`가 되면 토스트 `바로구매가 열렸어요! 당근 앱에서 결제 후 구매코드 [XXXX]를 보내 주세요`와 초록 강조가 뜹니다. 발급 배너의 `조회 링크 복사`는 `https://junghan1121.github.io/danggeun-buy-code/?t=<viewToken>`을 클립보드에 복사합니다. 이 링크로 열면(localStorage가 비어 있어도) 맨 위 `내 요청 상태` 카드가 `status_one`으로 그 요청 1건만 보여 주고 10초마다 자동 확인하며, 토큰이 잘못됐거나 삭제된 요청이면 `요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요.`를 보여 줍니다.
 - **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인(v28·v29): Google Identity Services(`https://accounts.google.com/gsi/client`)의 `Google 계정으로 로그인` 버튼으로 로그인하고, 받은 ID 토큰을 `whoami` → `list`로 서버 확인한 뒤에만 보드를 엽니다. 확인 전에는 요청 카드·시트 데이터를 그리지 않습니다. ID 토큰은 `sessionStorage`(`dgr_google_id_token`)에만 보관하며(탭을 닫으면 사라짐) 만료되면 `로그인이 만료됐어요. 다시 로그인해 주세요.` 안내와 함께 잠금 화면으로 돌아갑니다. `forbidden_email`이면 `접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.` + `다른 계정으로 로그인` 버튼, 헤더의 계정 버튼(`로컬파트 · 로그아웃`)으로 로그아웃합니다.
@@ -213,6 +238,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
 5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
+6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성).
 
 ## 한계 / 주의
 

@@ -19,6 +19,8 @@
  *   { action: "status", id_token | adminKey, id, status, reason? }   status ∈ waiting | asking | opened | closed
  *                                                reason(선택, 거절 사유) ∈ 무응답 | 거절 | 판매 완료 | 기타 | ""
  *   { action: "delete", id_token | adminKey, id }                 (관리자 전용)
+ *   { action: "buyer_push_subscribe", tokens: [viewToken...], subscription: { endpoint, keys } }   (v43 · 공개 — 삭제되지 않은 요청의 viewToken 보유자만)
+ *   { action: "buyer_push_unsubscribe", endpoint }                                              (v43 · 공개 — 그 endpoint 구독 삭제)
  *   (v16: adminKey 가 유효하면 Google ID 토큰 없이 관리자로 인증 · 응답에 키 값은 절대 담지 않음)
  *
  * v21: 시트 맨 끝 P열 reason(거절 사유) 추가 — 기존 15열 순서·데이터는 그대로.
@@ -87,6 +89,14 @@
  *        status 'closed' + reason '당근 게시글 삭제 자동 감지' · updatedAt 갱신.
  *      - Reserved 는 자동 종료하지 않고 Ongoing·오류·파싱 불확실도 아무것도 바꾸지 않는다.
  *      - 1회 최대 20건 · 요청 간 350ms 대기 · 실제로 종료된 건이 있을 때만 텔레그램 1통(버튼 1개).
+ * v43 (배포 v22): 구매자 웹 푸시 결과 알림
+ *      - 새 시트 탭 `구매자푸시`(viewToken | endpoint | p256dh | auth | updatedAt)를 없을 때만 만든다(수동 헬퍼 ensureBuyerPushSheet).
+ *      - buyer_push_subscribe(공개, 로그인 불필요): body.tokens(최대 5개 viewToken) 중 삭제되지 않은 실제 요청과 일치하는 것만 저장.
+ *        같은 viewToken+endpoint 는 upsert, 요청(토큰)당 최대 5대 기기, 전체 2000행 상한. 유효 토큰이 없으면 invalid_token.
+ *      - buyer_push_unsubscribe(공개): endpoint 구독 행을 모두 삭제한다.
+ *      - status 로 상태가 opened(바로구매 열림) 또는 closed(거절됨)로 '바뀔 때만' 그 요청의 viewToken 구독자에게
+ *        기존 Cloudflare Worker POST /push/send(X-Push-Secret)로 1회 발송한다(열림/거절 문구·url 은 ?t=<viewToken> 조회 링크).
+ *        발송 실패·만료 구독 정리는 모두 try/catch 로 격리되어 상태 저장 응답은 절대 실패하지 않는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -125,6 +135,13 @@ var VAPID_PUBLIC_KEY_PROP = 'VAPID_PUBLIC_KEY';     /* 공개 VAPID Public Key(�
 var PUSH_WORKER_URL = 'https://danggeun-meta-proxy.faction-ami.workers.dev/push/send';
 var PUSH_MAX_PER_EMAIL = 10;
 var PUSH_MAX_ROWS = 2000;
+/* v43: 구매자 결과 웹 푸시 — 요청 1건(viewToken) 구독자에게 바로구매 열림·거절됨 알림 */
+var BUYER_PUSH_SHEET_NAME = '구매자푸시';
+var BUYER_PUSH_HEADERS = ['viewToken', 'endpoint', 'p256dh', 'auth', 'updatedAt'];
+var BUYER_PUSH_MAX_PER_TOKEN = 5;
+var BUYER_PUSH_MAX_ROWS = 2000;
+var BUYER_PUSH_MAX_TOKENS = 5;
+var BUYER_PAGE_URL = 'https://junghan1121.github.io/danggeun-buy-code/'; /* Worker PUSH_ALLOWED_URL_PREFIX 와 같은 앱 주소 */
 /* v39 (배포 v18): 대리인별 전용 링크(?k=helperToken) + 텔레그램 봇 알림 */
 var PERM_HELPER_TOKEN_COL = 9; /* 권한 I열 */
 var PERM_HELPER_TOKEN_HEADER = 'helperToken';
@@ -599,14 +616,14 @@ function canDeleteItem_(auth) {
   return !!(auth && auth.ok && auth.role === 'admin');
 }
 
-/* 요청 시트 — `권한`·`푸시구독` 탭이 아닌 첫 시트(보통 `시트1`). */
+/* 요청 시트 — `권한`·`푸시구독`·`구매자푸시` 탭이 아닌 첫 시트(보통 `시트1`). */
 function sheet_() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheets = ss.getSheets();
   var sh = null;
   for (var i = 0; i < sheets.length; i++) {
     var nm = sheets[i].getName();
-    if (nm !== PERM_SHEET_NAME && nm !== PUSH_SHEET_NAME) { sh = sheets[i]; break; }
+    if (nm !== PERM_SHEET_NAME && nm !== PUSH_SHEET_NAME && nm !== BUYER_PUSH_SHEET_NAME) { sh = sheets[i]; break; }
   }
   if (!sh) sh = sheets[0];
   if (sh.getLastRow() === 0 || String(sh.getRange(1, 1).getValue()) !== 'id') {
@@ -1085,6 +1102,218 @@ function notifyPush_(item) {
     }
   } catch (e) {
     try { console.error('push_notify_failed: ' + String((e && e.message) || e)); } catch (e3) {}
+  }
+}
+
+/* =====================================================================
+   v43 (배포 v22): 구매자 결과 웹 푸시 알림
+   - 시트 탭 `구매자푸시`: viewToken | endpoint | p256dh | auth | updatedAt
+   - 로그인 없이 viewToken 보유자만 구독 저장(buyer_push_subscribe) · 해제(buyer_push_unsubscribe).
+   - 상태가 opened / closed 로 바뀔 때만 그 요청의 구독자에게 기존 Worker POST /push/send 로 1회 발송한다.
+     알림 url 은 조회 링크(?t=<viewToken>) — Worker 의 허용 prefix 안이라 Worker 재배포가 필요 없다.
+   ===================================================================== */
+
+/* v43: `구매자푸시` 탭 — 없을 때만 만들고 헤더를 보장한다. */
+function buyerPushSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sh = ss.getSheetByName(BUYER_PUSH_SHEET_NAME);
+  if (!sh) {
+    if (!createIfMissing) return null;
+    sh = ss.insertSheet(BUYER_PUSH_SHEET_NAME);
+  }
+  var first = sh.getLastRow() >= 1 ? String(sh.getRange(1, 1).getValue()) : '';
+  if (first !== 'viewToken') {
+    if (sh.getMaxColumns() < BUYER_PUSH_HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), BUYER_PUSH_HEADERS.length - sh.getMaxColumns());
+    }
+    sh.getRange(1, 1, 1, BUYER_PUSH_HEADERS.length).setValues([BUYER_PUSH_HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/* 편집기에서 한 번 실행해 `구매자푸시` 탭 생성을 점검·보장하는 수동 헬퍼. */
+function ensureBuyerPushSheet() {
+  return buyerPushSheet_(true).getName();
+}
+
+/* v43: 구매자푸시 탭의 유효한 행 목록. 읽기 실패는 []. */
+function readBuyerPushSubscriptions_() {
+  try {
+    var sh = buyerPushSheet_(true);
+    var last = sh.getLastRow();
+    if (last < 2) return [];
+    var values = sh.getRange(2, 1, last - 1, BUYER_PUSH_HEADERS.length).getValues();
+    var out = [];
+    for (var i = 0; i < values.length; i++) {
+      var token = String(plain_(values[i][0])).trim();
+      var endpoint = String(plain_(values[i][1])).trim();
+      var p256dh = String(plain_(values[i][2])).trim();
+      var authKey = String(plain_(values[i][3])).trim();
+      if (!VIEW_TOKEN_RE.test(token) || !isAllowedPushEndpointUrl_(endpoint)) continue;
+      if (!validPushKey_(p256dh, 80, 120) || !validPushKey_(authKey, 16, 64)) continue;
+      out.push({ viewToken: token, endpoint: endpoint, p256dh: p256dh, auth: authKey });
+    }
+    return out;
+  } catch (e) {
+    return [];
+  }
+}
+
+/* v43: 구매자 푸시 구독 저장 — 공개(로그인 불필요), 삭제되지 않은 실제 요청의 viewToken 과 일치할 때만.
+   - body.tokens(최대 5개) 중 유효한 토큰만 저장한다. 하나도 없으면 invalid_token.
+   - 같은 viewToken+endpoint 는 upsert, 요청(토큰)당 최대 BUYER_PUSH_MAX_PER_TOKEN 대 기기, 전체 2000행 상한. */
+function buyerPushSubscribe_(body) {
+  var src = (body && typeof body === 'object') ? body : {};
+  var rawTokens = Object.prototype.toString.call(src.tokens) === '[object Array]' ? src.tokens : (src.viewToken != null ? [src.viewToken] : []);
+  var tokens = [];
+  for (var t = 0; t < rawTokens.length && tokens.length < BUYER_PUSH_MAX_TOKENS; t++) {
+    var tk = viewToken_(rawTokens[t]);
+    if (tk && tokens.indexOf(tk) < 0) tokens.push(tk);
+  }
+  if (!tokens.length) return json_({ ok: false, error: 'invalid_token' });
+  var sub = (src.subscription && typeof src.subscription === 'object') ? src.subscription : src;
+  var endpoint = String(sub.endpoint == null ? '' : sub.endpoint).trim();
+  var keys = (sub.keys && typeof sub.keys === 'object') ? sub.keys : sub;
+  var p256dh = validPushKey_(keys.p256dh, 80, 120);
+  var authKey = validPushKey_(keys.auth, 16, 64);
+  if (!isAllowedPushEndpointUrl_(endpoint) || !p256dh || !authKey) {
+    return json_({ ok: false, error: 'invalid_subscription' });
+  }
+  var rows = readRows_(sheet_());
+  var valid = [];
+  for (var i = 0; i < tokens.length; i++) {
+    if (findByViewToken_(rows, tokens[i])) valid.push(tokens[i]);
+  }
+  if (!valid.length) return json_({ ok: false, error: 'invalid_token' });
+
+  var bsh = buyerPushSheet_(true);
+  var last = bsh.getLastRow();
+  var values = last >= 2 ? bsh.getRange(2, 1, last - 1, BUYER_PUSH_HEADERS.length).getValues() : [];
+  var now = Date.now();
+  for (var v = 0; v < valid.length; v++) {
+    var vtok = valid[v];
+    var foundRow = -1;
+    var mine = [];
+    for (var r = 0; r < values.length; r++) {
+      var rowTok = String(plain_(values[r][0])).trim();
+      var rowEp = String(plain_(values[r][1])).trim();
+      if (rowTok === vtok && rowEp === endpoint) foundRow = r + 2;
+      if (rowTok === vtok) mine.push({ row: r + 2, updatedAt: Number(plain_(values[r][4])) || 0 });
+    }
+    if (foundRow > 0) {
+      bsh.getRange(foundRow, 3, 1, 3).setValues([[p256dh, authKey, now]]);
+      continue;
+    }
+    if (values.length >= BUYER_PUSH_MAX_ROWS) return json_({ ok: false, error: 'full' });
+    if (mine.length >= BUYER_PUSH_MAX_PER_TOKEN) {
+      mine.sort(function (a, b) { return a.updatedAt - b.updatedAt; });
+      var drop = mine.slice(0, mine.length - (BUYER_PUSH_MAX_PER_TOKEN - 1));
+      drop.sort(function (a, b) { return b.row - a.row; });
+      for (var d = 0; d < drop.length; d++) {
+        bsh.deleteRow(drop[d].row);
+        values.splice(drop[d].row - 2, 1);
+      }
+    }
+    var newRow = [cell_(vtok), cell_(endpoint), p256dh, authKey, now];
+    bsh.appendRow(newRow);
+    values.push(newRow);
+  }
+  return json_({ ok: true, subscribed: true, count: valid.length });
+}
+
+/* v43: 구매자 푸시 구독 해제 — 그 endpoint 행을 모두 삭제한다(endpoint 는 기기 구독마다 다른 추측 불가 주소). */
+function buyerPushUnsubscribe_(body) {
+  var src = (body && typeof body === 'object') ? body : {};
+  var endpoint = String(src.endpoint == null ? '' : src.endpoint).trim();
+  if (!endpoint) return json_({ ok: false, error: 'invalid_subscription' });
+  var sh = buyerPushSheet_(false);
+  if (!sh) return json_({ ok: true, unsubscribed: true });
+  var last = sh.getLastRow();
+  if (last < 2) return json_({ ok: true, unsubscribed: true });
+  var values = sh.getRange(2, 1, last - 1, BUYER_PUSH_HEADERS.length).getValues();
+  var rows = [];
+  for (var i = 0; i < values.length; i++) {
+    if (String(plain_(values[i][1])).trim() === endpoint) rows.push(i + 2);
+  }
+  rows.sort(function (a, b) { return b - a; });
+  for (var j = 0; j < rows.length; j++) sh.deleteRow(rows[j]);
+  return json_({ ok: true, unsubscribed: true });
+}
+
+/* v43: 만료된 구매자 구독 endpoint 행을 구매자푸시 탭에서 정리한다. */
+function removeBuyerPushEndpoints_(endpoints) {
+  if (!endpoints || !endpoints.length) return 0;
+  var dead = {};
+  for (var i = 0; i < endpoints.length; i++) dead[String(endpoints[i])] = true;
+  var sh = buyerPushSheet_(false);
+  if (!sh) return 0;
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var values = sh.getRange(2, 1, last - 1, BUYER_PUSH_HEADERS.length).getValues();
+  var rows = [];
+  for (var j = 0; j < values.length; j++) {
+    if (dead[String(plain_(values[j][1])).trim()]) rows.push(j + 2);
+  }
+  rows.sort(function (a, b) { return b - a; });
+  for (var k = 0; k < rows.length; k++) sh.deleteRow(rows[k]);
+  return rows.length;
+}
+
+/* v43: 구매자 알림 payload — 열림/거절 문구 + url 은 조회 링크(?t=<viewToken>). (순수 함수) */
+function buyerPushPayload_(item, kind) {
+  var src = item || {};
+  var code = String(src.code == null ? '' : src.code);
+  var title = text_(src.title, 60) || '당근 상품 바로구매 요청';
+  var token = viewToken_(src.viewToken);
+  var isOpened = kind === 'opened';
+  var head = isOpened ? '당근 바로구매 열림' : '당근 바로구매 요청 안내';
+  var detail = isOpened ? '탭해서 바로 결제해 주세요!' : (text_(src.reason, 24) || '판매자가 거절했어요');
+  return {
+    title: head + (code ? ' (코드 ' + code + ')' : ''),
+    body: (title + ' \u00b7 ' + detail).slice(0, 300),
+    url: BUYER_PAGE_URL + (token ? '?t=' + encodeURIComponent(token) : ''),
+    tag: ('dgr-buyer-' + (isOpened ? 'open' : 'closed') + '-' + (safeId_(src.id) || code || String(Date.now()))).slice(0, 64)
+  };
+}
+
+/* v43: 상태 변경 시 그 요청(viewToken) 구독자에게 구매자 웹 푸시 1회 발송.
+   - 실패해도 절대 예외를 밖으로 던지지 않는다(상태 저장 응답 보호).
+   - 만료 구독(expiredEndpoints)은 구매자푸시 탭에서 자동 정리한다. */
+function notifyBuyerPush_(item, kind) {
+  try {
+    var secret = scriptProp_(PUSH_SHARED_SECRET_PROP);
+    if (!secret) return;
+    var token = viewToken_(item && item.viewToken);
+    if (!token) return;
+    var all = readBuyerPushSubscriptions_();
+    var subs = [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].viewToken !== token) continue;
+      subs.push({ endpoint: all[i].endpoint, keys: { p256dh: all[i].p256dh, auth: all[i].auth } });
+      if (subs.length >= 50) break;
+    }
+    if (!subs.length) return;
+    var payload = buyerPushPayload_(item, kind);
+    var resp = UrlFetchApp.fetch(PUSH_WORKER_URL, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'X-Push-Secret': secret },
+      payload: JSON.stringify({ subscriptions: subs, payload: payload }),
+      muteHttpExceptions: true
+    });
+    var rc = resp.getResponseCode();
+    if (rc < 200 || rc >= 300) {
+      try { console.error('buyer_push_send_http_' + rc); } catch (e1) {}
+      return;
+    }
+    var data = null;
+    try { data = JSON.parse(resp.getContentText()); } catch (e2) {}
+    if (data && Object.prototype.toString.call(data.expiredEndpoints) === '[object Array]' && data.expiredEndpoints.length) {
+      removeBuyerPushEndpoints_(data.expiredEndpoints);
+    }
+  } catch (e) {
+    try { console.error('buyer_push_notify_failed: ' + String((e && e.message) || e)); } catch (e3) {}
   }
 }
 
@@ -1575,6 +1804,17 @@ function doPost(e) {
     if (action === 'status_one') return statusOne_(body.token);
     /* v38: 공개 설정 — VAPID Public Key만. */
     if (action === 'push_config') return json_(pushConfig_());
+    /* v43: 구매자 웹 푸시 구독 저장·해제 — 로그인 없이 요청의 viewToken 보유자만. 쓰기 직렬화. */
+    if (action === 'buyer_push_subscribe' || action === 'buyer_push_unsubscribe') {
+      var buyerPushLock = LockService.getScriptLock();
+      if (!buyerPushLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        if (action === 'buyer_push_subscribe') return buyerPushSubscribe_(body);
+        return buyerPushUnsubscribe_(body);
+      } finally {
+        buyerPushLock.releaseLock();
+      }
+    }
     /* v38: 웹 푸시 구독 저장·해제 — Google ID 토큰 또는 v39 helperToken 인증 + 허용 명단(권한 active 또는 ADMIN/ALLOWED_EMAILS)만 허용.
        adminKey 는 이 경로에서 허용하지 않는다(기존 그대로). */
     if (action === 'push_subscribe' || action === 'push_unsubscribe') {
@@ -1756,6 +1996,7 @@ function setStatus_(sh, rows, body, now, auth) {
   /* v29: 대리인은 담당 지역과 일치하는 요청만 상태를 바꿀 수 있다. */
   var item = rowToItem_(rows[r - 2]);
   if (!canStatusItem_(auth, item)) return json_({ ok: false, error: 'forbidden_region' });
+  var prevStatus = item.status;
   sh.getRange(r, 5).setValue(status);
   /* 거절 사유는 'closed'일 때만 저장한다. 다른 상태로 바뀌면 비운다. */
   var curReason = rows[r - 2] ? safeReason_(rows[r - 2][15]) : '';
@@ -1763,6 +2004,13 @@ function setStatus_(sh, rows, body, now, auth) {
   if (status === 'closed') reason = hasReason ? safeReason_(body.reason) : curReason;
   sh.getRange(r, 16).setValue(reason);
   sh.getRange(r, 14).setValue(now);
+  /* v43: 상태가 opened(바로구매 열림)·closed(거절됨)로 '바뀔 때만' 그 요청의 구매자에게 1회 웹 푸시.
+     발송 실패는 notifyBuyerPush_ 안의 try/catch 로 격리되어 상태 저장 응답에 영향을 주지 않는다. */
+  if (status === 'opened' && prevStatus !== 'opened') {
+    notifyBuyerPush_({ id: item.id, code: item.code, title: item.title, reason: reason, viewToken: rowViewToken_(rows[r - 2]) }, 'opened');
+  } else if (status === 'closed' && prevStatus !== 'closed') {
+    notifyBuyerPush_({ id: item.id, code: item.code, title: item.title, reason: reason, viewToken: rowViewToken_(rows[r - 2]) }, 'closed');
+  }
   return json_({ ok: true, id: id, status: status, reason: reason });
 }
 
