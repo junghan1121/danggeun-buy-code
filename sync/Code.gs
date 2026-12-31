@@ -113,12 +113,6 @@
  *        · 상태 쓰기는 setStatus_ 와 같은 열(E 상태 · P reason 비움 · N updatedAt)을 쓰고, opened 로 바뀔 때만 notifyBuyerPush_ 로 구매자 푸시를 보낸다.
  *        · answerCallbackQuery 토스트 + editMessageText 로 메시지를 현재 상태(상태 줄 · 현재 상태 버튼 ✓)로 다시 그린다. 중복 클릭·삭제된 요청도 안전 처리.
  *      - 배포 후 1회: 편집기에서 setTelegramWebhook_() 실행(시크릿 자동 생성 → setWebhook · allowed_updates callback_query). 해제는 deleteTelegramWebhook_().
- * v47: 텔레그램 알림 버튼 정리 — open.html 브리지 대신 네이티브 복사 버튼 + 당근 상품 직접 링크
- *      - 1행: `📋 멘트 복사`(Bot API 7.11+ InlineKeyboardButton copy_text · 표준 멘트 buildMentText_(title, code) 1~256자) | `🛒 당근 상품 열기`(safeDaangnProductUrl_ 통과 시 상품 URL 직접 링크).
- *        · copy_text 버튼은 서버 콜백(callback_data)을 받지 못하므로 '문의 중' 자동 전환은 하지 않는다(상태 변경은 2행 버튼으로).
- *        · 당근 URL 이 없거나 부적합하면 상품 열기 버튼만 빼고 멘트 복사는 유지한다.
- *      - 2행: v46 상태변경 버튼(callback_data `st:ask:<id>` / `st:open:<id>`) 그대로. 3행: `대리인 보드 열기`(공용 방에는 helperToken 금지).
- *      - open.html·buildOpenPageUrl_ 은 더 이상 알림 버튼에서 쓰지 않지만(레거시 호환) 파일은 그대로 둔다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -180,8 +174,6 @@ var TELEGRAM_ADMIN_CHAT_ID_PROP = 'TELEGRAM_ADMIN_CHAT_ID'; /* 콜백을 누를 
 var TELEGRAM_WEBHOOK_SECRET_PROP = 'TELEGRAM_WEBHOOK_SECRET'; /* 웹훅 URL 쿼리 시크릿(tg_secret) — 16자 이상, 스크립트 속성에만 */
 var TELEGRAM_WEBHOOK_SECRET_MIN_LEN = 16;
 var TELEGRAM_CALLBACK_DATA_MAX = 64; /* Telegram callback_data UTF-8 바이트 상한 */
-/* v47: 텔레그램 native copy_text 버튼 — CopyTextButton.text 1~256자 상한 */
-var TELEGRAM_COPY_TEXT_MAX = 256;
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -1429,18 +1421,7 @@ function safeDaangnProductUrl_(raw) {
   return s;
 }
 
-/* v47: (순수) 텔레그램 네이티브 복사 버튼 — { text: '📋 멘트 복사', copy_text: { text: <표준 멘트> } }.
-   - Bot API 7.11+ InlineKeyboardButton.copy_text(CopyTextButton.text 1~256자). url·callback_data 와 같이 쓸 수 없다.
-   - 텔레그램 앱이 텍스트를 클립보드로 바로 복사하므로 서버는 누름을 받지 못한다(상태 자동 전환 없음).
-   - 멘트가 비었거나 256자를 넘으면 null (→ 호출부에서 버튼 생략). */
-function telegramCopyTextButton_(ment) {
-  var s = String(ment == null ? '' : ment);
-  if (!s || s.length > TELEGRAM_COPY_TEXT_MAX) return null;
-  return { text: '📋 멘트 복사', copy_text: { text: s } };
-}
-
-/* v44: (순수) 텔레그램 '멘트 복사 · 상품 열기' 브리지 버튼 URL — open.html?u=<당근 URL>&code=<코드>&title=<상품명>.
-   - v47부터 알림 버튼은 copy_text + 당근 상품 직접 링크를 쓰므로 이 함수는 open.html 레거시 호환용으로만 남긴다.
+/* v44: (순수) 텔레그램 '멘트 복사 · 상품 열기' 버튼 URL — open.html?u=<당근 URL>&code=<코드>&title=<상품명>.
    - 유효한 https 당근 상품 URL 이 아니거나 버튼 URL 상한(1000자)을 넘으면 '' (→ 호출부에서 직접 링크/버튼 1개로 폴백). */
 function buildOpenPageUrl_(link, title, code) {
   var listingUrl = safeDaangnProductUrl_(link);
@@ -1490,11 +1471,9 @@ function parseTelegramCallback_(data) {
    - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
    - v44: 유효한 https 당근 상품 URL 이 있으면 '멘트 복사 · 상품 열기'(open.html 브리지) + '대리인 보드 열기' 2버튼,
      없으면 '대리인 보드 열기' 1버튼만 둔다.
-   - v45: 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록은 뺀다(같은 멘트는 '📋 멘트 복사' 버튼이 대신한다).
+   - v45: 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록은 뺀다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다).
    - v46: 유효한 id 가 있으면 2행에 `💬 문의 중` | `✅ 바로구매 열림` callback 버튼을 둔다.
-     currentStatus(수정 화면)가 오면 본문 끝에 `상태: …` 줄을 넣고 그 상태 버튼만 `✓` 로 바꾼다.
-   - v47: 1행은 `📋 멘트 복사`(copy_text · 표준 멘트) | `🛒 당근 상품 열기`(safeDaangnProductUrl_ 직접 링크, URL 이 없으면 생략),
-     3행은 `대리인 보드 열기`. open.html 브리지 버튼은 뺀다. */
+     currentStatus(수정 화면)가 오면 본문 끝에 `상태: …` 줄을 넣고 그 상태 버튼만 `✓` 로 바꾼다. */
 function buildTelegramMessage_(item, assigned, helperUrl, currentStatus) {
   var src = item || {};
   var region = text_(src.toRegion, 60) || '지역 미정';
@@ -1517,13 +1496,15 @@ function buildTelegramMessage_(item, assigned, helperUrl, currentStatus) {
   if (cur === 'asking') lines.push('상태: 💬 문의 중');
   else if (cur === 'opened') lines.push('상태: ✅ 바로구매 열림');
   else if (cur === 'closed') lines.push('상태: ⛔ 종료');
-  var keyboard = [];
-  var actionRow = [];
-  var copyBtn = telegramCopyTextButton_(buildMentText_(title, code));
-  if (copyBtn) actionRow.push(copyBtn);
+  var row = [];
   var listingUrl = safeDaangnProductUrl_(src.link);
-  if (listingUrl) actionRow.push({ text: '🛒 당근 상품 열기', url: listingUrl });
-  if (actionRow.length) keyboard.push(actionRow);
+  if (listingUrl) {
+    var bridgeUrl = buildOpenPageUrl_(listingUrl, title, code);
+    if (bridgeUrl) row.push({ text: '멘트 복사 · 상품 열기', url: bridgeUrl });
+    else row.push({ text: '당근 상품 바로가기', url: listingUrl });
+  }
+  row.push({ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) });
+  var keyboard = [row];
   var askData = telegramCallbackData_('ask', src.id);
   var openData = telegramCallbackData_('open', src.id);
   if (askData && openData) {
@@ -1532,7 +1513,6 @@ function buildTelegramMessage_(item, assigned, helperUrl, currentStatus) {
       { text: cur === 'opened' ? '✓ 바로구매 열림' : '✅ 바로구매 열림', callback_data: openData }
     ]);
   }
-  keyboard.push([{ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) }]);
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: keyboard } };
 }
 
