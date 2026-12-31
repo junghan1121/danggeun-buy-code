@@ -450,11 +450,39 @@
   .rc-s-asking { background: var(--rc-blue-bg); color: var(--rc-blue); }
   .rc-s-opened { background: var(--rc-green-bg); color: var(--rc-green); }
   .rc-s-closed { background: var(--rc-red-bg); color: var(--rc-red); }
+  /* v53: 상품 영역 — 썸네일(60px 둥근 사각형) + 상품명·가격 메타 줄.
+     글씨·색은 관리자 보드 .req-title(15px/600) · .req-meta(13px quiet) 그대로 두고
+     v52에서 뺐던 썸네일 칸과 판매 지역 메타 줄을 이 안에 되살렸다. */
+  .rc-product {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rc-thumb {
+    flex: 0 0 auto;
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--rc-card);
+  }
+  .rc-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .rc-body { flex: 1 1 auto; min-width: 0; }
   .rc-title {
     font-size: 15px;
     font-weight: 600;
     line-height: 1.35;
     margin-bottom: 4px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
   .rc-meta {
     font-size: 13px;
@@ -2506,8 +2534,8 @@
       card.dataset.id = item.id;
 
       /* v52: 카드 상단(표준 멘트 보기 위) — 당근 관리자 보드 '전체 요청' 카드와 같은 4줄.
-         ① 구매코드 pill + 접수 시각 + 상태 pill ② 상품명 ③ 가격 · 전체 지역 ④ 담당 배지.
-         썸네일·지역 3칩·경과 시간은 관리자 보드와 같은 콤팩트 1열로 맞추느라 이 블록에서 뺐다. */
+         ① 구매코드 pill + 접수 시각 + 상태 pill ② 썸네일 + 상품명 ③ 가격 · 판매 지역 메타 줄 ④ 담당 배지.
+         v53: v52에서 뺐던 썸네일(있을 때만 60px)과 판매 지역 메타 줄을 상품 영역 안에 되살렸다. */
       const top = document.createElement("div");
       top.className = "rc-card";
 
@@ -2544,11 +2572,34 @@
       topRow.appendChild(stPill);
       top.appendChild(topRow);
 
+      /* v53: 2행(상품 영역) — 썸네일(https 이미지가 있을 때만) + 상품명(15px/600 · 2줄 줄임).
+         썸네일이 없으면 빈 칸을 두지 않고 상품명이 전체 폭을 쓴다. */
+      const product = document.createElement("div");
+      product.className = "rc-product";
+      const thumbUrl = typeof item.image === "string" ? item.image.trim() : "";
+      if (/^https:\/\//i.test(thumbUrl)) {
+        const thumb = document.createElement("div");
+        thumb.className = "rc-thumb";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.width = 60;
+        img.height = 60;
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.referrerPolicy = "no-referrer";
+        img.addEventListener("error", () => thumb.remove());
+        thumb.appendChild(img);
+        product.appendChild(thumb);
+        img.src = thumbUrl;
+      }
+      const body = document.createElement("div");
+      body.className = "rc-body";
       const title = document.createElement("div");
       title.className = "rc-title";
       title.textContent = item.item || "당근 상품 바로구매 요청";
-      top.appendChild(title);
+      body.appendChild(title);
 
+      /* 3행: 판매 지역 — 관리자 보드 .req-meta 와 같은 글씨·색으로 `가격 · 판매 지역` 한 줄. */
       const metaLine = document.createElement("div");
       metaLine.className = "rc-meta";
       const metaParts = [];
@@ -2556,7 +2607,9 @@
       if (priceText) metaParts.push(priceText);
       metaParts.push(item.toRegion ? String(item.toRegion) : "지역 정보 없음");
       metaLine.textContent = metaParts.join(" · ");
-      top.appendChild(metaLine);
+      body.appendChild(metaLine);
+      product.appendChild(body);
+      top.appendChild(product);
 
       const assignRow = document.createElement("div");
       assignRow.className = "rc-assign-row";
