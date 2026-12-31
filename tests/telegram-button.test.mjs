@@ -1,5 +1,7 @@
 /* v44: 텔레그램 새 요청 알림 — '멘트 복사 · 상품 열기' 브리지 버튼 단위 테스트.
    v45: 본문의 '멘트 (탭해서 복사):' + <pre> 블록은 없다는 단언으로 바뀜.
+   v46: 2행 상태변경 버튼(문의 중 / 바로구매 열림 · callback_data 64바이트 이하) + doPost callback_query 처리
+        (웹훅 시크릿·관리자 chat_id 검증, 시트 상태 쓰기, 구매자 푸시 재사용, 중복 클릭·삭제 요청) 테스트 추가.
    실행: node --test tests/telegram-button.test.mjs (의존성 없음 · Node 18+) */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -43,9 +45,10 @@ const LISTING = "https://www.daangn.com/kr/buy-sell/honda-cg125-18%EB%85%84%EC%8
 const TITLE = "혼다 CG125 19년식 판매합니다 (튜닝 하실분들 추천)";
 const HELPER = "https://junghan1121.github.io/danggeun-buy-code/helper.html";
 
+const REQ_ID = "req_1798105600000";
 function baseItem(over = {}) {
   return {
-    code: "5153", title: TITLE, price: "5,000원", toRegion: "대구광역시 북구",
+    id: REQ_ID, code: "5153", title: TITLE, price: "5,000원", toRegion: "대구광역시 북구",
     link: LISTING, ...over
   };
 }
@@ -109,7 +112,7 @@ test("Code.gs buildOpenPageUrl_: open.html?u=&code=&title= 로 인코딩한다",
   assert.ok(bridge.length <= 1000);
 });
 
-test("buildTelegramMessage_: 유효한 당근 URL → 멘트 블록 없이 2버튼", () => {
+test("buildTelegramMessage_: 유효한 당근 URL → 5줄 본문 + 1행 2버튼 + 2행 상태변경 버튼", () => {
   const msg = gasCtx.buildTelegramMessage_(baseItem(), { name: "홍길동", distanceKm: 1.2 }, HELPER);
   assert.equal(msg.text, [
     "<b>[새 바로구매 요청] 대구광역시 북구</b>",
@@ -125,7 +128,7 @@ test("buildTelegramMessage_: 유효한 당근 URL → 멘트 블록 없이 2버�
   assert.ok(!msg.text.includes("[예약중-5153]"));
 
   const kb = msg.reply_markup.inline_keyboard;
-  assert.equal(kb.length, 1);
+  assert.equal(kb.length, 2);
   assert.equal(kb[0].length, 2);
   assert.equal(kb[0][0].text, "멘트 복사 · 상품 열기");
   assert.equal(kb[0][1].text, "대리인 보드 열기");
@@ -135,6 +138,13 @@ test("buildTelegramMessage_: 유효한 당근 URL → 멘트 블록 없이 2버�
   assert.equal(bridge.searchParams.get("u"), LISTING);
   assert.equal(bridge.searchParams.get("code"), "5153");
   assert.equal(bridge.searchParams.get("title"), TITLE);
+  /* v46: 2행 — 💬 문의 중 | ✅ 바로구매 열림 (callback_data) */
+  assert.equal(kb[1].length, 2);
+  assert.equal(kb[1][0].text, "💬 문의 중");
+  assert.equal(kb[1][0].callback_data, "st:ask:" + REQ_ID);
+  assert.equal(kb[1][1].text, "✅ 바로구매 열림");
+  assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
+  assert.ok(!("url" in kb[1][0]) && !("url" in kb[1][1]), "상태 버튼은 callback_data 만 가진다");
 });
 
 test("buildTelegramMessage_: 본문의 HTML 메타문자를 모두 이스케이프한다", () => {
@@ -157,15 +167,17 @@ test("buildTelegramMessage_: 본문의 HTML 메타문자를 모두 이스케이�
   }
 });
 
-test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 '대리인 보드 열기' 1버튼만", () => {
+test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 1행은 '대리인 보드 열기' 1버튼 · 2행 상태 버튼은 유지", () => {
   for (const link of ["", null, undefined, "http://www.daangn.com/kr/buy-sell/x-1",
     "javascript:alert(1)", "https://evil.com/kr/buy-sell/x-1", "https://www.daangn.com.evil.com/x"]) {
     const msg = gasCtx.buildTelegramMessage_(baseItem({ link }), null, "");
     const kb = msg.reply_markup.inline_keyboard;
-    assert.equal(kb.length, 1, "one row for link=" + link);
+    assert.equal(kb.length, 2, "two rows for link=" + link);
     assert.equal(kb[0].length, 1, "one button for link=" + link);
     assert.equal(kb[0][0].text, "대리인 보드 열기");
     assert.equal(kb[0][0].url, gasCtx.HELPER_URL);
+    assert.equal(kb[1][0].callback_data, "st:ask:" + REQ_ID);
+    assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
     /* v45: URL 유무와 상관없이 본문에 멘트 <pre> 블록은 없다. */
     assert.ok(!msg.text.includes("<pre>"));
     assert.ok(!msg.text.includes("멘트 (탭해서 복사)"));
@@ -202,4 +214,354 @@ test("open.html: shared.js 재사용 · strictDaangnUrl 검증 · 버튼 문구"
   assert.ok(openHtml.includes("멘트 복사 · 당근 상품 열기"));
   assert.ok(openHtml.includes('rel="noindex"') || openHtml.includes('content="noindex"'));
   assert.ok(!/mentEl\.innerHTML\s*=/.test(openHtml), "멘트는 textContent 로만 그려야 한다");
+});
+
+/* =====================================================================
+   v46: 텔레그램 상태변경 콜백 버튼 — 2행 버튼 · 64바이트 · doPost callback_query
+   ===================================================================== */
+
+test("buildTelegramMessage_: callback_data 는 UTF-8 64바이트 이하 · id 가 유효하지 않으면 상태 버튼 없음", () => {
+  const maxId = "a".repeat(48);
+  const msg = gasCtx.buildTelegramMessage_(baseItem({ id: maxId }), null, HELPER);
+  const kb = msg.reply_markup.inline_keyboard;
+  assert.equal(kb.length, 2);
+  for (const b of kb[1]) {
+    assert.ok(Buffer.byteLength(b.callback_data, "utf8") <= 64, "callback_data > 64 bytes: " + b.callback_data);
+  }
+  assert.equal(kb[1][0].callback_data, "st:ask:" + maxId);
+  assert.equal(kb[1][1].callback_data, "st:open:" + maxId);
+
+  for (const bad of ["", null, undefined, "ab", "../evil", "한글id1234"]) {
+    const m = gasCtx.buildTelegramMessage_(baseItem({ id: bad }), null, HELPER);
+    assert.equal(m.reply_markup.inline_keyboard.length, 1, "no status row for id=" + bad);
+  }
+  /* 한글 상태명을 그대로 넣었다면 64바이트를 넘었을 id 도 ASCII 코드(st:ask/open)라 여유가 있다. */
+  assert.ok(Buffer.byteLength("st:open:" + maxId, "utf8") === 56);
+  assert.equal(gasCtx.utf8ByteLength_("st:문의 중:" + maxId), Buffer.byteLength("st:문의 중:" + maxId, "utf8"));
+  assert.equal(gasCtx.parseTelegramCallback_("st:open:" + maxId).status, "opened");
+  assert.equal(gasCtx.parseTelegramCallback_("st:open:" + maxId).id, maxId);
+  assert.equal(gasCtx.parseTelegramCallback_("st:ask:" + REQ_ID).status, "asking");
+  assert.equal(gasCtx.parseTelegramCallback_("st:ask:" + REQ_ID).id, REQ_ID);
+  for (const bad of ["", null, "st:close:" + REQ_ID, "st:open:abc", "st:open:../evil", "x".repeat(65), "st:open:" + "a".repeat(49)]) {
+    assert.equal(gasCtx.parseTelegramCallback_(bad), null, "must reject: " + bad);
+  }
+});
+
+test("buildTelegramMessage_: currentStatus 를 주면 상태 줄과 현재 상태 버튼 ✓ 표시", () => {
+  const ask = gasCtx.buildTelegramMessage_(baseItem(), null, HELPER, "asking");
+  assert.ok(ask.text.endsWith("상태: 💬 문의 중"));
+  assert.equal(ask.reply_markup.inline_keyboard[1][0].text, "✓ 문의 중");
+  assert.equal(ask.reply_markup.inline_keyboard[1][1].text, "✅ 바로구매 열림");
+  const open = gasCtx.buildTelegramMessage_(baseItem(), null, HELPER, "opened");
+  assert.ok(open.text.endsWith("상태: ✅ 바로구매 열림"));
+  assert.equal(open.reply_markup.inline_keyboard[1][0].text, "💬 문의 중");
+  assert.equal(open.reply_markup.inline_keyboard[1][1].text, "✓ 바로구매 열림");
+  const plain = gasCtx.buildTelegramMessage_(baseItem(), null, HELPER);
+  assert.ok(!plain.text.includes("상태:"));
+  assert.ok(!ask.text.includes("<pre>") && !open.text.includes("<pre>"));
+});
+
+/* ---------- GAS 서비스 목 (doPost · 시트 · 텔레그램 API · 푸시 Worker) ---------- */
+const ADMIN_CHAT = "7471144928";
+const BOT_TOKEN = "123456789:AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQ";
+const WEBHOOK_SECRET = "s3cr3tWebhookValue1234567890";
+const VIEW_TOKEN = "abcdefghijklmnopqrstuvwx12345678";
+const gasState = { props: {}, calls: [], sheets: {}, order: [], lockBusy: false };
+
+function makeSheet(name, data) {
+  const sh = {
+    name,
+    data: data.map((r) => r.slice()),
+    getName() { return name; },
+    getLastRow() { return sh.data.length; },
+    getLastColumn() { return sh.data.reduce((m, r) => Math.max(m, r.length), 0); },
+    getMaxColumns() { return Math.max(17, sh.getLastColumn()); },
+    insertColumnsAfter() {},
+    setFrozenRows() {},
+    getRange(row, col, numRows = 1, numCols = 1) {
+      const ensure = (r, c) => {
+        while (sh.data.length < r) sh.data.push([]);
+        const line = sh.data[r - 1];
+        while (line.length < c) line.push("");
+        return line;
+      };
+      return {
+        getValue() { return (sh.data[row - 1] || [])[col - 1]; },
+        getValues() {
+          const out = [];
+          for (let r = row; r < row + numRows; r++) {
+            const line = [];
+            for (let c = col; c < col + numCols; c++) line.push((sh.data[r - 1] || [])[c - 1]);
+            out.push(line);
+          }
+          return out;
+        },
+        setValue(v) { ensure(row, col)[col - 1] = v; return this; },
+        setValues(vals) {
+          for (let i = 0; i < vals.length; i++) {
+            for (let j = 0; j < vals[i].length; j++) ensure(row + i, col + j)[col + j - 1] = vals[i][j];
+          }
+          return this;
+        }
+      };
+    },
+    appendRow(r) { sh.data.push(r.slice()); },
+    deleteRow(r) { sh.data.splice(r - 1, 1); }
+  };
+  return sh;
+}
+
+gasCtx.PropertiesService = {
+  getScriptProperties: () => ({
+    getProperty: (k) => (Object.prototype.hasOwnProperty.call(gasState.props, k) ? gasState.props[k] : null),
+    setProperty: (k, v) => { gasState.props[k] = String(v); }
+  })
+};
+gasCtx.LockService = {
+  getScriptLock: () => ({ tryLock: () => !gasState.lockBusy, releaseLock: () => {} })
+};
+gasCtx.Utilities = {
+  formatDate: () => "",
+  getUuid: () => "11111111-2222-4333-8444-555555555555"
+};
+gasCtx.ContentService = {
+  MimeType: { JSON: "application/json", JAVASCRIPT: "application/javascript" },
+  createTextOutput: (s) => ({ _s: s, setMimeType() { return this; }, getContent() { return this._s; } })
+};
+gasCtx.SpreadsheetApp = {
+  openById: () => ({
+    getSheets: () => gasState.order.map((n) => gasState.sheets[n]),
+    getSheetByName: (n) => gasState.sheets[n] || null,
+    insertSheet: (n) => {
+      const sh = makeSheet(n, []);
+      gasState.sheets[n] = sh;
+      gasState.order.push(n);
+      return sh;
+    }
+  })
+};
+gasCtx.UrlFetchApp = {
+  fetch: (url, opts) => {
+    const rec = { url, method: (opts && opts.method) || "get", headers: (opts && opts.headers) || {} };
+    try { rec.payload = opts && opts.payload ? JSON.parse(opts.payload) : null; } catch (e) { rec.payload = opts ? opts.payload : null; }
+    gasState.calls.push(rec);
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, result: true }) };
+  }
+};
+
+function resetEnv(opts = {}) {
+  gasState.props = Object.assign({
+    TELEGRAM_BOT_TOKEN: BOT_TOKEN,
+    TELEGRAM_CHAT_ID: ADMIN_CHAT,
+    TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    PUSH_SHARED_SECRET: "push-shared-secret-for-test"
+  }, opts.props || {});
+  gasState.calls = [];
+  gasState.lockBusy = false;
+  const requestRow = [
+    REQ_ID, "5153", "12/31 16:20", 1798105600000, opts.status || "waiting", TITLE, "5,000원", "",
+    LISTING, "대구광역시 북구", 0, "", "buyer", 1798105600000, opts.deleted || "", "", VIEW_TOKEN
+  ];
+  gasState.sheets = {
+    "시트1": makeSheet("시트1", [gasCtx.HEADERS.slice(), requestRow]),
+    "구매자푸시": makeSheet("구매자푸시", [
+      ["viewToken", "endpoint", "p256dh", "auth", "updatedAt"],
+      [VIEW_TOKEN, "https://fcm.googleapis.com/fcm/send/abc123", "B".repeat(87), "C".repeat(22), 1798105600000]
+    ]),
+    "권한": makeSheet("권한", [
+      ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "kakaoLink", "helperToken"],
+      ["helper@example.com", "helper", "홍길동", "대구 북구", "1", "", "8", "", "H".repeat(40)]
+    ])
+  };
+  gasState.order = ["시트1", "구매자푸시", "권한"];
+}
+
+function cbUpdate(over = {}) {
+  const cq = Object.assign({
+    id: "74382910",
+    from: { id: Number(ADMIN_CHAT), is_bot: false, first_name: "관리자" },
+    message: {
+      message_id: 42,
+      chat: { id: Number(ADMIN_CHAT), type: "private" },
+      text: "원본 알림"
+    },
+    data: "st:open:" + REQ_ID
+  }, over);
+  return { update_id: 1001, callback_query: cq };
+}
+
+function postUpdate(body, query = { tg_secret: WEBHOOK_SECRET }) {
+  return gasCtx.doPost({ parameter: query, postData: { contents: JSON.stringify(body) } });
+}
+function outJson(out) { return JSON.parse(out.getContent()); }
+function apiCalls(method) { return gasState.calls.filter((c) => c.url.endsWith("/" + method)); }
+function sheetRow() { return gasState.sheets["시트1"].data[1]; }
+
+test("doPost callback_query: 관리자 바로구매 열림 → 시트 opened · 구매자 푸시 · 토스트 · editMessageText", () => {
+  resetEnv();
+  const res = outJson(postUpdate(cbUpdate()));
+  assert.equal(res.ok, true);
+  assert.equal(res.status, "opened");
+  assert.equal(res.duplicate, false);
+  /* 시트: E status = opened · P reason 비움 · N updatedAt 갱신 */
+  assert.equal(sheetRow()[4], "opened");
+  assert.equal(sheetRow()[15], "");
+  assert.ok(Number(sheetRow()[13]) > 1798105600000);
+  /* 기존 notifyBuyerPush_ 재사용 — Worker POST /push/send 1회 */
+  const push = gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL);
+  assert.equal(push.length, 1);
+  assert.equal(push[0].headers["X-Push-Secret"], "push-shared-secret-for-test");
+  assert.equal(push[0].payload.payload.title, "당근 바로구매 열림 (코드 5153)");
+  assert.ok(push[0].payload.payload.body.includes(TITLE));
+  assert.equal(push[0].payload.payload.url, "https://junghan1121.github.io/danggeun-buy-code/?t=" + VIEW_TOKEN);
+  assert.equal(push[0].payload.subscriptions.length, 1);
+  /* answerCallbackQuery 토스트 */
+  const ans = apiCalls("answerCallbackQuery");
+  assert.equal(ans.length, 1);
+  assert.equal(ans[0].payload.callback_query_id, "74382910");
+  assert.equal(ans[0].payload.text, "✅ 바로구매 열림 처리 완료");
+  /* editMessageText — 현재 상태 줄 + ✓ 바로구매 열림 */
+  const edits = apiCalls("editMessageText");
+  assert.equal(edits.length, 1);
+  const ep = edits[0].payload;
+  assert.equal(ep.chat_id, ADMIN_CHAT);
+  assert.equal(ep.message_id, 42);
+  assert.equal(ep.parse_mode, "HTML");
+  assert.ok(ep.text.includes("<b>[새 바로구매 요청] 대구광역시 북구</b>"));
+  assert.ok(ep.text.includes("구매코드: 5153"));
+  assert.ok(ep.text.endsWith("상태: ✅ 바로구매 열림"));
+  const kb = ep.reply_markup.inline_keyboard;
+  assert.equal(kb.length, 2);
+  assert.equal(kb[0][0].text, "멘트 복사 · 상품 열기");
+  assert.equal(kb[1][0].text, "💬 문의 중");
+  assert.equal(kb[1][1].text, "✓ 바로구매 열림");
+  assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
+});
+
+test("doPost callback_query: 문의 중 → 시트 asking · 구매자 푸시 없음 · 상태 줄/✓ 문의 중", () => {
+  resetEnv();
+  const res = outJson(postUpdate(cbUpdate({ data: "st:ask:" + REQ_ID })));
+  assert.equal(res.ok, true);
+  assert.equal(res.status, "asking");
+  assert.equal(sheetRow()[4], "asking");
+  assert.equal(sheetRow()[15], "");
+  assert.equal(gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL).length, 0);
+  assert.equal(apiCalls("answerCallbackQuery")[0].payload.text, "💬 문의 중 처리 완료");
+  const ep = apiCalls("editMessageText")[0].payload;
+  assert.ok(ep.text.endsWith("상태: 💬 문의 중"));
+  assert.equal(ep.reply_markup.inline_keyboard[1][0].text, "✓ 문의 중");
+  assert.equal(ep.reply_markup.inline_keyboard[1][1].text, "✅ 바로구매 열림");
+});
+
+test("doPost callback_query: 웹훅 시크릿이 없거나 틀리면 unauthorized — 시트·텔레그램·푸시 무변경", () => {
+  for (const query of [{}, { tg_secret: "wrong-secret-wrong-secret" }, { tg_secret: WEBHOOK_SECRET.slice(0, 10) }]) {
+    resetEnv();
+    const res = outJson(postUpdate(cbUpdate(), query));
+    assert.equal(res.ok, false);
+    assert.equal(res.error, "unauthorized");
+    assert.equal(gasState.calls.length, 0, "no outbound calls for query=" + JSON.stringify(query));
+    assert.equal(sheetRow()[4], "waiting");
+  }
+  /* TELEGRAM_WEBHOOK_SECRET 속성이 비어 있으면 같은 값이어도 전부 거절(잠금 실패 = 안전) */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  const res = outJson(postUpdate(cbUpdate(), { tg_secret: WEBHOOK_SECRET }));
+  assert.equal(res.error, "unauthorized");
+  assert.equal(gasState.calls.length, 0);
+  assert.equal(sheetRow()[4], "waiting");
+});
+
+test("doPost callback_query: 관리자 chat_id 가 아니면(타인·공용방) forbidden_chat — 무변경·무응답", () => {
+  for (const badId of [999999999, -1001234567890]) {
+    resetEnv();
+    const update = cbUpdate({ from: { id: badId, is_bot: false, first_name: "타인" } });
+    update.callback_query.message.chat = { id: badId, type: badId < 0 ? "supergroup" : "private" };
+    const res = outJson(postUpdate(update));
+    assert.equal(res.ok, false);
+    assert.equal(res.error, "forbidden_chat");
+    assert.equal(gasState.calls.length, 0);
+    assert.equal(sheetRow()[4], "waiting");
+  }
+  /* from 은 관리자인데 chat 이 공용방이어도 거부 */
+  resetEnv();
+  const u2 = cbUpdate();
+  u2.callback_query.message.chat = { id: -1001234567890, type: "supergroup" };
+  assert.equal(outJson(postUpdate(u2)).error, "forbidden_chat");
+  assert.equal(gasState.calls.length, 0);
+  /* TELEGRAM_ADMIN_CHAT_ID 가 따로 있으면 그 값만 허용, 비면 TELEGRAM_CHAT_ID 폴백 */
+  resetEnv({ props: { TELEGRAM_ADMIN_CHAT_ID: "5555555555" } });
+  assert.equal(outJson(postUpdate(cbUpdate())).error, "forbidden_chat");
+  assert.equal(gasState.calls.length, 0);
+  resetEnv({ props: { TELEGRAM_ADMIN_CHAT_ID: "" } });
+  assert.equal(outJson(postUpdate(cbUpdate({ data: "st:ask:" + REQ_ID }))).ok, true);
+});
+
+test("doPost callback_query: 중복 클릭(이미 같은 상태)은 시트를 쓰지 않고 '이미 … 상태예요' 토스트", () => {
+  resetEnv({ status: "asking" });
+  const res = outJson(postUpdate(cbUpdate({ data: "st:ask:" + REQ_ID })));
+  assert.equal(res.ok, true);
+  assert.equal(res.duplicate, true);
+  assert.equal(sheetRow()[13], 1798105600000, "updatedAt unchanged on duplicate");
+  assert.equal(gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL).length, 0);
+  assert.equal(apiCalls("answerCallbackQuery")[0].payload.text, "이미 문의 중 상태예요");
+  assert.equal(apiCalls("editMessageText").length, 1);
+  /* 이미 opened 인데 opened 를 다시 눌러도 푸시·시트 쓰기 없음 */
+  resetEnv({ status: "opened" });
+  const r2 = outJson(postUpdate(cbUpdate({ data: "st:open:" + REQ_ID })));
+  assert.equal(r2.duplicate, true);
+  assert.equal(gasState.calls.filter((c) => c.url === gasCtx.PUSH_WORKER_URL).length, 0);
+  assert.equal(apiCalls("answerCallbackQuery")[0].payload.text, "이미 바로구매 열림 상태예요");
+});
+
+test("doPost callback_query: 삭제된 요청·없는 id·잘못된 callback_data 는 안전하게 거절", () => {
+  resetEnv({ deleted: "1" });
+  const rDel = outJson(postUpdate(cbUpdate()));
+  assert.equal(rDel.ok, false);
+  assert.equal(rDel.error, "not_found");
+  assert.equal(sheetRow()[4], "waiting");
+  assert.equal(apiCalls("editMessageText").length, 0);
+  assert.ok(apiCalls("answerCallbackQuery")[0].payload.text.includes("요청을 찾을 수 없어요"));
+
+  resetEnv();
+  const rMissing = outJson(postUpdate(cbUpdate({ data: "st:open:req_9999999999999" })));
+  assert.equal(rMissing.error, "not_found");
+  assert.equal(sheetRow()[4], "waiting");
+
+  resetEnv();
+  const rBad = outJson(postUpdate(cbUpdate({ data: "st:delete:" + REQ_ID })));
+  assert.equal(rBad.error, "invalid_callback");
+  assert.equal(apiCalls("answerCallbackQuery")[0].payload.text, "알 수 없는 버튼이에요");
+  assert.equal(apiCalls("editMessageText").length, 0);
+  assert.equal(sheetRow()[4], "waiting");
+});
+
+test("doPost: callback_query 가 없는 기존 /exec API 요청은 그대로 동작한다", () => {
+  resetEnv();
+  const out = outJson(gasCtx.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: "status_one", token: VIEW_TOKEN }) } }));
+  assert.equal(out.ok, true);
+  assert.equal(out.code, "5153");
+  assert.equal(out.status, "waiting");
+  const unknown = outJson(gasCtx.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: "nope" }) } }));
+  assert.equal(unknown.error, "unknown_action");
+});
+
+test("setTelegramWebhook_: 시크릿 자동 생성 → setWebhook(url?tg_secret · callback_query)", () => {
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  const out = gasCtx.setTelegramWebhook_("https://script.google.com/macros/s/AKfycbTESTDEPLOY01/exec");
+  assert.equal(out, "telegram_webhook_set");
+  const secret = gasState.props.TELEGRAM_WEBHOOK_SECRET;
+  assert.ok(secret.length >= 16, "secret generated");
+  const hooks = apiCalls("setWebhook");
+  assert.equal(hooks.length, 1);
+  const p = hooks[0].payload;
+  assert.equal(p.url, "https://script.google.com/macros/s/AKfycbTESTDEPLOY01/exec?tg_secret=" + encodeURIComponent(secret));
+  assert.deepEqual(p.allowed_updates, ["callback_query"]);
+  assert.equal(p.drop_pending_updates, true);
+  assert.ok(!out.includes(secret), "secret must not be returned");
+  /* 생성된 시크릿으로 콜백이 통과한다 */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: secret } });
+  assert.equal(outJson(postUpdate(cbUpdate({ data: "st:ask:" + REQ_ID }), { tg_secret: secret })).ok, true);
+  /* 배포 URL 이 /exec 가 아니면 거부 */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  assert.equal(gasCtx.setTelegramWebhook_("https://example.com/exec"), "webapp_not_deployed");
+  assert.equal(apiCalls("setWebhook").length, 0);
 });
