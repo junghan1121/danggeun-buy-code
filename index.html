@@ -710,6 +710,9 @@
     font-weight: 800;
     letter-spacing: 0.02em;
   }
+  /* v54: 발급 배너 구매코드 3군데(큰 코드 · 1단계 [코드] · 3단계 코드) 모두 탭하면 판매자에게 보낼 인사 멘트를 복사 */
+  .issued-code-tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .issued-code-tap:active { opacity: .65; }
   /* v44: 구매자 CTA — 가로 1줄 슬림 2버튼(채팅 문의 + 당근 열기) 공통 */
   .cta-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
   .cta-row > * { flex: 1 1 0; min-width: 0; }
@@ -1312,7 +1315,7 @@
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
-      <button type="button" class="issued-code issued-code-btn" id="issued-code" aria-label="구매코드 복사"></button>
+      <button type="button" class="issued-code issued-code-btn" id="issued-code" aria-label="인사 멘트 복사"></button>
       <div class="issued-meta">
         <span class="issued-time" id="issued-time"></span>
         <span class="issued-eta">보통 몇 시간 안에 대리인이 판매자에게 문의해요</span>
@@ -1320,7 +1323,7 @@
       <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">1</span>
-          <span class="issued-step-text"><span class="issued-step-tail hidden"><strong>무료 테스트 중 (수수료 0원)</strong> · </span><span class="issued-step-tail">확인 코드 <span class="issued-bank-code" id="issued-bank-code">[ 0000 ]</span></span></span>
+          <span class="issued-step-text"><span class="issued-step-tail hidden"><strong>무료 테스트 중 (수수료 0원)</strong> · </span><span class="issued-step-tail">확인 코드 <span class="issued-bank-code issued-code-tap" id="issued-bank-code" role="button" tabindex="0" aria-label="인사 멘트 복사">[ 0000 ]</span></span></span>
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">2</span>
@@ -1328,10 +1331,10 @@
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">3</span>
-          <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code" id="issued-chat-code">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
+          <span class="issued-step-text">결제 후 당근 채팅에 <span class="issued-bank-code issued-code-tap" id="issued-chat-code" role="button" tabindex="0" aria-label="인사 멘트 복사">0000</span> 보내기 <span class="issued-step-note">(송장·본인 확인용)</span></span>
         </li>
       </ol>
-      <p class="issued-guide" id="issued-guide">코드를 누르면 복사돼요 · 채팅 문의를 누르면 구매코드가 함께 전달돼요</p>
+      <p class="issued-guide" id="issued-guide">코드를 누르면 인사 멘트가 복사돼요 · 채팅 문의를 누르면 구매코드가 함께 전달돼요</p>
       <div class="cta-row">
         <button type="button" class="btn-happytalk btn-slim" id="btn-chat-notify" aria-label="채팅으로 문의하기 · 구매코드 자동 전달" title="채팅으로 문의하기 · 구매코드 자동 전달">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>채팅 문의
@@ -1369,10 +1372,9 @@
 
   <footer class="disclaimer">
     <p class="biz-line">본 서비스는 당근 공식 서비스가 아닙니다.<span class="hidden"> · 무료 테스트 중</span></p>
-    <nav class="footer-links" aria-label="약관 및 문의 링크">
+    <nav class="footer-links" aria-label="약관 링크">
       <a href="terms.html">이용약관 · 환불 기준</a>
       <a href="privacy.html">개인정보처리방침</a>
-      <a href="#" id="footer-happytalk" role="button">고객 문의</a>
     </nav>
   </footer>
 </div>
@@ -2612,11 +2614,44 @@
     try { urlInput.focus(); } catch (_) {}
   });
 
-  /* v43: 발급 배너 구매코드 — 숫자 박스를 탭하면 4자리 코드만 복사 */
-  $("issued-code").addEventListener("click", () => {
-    const code = $("issued-code").textContent.trim();
+  /* v54: 구매자가 판매자에게 보내는 결제 확인 인사 멘트.
+     (대리인 → 판매자 [예약중-XXXX] 멘트와 별개 — open.html 브리지 문구와 섞지 않는다.) */
+  function buildBuyerGreetingText(code) {
+    const c = String(code == null ? "" : code).replace(/[\[\]\s]/g, "");
+    if (!c) return "";
+    return `안녕하세요!\n구매코드 [${c}]로 바로구매 요청·결제한 구매자입니다.\n확인 부탁드려요!`;
+  }
+  function copyBuyerGreeting(code) {
+    const text = buildBuyerGreetingText(code);
+    if (!text) return false;
+    copyTextSyncWithToast(text, "인사 멘트 복사됨 · 당근 채팅에 붙여넣어 주세요!");
+    return true;
+  }
+  /* v54: 발급 배너 구매코드 3군데(큰 코드 · 1단계 [코드] · 3단계 코드) — 어디를 탭해도 인사 멘트 전체를 복사 */
+  function copyIssuedGreetingFrom(el) {
+    const raw = String((el && el.textContent) || "").replace(/[\[\]\s]/g, "");
+    const code = raw || $("issued-code").textContent.trim();
     if (!code) return;
-    copyTextSyncWithToast(code, `구매코드 ${code} 복사됨!`);
+    copyBuyerGreeting(code);
+  }
+  ["issued-code", "issued-bank-code", "issued-chat-code"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("click", () => copyIssuedGreetingFrom(el));
+    if (el.tagName !== "BUTTON") {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyIssuedGreetingFrom(el); }
+      });
+    }
+  });
+
+  /* v54: '당근 열기' — 인사 멘트를 복사하고 당근 상품을 연다. 링크(새 탭) 기본 동작은 그대로 둔다. */
+  $("issued-open-url").addEventListener("click", () => {
+    copyBuyerGreeting($("issued-code").textContent.trim());
+  });
+  $("lookup-open-url").addEventListener("click", () => {
+    const d = currentLookupData || {};
+    copyBuyerGreeting(d.code || $("lookup-code").textContent.trim());
   });
 
   /* ---------- v52: 등록 완료 화면·v53 조회 카드 '채팅 문의' — 해피톡 상담창을 열고 구매코드·상품명을 첫 메시지로 자동 전송 ----------
@@ -2643,12 +2678,6 @@
   $("btn-lookup-kakao").addEventListener("click", () => {
     const d = currentLookupData || {};
     openHappytalkInquiryFor(d.title, d.code);
-  });
-  /* v53: 푸터 '고객 문의' — 해피톡 1:1 상담창 열기 */
-  $("footer-happytalk").addEventListener("click", (e) => {
-    e.preventDefault();
-    if (typeof window.openHappytalkChat === "function" && window.openHappytalkChat()) return;
-    Dgr.showToast("상담창을 여는 중이에요 · 잠시 후 다시 시도해 주세요");
   });
 
   /* ---------- v50: 구매자 결과 알림 받기 (웹 푸시) ----------
@@ -2893,16 +2922,6 @@
       htInquiryTimer = setTimeout(htSendInquiry, 1500);
       if (htReady) {
         htOpenDeferred = false;
-        try { ht.open(); } catch (_) {}
-      } else {
-        htOpenDeferred = true;
-      }
-      return true;
-    };
-    /* v53: 푸터 '고객 문의' — 문구 없이 해피톡 상담창만 연다. */
-    window.openHappytalkChat = function () {
-      if (!ht || typeof ht.open !== "function") return false;
-      if (htReady) {
         try { ht.open(); } catch (_) {}
       } else {
         htOpenDeferred = true;
