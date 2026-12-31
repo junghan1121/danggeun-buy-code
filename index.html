@@ -2875,5 +2875,33 @@
   pollMyRequestsOnce(true);
 })();
 </script>
+<!-- v51: 해피톡 고객문의 채팅 — Happytalk Free 웹채팅 SDK(해피톡 채팅창 설정 > 버튼 설치 스크립트 그대로).
+     오른쪽 아래 플로팅 '상담하기' 버튼이 뜨고 누르면 해피톡 상담창이 열린다(ht.open()). siteId 등은 공개 값. -->
+<script>
+    var ht = null;
+    (function(id, scriptSrc, callback) {
+        var prevHt = document.getElementById(id);
+        if (prevHt) return;
+
+        var d = document,
+            tagName = 'script',
+            $script = d.createElement(tagName),
+            $element = d.getElementsByTagName(tagName)[0];
+
+        $script.id = id;
+        $script.async = true;
+        $script.src = scriptSrc;
+
+        if (callback) { $script.addEventListener('load', function (e) { callback(null, e); }, false); }
+        $element.parentNode.insertBefore($script, $element);
+    })('happytalkSDK', 'https://chat-static.happytalkio.com/sdk/happytalk.chat.v2.min.js', function() {
+        ht = new Happytalk({
+          siteId: '1000428550',
+          siteName: '당근바로구매',
+          categoryId: '220806',
+          divisionId: '220807'
+      });
+    });
+</script>
 </body>
 </html>
