@@ -796,12 +796,64 @@
     transition: transform .12s ease-out, background-color .12s ease-out;
   }
   .issued-new-btn:active { transform: scale(.97); background: var(--fill); }
+  /* v55: 등록 완료 화면 상단 알림 유도 — 1줄 슬림 배너. 이미 알림이 켜져 있거나 지원하지 않는 브라우저면 JS가 hidden을 붙인다 */
+  .issued-push-nudge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 8px 7px 12px;
+    background: var(--card);
+    border: 1px solid rgb(21 128 61 / .22);
+    border-radius: 10px;
+    transition: opacity .3s ease, background-color .3s ease, border-color .3s ease;
+  }
+  .issued-push-nudge.is-hint { padding: 7px 12px; }
+  .issued-push-nudge.is-leaving { opacity: 0; }
+  .issued-push-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .issued-push-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--green);
+    color: var(--on-green);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform .12s ease-out, filter .12s ease-out;
+  }
+  .issued-push-btn:hover { filter: brightness(1.05); }
+  .issued-push-btn:active { transform: scale(.97); }
+  .issued-push-btn:disabled { opacity: .55; cursor: default; }
+  .issued-push-nudge.is-on { background: var(--green); border-color: transparent; }
+  .issued-push-nudge.is-on .issued-push-text { color: var(--on-green); font-weight: 700; }
+  .issued-push-nudge.is-warn { background: var(--red-bg); border-color: transparent; }
+  .issued-push-nudge.is-warn .issued-push-text { color: var(--red); }
   /* v45: 발급 배너가 떠 있는 동안 입력 폼은 숨기고 '등록 완료 · 내 구매코드' 카드를 페이지 맨 위에 보여 준다 */
   #new-request.is-issued > :not(#issued-box) { display: none !important; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .issued-steps { border-color: rgb(74 222 128 / .3); }
+    :root:not([data-theme="light"]) .issued-push-nudge:not(.is-on):not(.is-warn) { border-color: rgb(74 222 128 / .3); }
   }
   :root[data-theme="dark"] .issued-steps { border-color: rgb(74 222 128 / .3); }
+  :root[data-theme="dark"] .issued-push-nudge:not(.is-on):not(.is-warn) { border-color: rgb(74 222 128 / .3); }
   .form-error {
     color: var(--red);
     font-size: 13px;
@@ -1314,6 +1366,11 @@
     <p class="fee-note hidden" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
+      <!-- v55: 알림 유도 한 줄 배너 — 구독 완료·미지원 브라우저에서는 숨김 -->
+      <div class="issued-push-nudge hidden" id="issued-push-nudge">
+        <span class="issued-push-text" id="issued-push-text">🔔 바로구매 열리면 알려드릴까요?</span>
+        <button type="button" class="issued-push-btn" id="btn-issued-push">알림 켜기</button>
+      </div>
       <div class="preview-cap">등록 완료 · 내 구매코드</div>
       <button type="button" class="issued-code issued-code-btn" id="issued-code" aria-label="인사 멘트 복사"></button>
       <div class="issued-meta">
@@ -2520,6 +2577,7 @@
     if (issuedNoteEl) { issuedNoteEl.textContent = ""; issuedNoteEl.classList.add("hidden"); }
     $("issued-box").classList.remove("hidden");
     $("new-request").classList.add("is-issued");
+    resetBuyerPushNudge();
     // 대리인 보드(다른 기기)에서도 보이도록 구글 시트로도 보낸다. 실패해도 로컬 발급·안내는 그대로 동작.
     // v23: 코드가 겹치면(duplicate_code) 새 코드로 최대 3회 자동 재발급해 배너·멘트·저장 항목을 새 코드로 갱신한다.
     Dgr.pushAdd(entry, {
@@ -2686,6 +2744,14 @@
      - 공개 VAPID 키는 기존 push_config 에서 받고, 발송은 대리인 푸시와 같은 Cloudflare Worker /push/send 다. */
   const buyerPushBtn = $("btn-buyer-push");
   const buyerPushHintEl = $("buyer-push-hint");
+  /* v55: 등록 완료 화면 상단 알림 유도 배너 요소 */
+  const issuedPushNudge = $("issued-push-nudge");
+  const issuedPushText = $("issued-push-text");
+  const issuedPushBtn = $("btn-issued-push");
+  let buyerPushNudgeBusy = false;
+  let buyerPushNudgeDone = false;
+  let buyerPushNudgeTimer = null;
+  let buyerPushNudgeFadeTimer = null;
   let buyerPushBusy = false;
   let buyerPushSubscribed = false;
   let buyerPushSwPromise = null;
@@ -2785,16 +2851,54 @@
     } catch (_) {}
   }
 
+  /* v55: 알림 유도 배너 표시 규칙 — 이미 알림이 켜진 기기(허용+구독)·미지원 브라우저·알림 거부 상태엔 숨김.
+     아이폰 일반 탭(iOS Safari, 홈 화면 추가 전)은 버튼 없이 한 줄 힌트만 보여준다. */
+  function renderBuyerPushNudge() {
+    if (!issuedPushNudge) return;
+    if (buyerPushNudgeDone && buyerPushNudgeTimer) return; /* '알림이 켜졌어요!' 표시 중 */
+    if (buyerPushNudgeDone) { issuedPushNudge.classList.add("hidden"); return; }
+    if (buyerPushIsIOS && !buyerPushIsStandalone) {
+      issuedPushNudge.classList.remove("hidden", "is-on", "is-warn", "is-leaving");
+      issuedPushNudge.classList.add("is-hint");
+      if (issuedPushText) issuedPushText.textContent = "🔔 알림은 홈 화면에 추가 후 켤 수 있어요";
+      if (issuedPushBtn) issuedPushBtn.classList.add("hidden");
+      return;
+    }
+    if (!buyerPushSupported || Notification.permission === "denied" || buyerPushSubscribed) {
+      issuedPushNudge.classList.add("hidden");
+      return;
+    }
+    issuedPushNudge.classList.remove("hidden", "is-hint", "is-on", "is-warn", "is-leaving");
+    if (issuedPushText) issuedPushText.textContent = "🔔 바로구매 열리면 알려드릴까요?";
+    if (issuedPushBtn) { issuedPushBtn.classList.remove("hidden"); issuedPushBtn.disabled = false; }
+  }
+  function clearBuyerPushNudgeTimers() {
+    clearTimeout(buyerPushNudgeTimer);
+    clearTimeout(buyerPushNudgeFadeTimer);
+    buyerPushNudgeTimer = null;
+    buyerPushNudgeFadeTimer = null;
+  }
+  function resetBuyerPushNudge() {
+    clearBuyerPushNudgeTimers();
+    buyerPushNudgeDone = false;
+    if (issuedPushNudge) issuedPushNudge.classList.remove("is-leaving", "is-on", "is-warn", "is-hint");
+    if (issuedPushText) issuedPushText.textContent = "🔔 바로구매 열리면 알려드릴까요?";
+    if (issuedPushBtn) { issuedPushBtn.classList.remove("hidden"); issuedPushBtn.disabled = false; }
+    renderBuyerPushNudge();
+  }
+
   async function refreshBuyerPushUi() {
     if (buyerPushIsIOS && !buyerPushIsStandalone) {
       buyerPushSubscribed = false;
       if (buyerPushBtn) buyerPushBtn.classList.add("hidden");
       setBuyerPushHint("아이폰은 공유 → 홈 화면에 추가 후 알림을 받을 수 있어요.");
+      renderBuyerPushNudge();
       return;
     }
     if (!buyerPushSupported) {
       buyerPushSubscribed = false;
       renderBuyerPushButton();
+      renderBuyerPushNudge();
       return;
     }
     try {
@@ -2805,6 +2909,7 @@
         renderBuyerPushButton();
         setBuyerPushHint("");
         await syncBuyerPushTokens(true);
+        renderBuyerPushNudge();
         return;
       }
       buyerPushSubscribed = false;
@@ -2812,19 +2917,32 @@
       buyerPushSubscribed = false;
     }
     renderBuyerPushButton();
+    renderBuyerPushNudge();
   }
 
+  /* v55: 구독 실패 사유 문구 — '내 요청' 힌트와 등록 완료 배너가 함께 쓴다. */
+  function buyerPushErrorMessage(e) {
+    const name = e && e.name ? String(e.name) : "";
+    if (name === "NotAllowedError") return "알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.";
+    if (name === "InvalidStateError" || name === "AbortError") return "알림을 켜지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.";
+    if (String(e && e.message) === "push_not_configured") return "알림 설정이 아직 준비되지 않았어요.";
+    return "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.";
+  }
+
+  /* v55: 성공하면 빈 문자열, 실패하면 사유 문구를 돌려준다(기존 setBuyerPushHint 동작은 그대로). */
   async function turnOnBuyerPush() {
     const tokens = buyerPushTokens();
-    if (!tokens.length) { setBuyerPushHint("알림을 받을 요청이 없어요."); return; }
+    if (!tokens.length) { setBuyerPushHint("알림을 받을 요청이 없어요."); return "알림을 받을 요청이 없어요."; }
     if (Notification.permission === "denied") {
-      setBuyerPushHint("브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
-      return;
+      const msg = "브라우저 설정에서 이 사이트의 알림을 허용해 주세요.";
+      setBuyerPushHint(msg);
+      return msg;
     }
     const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (permission !== "granted") {
-      setBuyerPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
-      return;
+      const msg = "알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.";
+      setBuyerPushHint(msg);
+      return msg;
     }
     const publicKey = await fetchBuyerPushPublicKey();
     const reg = await ensureBuyerPushSw();
@@ -2836,10 +2954,13 @@
       buyerPushLastSyncedSig = tokens.join(",");
       renderBuyerPushButton();
       setBuyerPushHint("");
+      renderBuyerPushNudge();
       Dgr.showToast("결과가 나오면 알림으로 알려드릴게요");
-      return;
+      return "";
     }
-    setBuyerPushHint("알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    const failMsg = "알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    setBuyerPushHint(failMsg);
+    return failMsg;
   }
 
   async function turnOffBuyerPush() {
@@ -2855,6 +2976,7 @@
       buyerPushLastSyncedSig = "";
       renderBuyerPushButton();
       setBuyerPushHint("");
+      resetBuyerPushNudge();
       Dgr.showToast("알림을 껐어요");
     } catch (_) {
       setBuyerPushHint("알림을 끄지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -2869,17 +2991,56 @@
       if (buyerPushSubscribed) await turnOffBuyerPush();
       else await turnOnBuyerPush();
     } catch (e) {
-      const name = e && e.name ? String(e.name) : "";
-      if (name === "NotAllowedError") setBuyerPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
-      else if (name === "InvalidStateError" || name === "AbortError") setBuyerPushHint("알림을 켜지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.");
-      else if (String(e && e.message) === "push_not_configured") setBuyerPushHint("알림 설정이 아직 준비되지 않았어요.");
-      else setBuyerPushHint("알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
+      setBuyerPushHint(buyerPushErrorMessage(e));
     } finally {
       buyerPushBusy = false;
       if (buyerPushBtn) buyerPushBtn.disabled = false;
     }
   }
   if (buyerPushBtn) buyerPushBtn.addEventListener("click", handleBuyerPushClick);
+
+  /* v55: 등록 완료 화면 '알림 켜기' — 새 구독 흐름 없이 turnOnBuyerPush()를 그대로 탄다.
+     성공하면 '🔔 알림이 켜졌어요!'를 2.2초 보여주고 부드럽게 사라진다. */
+  async function handleIssuedPushNudgeClick() {
+    if (buyerPushNudgeBusy || buyerPushNudgeDone) return;
+    buyerPushNudgeBusy = true;
+    if (issuedPushBtn) issuedPushBtn.disabled = true;
+    try {
+      let err = "";
+      try {
+        err = await turnOnBuyerPush();
+      } catch (e) {
+        err = buyerPushErrorMessage(e);
+        setBuyerPushHint(err);
+      }
+      if (buyerPushSubscribed) {
+        buyerPushNudgeDone = true;
+        clearBuyerPushNudgeTimers();
+        issuedPushNudge.classList.remove("hidden", "is-hint", "is-warn", "is-leaving");
+        issuedPushNudge.classList.add("is-on");
+        if (issuedPushText) issuedPushText.textContent = "🔔 알림이 켜졌어요!";
+        if (issuedPushBtn) issuedPushBtn.classList.add("hidden");
+        buyerPushNudgeTimer = setTimeout(() => {
+          buyerPushNudgeTimer = null;
+          issuedPushNudge.classList.add("is-leaving");
+          buyerPushNudgeFadeTimer = setTimeout(() => {
+            buyerPushNudgeFadeTimer = null;
+            issuedPushNudge.classList.add("hidden");
+            issuedPushNudge.classList.remove("is-leaving");
+          }, 320);
+        }, 2200);
+      } else if (err) {
+        issuedPushNudge.classList.remove("is-hint", "is-on");
+        issuedPushNudge.classList.add("is-warn");
+        if (issuedPushText) issuedPushText.textContent = err;
+        if (issuedPushBtn) issuedPushBtn.classList.toggle("hidden", Notification.permission === "denied");
+      }
+    } finally {
+      buyerPushNudgeBusy = false;
+      if (issuedPushBtn) issuedPushBtn.disabled = false;
+    }
+  }
+  if (issuedPushBtn) issuedPushBtn.addEventListener("click", handleIssuedPushNudgeClick);
 
   /* ---------- init ---------- */
   updateLiveMent();
