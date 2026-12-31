@@ -565,3 +565,101 @@ test("setTelegramWebhook_: 시크릿 자동 생성 → setWebhook(url?tg_secret 
   assert.equal(gasCtx.setTelegramWebhook_("https://example.com/exec"), "webapp_not_deployed");
   assert.equal(apiCalls("setWebhook").length, 0);
 });
+
+/* ---------- v47: 관리자(admin)도 담당 대리인 후보에 포함 ---------- */
+const PERM_HEAD = ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "telegramChatId", "helperToken"];
+function setPermRows(rows) {
+  resetEnv();
+  gasState.sheets["권한"] = makeSheet("권한", [PERM_HEAD.slice()].concat(rows));
+  gasState.order = ["시트1", "구매자푸시", "권한"];
+}
+const ADMIN_EMAIL = "admin@example.com";
+const TEST_REGION = "대구광역시 중구 태평로2가";
+function adminRow(over = {}) {
+  const r = Object.assign(
+    [ADMIN_EMAIL, "admin", "송정한", "대구 북구", "1", "", "8", "", ""],
+    {}
+  );
+  const cols = { email: 0, role: 1, name: 2, regions: 3, active: 4, radiusKm: 6 };
+  for (const k of Object.keys(over)) r[cols[k]] = over[k];
+  return r;
+}
+function helperRow(over = {}) {
+  const r = ["helper@example.com", "helper", "홍길동", "대구 북구", "1", "", "8", "", "H".repeat(40)];
+  const cols = { email: 0, role: 1, name: 2, regions: 3, active: 4, radiusKm: 6 };
+  for (const k of Object.keys(over)) r[cols[k]] = over[k];
+  return r;
+}
+
+test("v47 matchesRegions_: '대구광역시 중구 태평로2가' 는 '대구 북구' 와 반경 8km 로 일치한다 (REGION_COORDS_ 기준)", () => {
+  const a = gasCtx.findRegionCoord_("대구광역시 중구 태평로2가");
+  const b = gasCtx.findRegionCoord_("대구 북구");
+  assert.ok(a && b, "REGION_COORDS_ 에 대구 중구·대구 북구 좌표가 있어야 한다");
+  const km = gasCtx.haversineKm_(a, b);
+  assert.ok(km > 0 && km <= 8, "거리 " + km + "km 는 8km 이내여야 한다");
+  assert.equal(gasCtx.matchesRegions_(TEST_REGION, "대구 북구", 8), true);
+  assert.equal(gasCtx.matchesRegions_(TEST_REGION, "대구 북구", 1), false);
+  assert.equal(gasCtx.matchesRegions_(TEST_REGION, "부산 해운대구", 8), false);
+});
+
+test("v47 findAssignedHelper_: admin 행 regions='대구 북구' → 담당으로 송정한 반환 (이름 · 거리)", () => {
+  setPermRows([adminRow()]);
+  const got = gasCtx.findAssignedHelper_(TEST_REGION);
+  assert.ok(got, "admin 행이 담당으로 배정되어야 한다");
+  assert.equal(got.name, "송정한");
+  assert.equal(got.email, ADMIN_EMAIL);
+  const expectKm = gasCtx.haversineKm_(
+    gasCtx.findRegionCoord_(TEST_REGION), gasCtx.findRegionCoord_("대구 북구"));
+  assert.ok(Math.abs(got.distanceKm - expectKm) < 1e-9, "거리는 기존 규칙(가장 가까운 담당 지역 좌표) 그대로");
+  assert.ok(got.distanceKm > 0 && got.distanceKm <= 8);
+  const msg = gasCtx.buildTelegramMessage_(baseItem({ toRegion: TEST_REGION }), got, HELPER);
+  assert.ok(msg.text.includes("담당: 송정한 · " + expectKm.toFixed(1) + "km"), msg.text);
+  assert.ok(!msg.text.includes("미배정"));
+});
+
+test("v47 findAssignedHelper_: admin regions='*' · 빈 값 · 비활성 · 반경 밖이면 후보에서 뺀다", () => {
+  setPermRows([adminRow({ regions: "*" })]);
+  assert.equal(gasCtx.findAssignedHelper_(TEST_REGION), null);
+  setPermRows([adminRow({ regions: "" })]);
+  assert.equal(gasCtx.findAssignedHelper_(TEST_REGION), null);
+  setPermRows([adminRow({ active: "0" })]);
+  assert.equal(gasCtx.findAssignedHelper_(TEST_REGION), null);
+  setPermRows([adminRow({ regions: "부산 해운대구", radiusKm: "8" })]);
+  assert.equal(gasCtx.findAssignedHelper_(TEST_REGION), null);
+  setPermRows([adminRow({ regions: "*" })]);
+  assert.equal(gasCtx.findAssignedHelper_("대구광역시 북구"), null, "'*' 관리자는 어느 지역에도 자동 배정하지 않는다");
+});
+
+test("v47 findAssignedHelper_: 대리인 행 동작은 그대로 · 대리인과 관리자 중 가까운 사람", () => {
+  setPermRows([helperRow()]);
+  let got = gasCtx.findAssignedHelper_(TEST_REGION);
+  assert.equal(got.name, "홍길동");
+  assert.equal(got.email, "helper@example.com");
+
+  /* 대리인(대구 달서구)보다 관리자(대구 중구)가 가까우면 관리자 */
+  setPermRows([adminRow({ regions: "대구 중구" }), helperRow({ regions: "대구 북구" })]);
+  got = gasCtx.findAssignedHelper_(TEST_REGION);
+  assert.equal(got.name, "송정한");
+  assert.equal(got.distanceKm, 0);
+
+  /* 반대로 대리인이 더 가까우면 대리인 */
+  setPermRows([adminRow({ regions: "대구 북구" }), helperRow({ regions: "대구 중구" })]);
+  got = gasCtx.findAssignedHelper_(TEST_REGION);
+  assert.equal(got.name, "홍길동");
+});
+
+test("v47 admin 권한 자체는 그대로: 권한 문맥 regions=['*'] · canSeeItem_ 전체 허용 · 대리인 목록에는 안 나옴", () => {
+  const row = adminRow();
+  const auth = gasCtx.permissionRowToAuth_(ADMIN_EMAIL, row);
+  assert.equal(auth.role, "admin");
+  assert.deepEqual(Array.from(auth.regions), ["*"]);
+  assert.equal(gasCtx.canSeeItem_(auth, { toRegion: "서울 강남구" }), true);
+  assert.equal(gasCtx.canStatusItem_(auth, { toRegion: "부산 해운대구" }), true);
+  assert.equal(gasCtx.canDeleteItem_(auth), true);
+
+  setPermRows([adminRow(), helperRow()]);
+  const agents = gasCtx.listAgentsForAdmin_();
+  assert.equal(agents.length, 1);
+  assert.equal(agents[0].name, "홍길동");
+  assert.equal(agents[0].role, "helper");
+});
