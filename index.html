@@ -1051,6 +1051,32 @@
   .lookup-actions .btn-soft { background: var(--fill); min-height: 46px; font-size: 14px; font-weight: 800; }
   /* v44: 조회 카드 CTA는 .cta-row + .btn-kakao.btn-slim + .btn-daangn 공통 스타일을 쓴다 */
   .lookup-new { min-height: 46px; font-size: 14px; font-weight: 800; }
+  /* v49: 내 요청 행 오른쪽 끝 '열기 ↗' — 상품 영역과 같은 당근 링크를 새 탭으로 여는 슬림 표시(유효한 당근 URL일 때만 그린다) */
+  .req-open {
+    flex: 0 0 auto;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    height: 30px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--quiet);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .req-open-arrow { font-size: 11px; line-height: 1; color: var(--point); }
+  .req-open:hover { background: var(--fill-strong); color: var(--text); }
+  .req-open:active { transform: scale(.94); background: var(--fill-strong); }
   /* v32: 내 요청 — 바로구매 열림 행 강조 */
   .req-row.is-opened { background: var(--green-bg); }
   .req-row.is-opened .req-code { background: var(--card); }
@@ -2171,8 +2197,24 @@
       st.textContent = (key === "closed" && Dgr.AUTO_REASONS.indexOf(Dgr.normalizeReason(it.reason)) >= 0) ? "종료됨" : REQ_STATUS_LABEL[key];
       left.append(st);
 
-      /* v46: 행 = 좌측 컬럼(코드·상태) + 우측 상품 영역(썸네일·제목·가격) 2칸 */
+      /* v46: 행 = 좌측 컬럼(코드·상태) + 우측 상품 영역(썸네일·제목·가격) 2칸
+         v49: 유효한 당근 URL이 있으면 오른쪽 끝에 '열기 ↗' 표시를 덧붙인다(상품 영역과 같은 링크를 새 탭으로 연다). */
       row.append(left, product);
+      if (openUrl) {
+        const open = document.createElement("a");
+        open.className = "req-open";
+        open.href = openUrl;
+        open.target = "_blank";
+        open.rel = "noopener noreferrer";
+        open.setAttribute("aria-label", "당근 상품 열기");
+        open.append(document.createTextNode("열기"));
+        const arrow = document.createElement("span");
+        arrow.className = "req-open-arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "↗";
+        open.append(arrow);
+        row.append(open);
+      }
       li.append(row);
       list.append(li);
     }
