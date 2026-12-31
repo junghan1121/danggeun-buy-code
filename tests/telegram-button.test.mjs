@@ -1,4 +1,5 @@
-/* v44: 텔레그램 새 요청 알림 — 표준 멘트 탭-투-복사 블록 + '멘트 복사 · 상품 열기' 브리지 버튼 단위 테스트.
+/* v44: 텔레그램 새 요청 알림 — '멘트 복사 · 상품 열기' 브리지 버튼 단위 테스트.
+   v45: 본문의 '멘트 (탭해서 복사):' + <pre> 블록은 없다는 단언으로 바뀜.
    실행: node --test tests/telegram-button.test.mjs (의존성 없음 · Node 18+) */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -108,18 +109,20 @@ test("Code.gs buildOpenPageUrl_: open.html?u=&code=&title= 로 인코딩한다",
   assert.ok(bridge.length <= 1000);
 });
 
-test("buildTelegramMessage_: 유효한 당근 URL → 멘트 <pre> 블록 + 2버튼", () => {
+test("buildTelegramMessage_: 유효한 당근 URL → 멘트 블록 없이 2버튼", () => {
   const msg = gasCtx.buildTelegramMessage_(baseItem(), { name: "홍길동", distanceKm: 1.2 }, HELPER);
-  assert.ok(msg.text.startsWith("<b>[새 바로구매 요청] 대구광역시 북구</b>"));
-  assert.ok(msg.text.includes("상품: " + TITLE));
-  assert.ok(msg.text.includes("가격: 5,000원"));
-  assert.ok(msg.text.includes("구매코드: 5153"));
-  assert.ok(msg.text.includes("담당: 홍길동 · 1.2km"));
-  assert.ok(msg.text.includes("멘트 (탭해서 복사):"));
-  const m = /<pre>([\s\S]*?)<\/pre>/.exec(msg.text);
-  assert.ok(m, "<pre> block must exist");
-  assert.equal(m[1], EXPECTED_MENT);
-  assert.ok(m[1].includes("[예약중-5153]"));
+  assert.equal(msg.text, [
+    "<b>[새 바로구매 요청] 대구광역시 북구</b>",
+    "상품: " + TITLE,
+    "가격: 5,000원",
+    "구매코드: 5153",
+    "담당: 홍길동 · 1.2km"
+  ].join("\n"));
+  /* v45: 본문에 멘트 복사 <pre> 블록이 없다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다). */
+  assert.ok(!msg.text.includes("<pre>"));
+  assert.ok(!msg.text.includes("멘트 (탭해서 복사)"));
+  assert.ok(!msg.text.includes("안녕하세요!"));
+  assert.ok(!msg.text.includes("[예약중-5153]"));
 
   const kb = msg.reply_markup.inline_keyboard;
   assert.equal(kb.length, 1);
@@ -134,7 +137,7 @@ test("buildTelegramMessage_: 유효한 당근 URL → 멘트 <pre> 블록 + 2버
   assert.equal(bridge.searchParams.get("title"), TITLE);
 });
 
-test("buildTelegramMessage_: 본문·멘트의 HTML 메타문자를 모두 이스케이프한다", () => {
+test("buildTelegramMessage_: 본문의 HTML 메타문자를 모두 이스케이프한다", () => {
   const evil = `<script>alert("x")</script> & <b>제목</b>`;
   const msg = gasCtx.buildTelegramMessage_(
     baseItem({ title: evil, toRegion: `<i>대구</i> & 경북`, price: `1<2 & 3>2` }),
@@ -143,19 +146,15 @@ test("buildTelegramMessage_: 본문·멘트의 HTML 메타문자를 모두 이�
   assert.ok(!msg.text.includes("<script>"));
   assert.ok(!msg.text.includes("<i>"));
   assert.ok(!msg.text.includes("<u>"));
+  assert.ok(!msg.text.includes("<pre>"));
   assert.ok(msg.text.includes("&lt;script&gt;alert("));
   assert.ok(msg.text.includes("&lt;i&gt;대구&lt;/i&gt; &amp; 경북"));
   assert.ok(msg.text.includes("1&lt;2 &amp; 3&gt;2"));
-  /* 허용한 텔레그램 HTML 태그는 <b> · </b> · <pre> · </pre> 뿐이다. */
+  /* v45: 본문에 남는 허용 텔레그램 HTML 태그는 <b> · </b> 뿐이다. */
   const tags = msg.text.match(/<\/?[^>]+>/g) || [];
   for (const tag of tags) {
-    assert.ok(["<b>", "</b>", "<pre>", "</pre>"].includes(tag), "unexpected raw tag: " + tag);
+    assert.ok(["<b>", "</b>"].includes(tag), "unexpected raw tag: " + tag);
   }
-  const m = /<pre>([\s\S]*?)<\/pre>/.exec(msg.text);
-  assert.ok(m);
-  assert.ok(m[1].includes("&lt;script&gt;"));
-  assert.ok(!m[1].includes("<script>"));
-  assert.ok(m[1].includes("[예약중-5153]"));
 });
 
 test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 '대리인 보드 열기' 1버튼만", () => {
@@ -167,9 +166,11 @@ test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 '대리�
     assert.equal(kb[0].length, 1, "one button for link=" + link);
     assert.equal(kb[0][0].text, "대리인 보드 열기");
     assert.equal(kb[0][0].url, gasCtx.HELPER_URL);
-    /* 멘트 블록은 URL 유무와 상관없이 그대로 포함된다. */
-    assert.ok(msg.text.includes("<pre>"));
-    assert.ok(msg.text.includes("[예약중-5153]"));
+    /* v45: URL 유무와 상관없이 본문에 멘트 <pre> 블록은 없다. */
+    assert.ok(!msg.text.includes("<pre>"));
+    assert.ok(!msg.text.includes("멘트 (탭해서 복사)"));
+    assert.ok(!msg.text.includes("[예약중-5153]"));
+    assert.ok(msg.text.includes("구매코드: 5153"));
   }
 });
 
