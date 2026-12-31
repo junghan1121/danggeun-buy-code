@@ -33,7 +33,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 | `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v45`(텔레그램 브리지 버튼 — v45에서 본문 `<pre>` 멘트 블록 제거, 구매자 푸시 `구매자푸시` 탭), **배포 버전 23** (v45 새 버전 배포 대기 = 24) |
 | `worker/index.js`, `worker/README.md` | Cloudflare Worker: 당근 상품 메타 프록시 + 웹 푸시 발송 (`POST /push/send`) |
 | `README.md` | 파일별 버전 이력·동작 설명 (변경 시 갱신) |
-| `tests/telegram-button.test.mjs` | v44·v45 텔레그램 알림 단위 테스트 (`node --test tests/telegram-button.test.mjs`) |
+| `tests/telegram-button.test.mjs` | v44·v45·v46 텔레그램 알림·상태변경 콜백 단위 테스트 (`node --test tests/telegram-button.test.mjs`) |
 
 > 관리자 미니앱(`mini-apps/danggeun-admin`)은 **이 저장소에 없습니다**. 피클(Pickle) 미니앱 쪽에서 별도로 관리하며 Apps Script `adminKey`로 인증합니다. 이 저장소 작업에서 찾지 마세요.
 

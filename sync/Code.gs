@@ -104,6 +104,15 @@
  *      - 기존 '대리인 보드 열기' 버튼은 그대로 나란히 둔다(공용 방에는 helperToken 금지).
  * v45: 텔레그램 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록 제거(아래 '멘트 복사 · 상품 열기' 버튼이 같은 멘트를 대신한다).
  *      - 본문은 지역·상품·가격·구매코드·담당만. buildMentText_ 는 open.html·shared.js buildMent 와의 문구 일치 검증용으로 남긴다.
+ * v46: 텔레그램 알림 인라인 버튼 2행 — 텔레그램 안에서 상태 변경 원스톱(`💬 문의 중` / `✅ 바로구매 열림`)
+ *      - 1행은 v44 그대로(멘트 복사 · 상품 열기 | 대리인 보드 열기). 2행은 callback_data `st:ask:<id>` / `st:open:<id>`(UTF-8 64바이트 이하).
+ *      - doPost 는 본문에 callback_query 가 있으면 텔레그램 웹훅 update 로 보고 handleTelegramCallback_ 로 분기한다(기존 /exec API 와 분리).
+ *        · 웹훅 URL 쿼리 시크릿(tg_secret) = 스크립트 속성 TELEGRAM_WEBHOOK_SECRET(16자 이상 · 상수 시간 비교). 없으면 전부 거절.
+ *          (Apps Script 웹앱은 HTTP 헤더 X-Telegram-Bot-Api-Secret-Token 을 읽을 수 없어 쿼리 시크릿으로 검증한다.)
+ *        · 관리자 개인 chat_id(스크립트 속성 TELEGRAM_ADMIN_CHAT_ID, 쉼표 구분 · 비면 TELEGRAM_CHAT_ID)에서 온 것만 처리.
+ *        · 상태 쓰기는 setStatus_ 와 같은 열(E 상태 · P reason 비움 · N updatedAt)을 쓰고, opened 로 바뀔 때만 notifyBuyerPush_ 로 구매자 푸시를 보낸다.
+ *        · answerCallbackQuery 토스트 + editMessageText 로 메시지를 현재 상태(상태 줄 · 현재 상태 버튼 ✓)로 다시 그린다. 중복 클릭·삭제된 요청도 안전 처리.
+ *      - 배포 후 1회: 편집기에서 setTelegramWebhook_() 실행(시크릿 자동 생성 → setWebhook · allowed_updates callback_query). 해제는 deleteTelegramWebhook_().
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -160,6 +169,11 @@ var HELPER_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
 var TELEGRAM_BOT_TOKEN_PROP = 'TELEGRAM_BOT_TOKEN'; /* 스크립트 속성에만 저장 — 비어 있으면 알림은 조용히 스킵 */
 var TELEGRAM_CHAT_ID_PROP = 'TELEGRAM_CHAT_ID';     /* 스크립트 속성에만 저장 */
 var TELEGRAM_API_BASE = 'https://api.telegram.org/bot';
+/* v46: 텔레그램 상태변경 콜백 버튼 */
+var TELEGRAM_ADMIN_CHAT_ID_PROP = 'TELEGRAM_ADMIN_CHAT_ID'; /* 콜백을 누를 수 있는 관리자 개인 chat id(쉼표 구분 · 비면 TELEGRAM_CHAT_ID 폴백) */
+var TELEGRAM_WEBHOOK_SECRET_PROP = 'TELEGRAM_WEBHOOK_SECRET'; /* 웹훅 URL 쿼리 시크릿(tg_secret) — 16자 이상, 스크립트 속성에만 */
+var TELEGRAM_WEBHOOK_SECRET_MIN_LEN = 16;
+var TELEGRAM_CALLBACK_DATA_MAX = 64; /* Telegram callback_data UTF-8 바이트 상한 */
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -1414,13 +1428,48 @@ function buildOpenPageUrl_(link, title, code) {
   return full.length <= TELEGRAM_BUTTON_URL_MAX ? full : '';
 }
 
+/* v46: (순수) UTF-8 바이트 수 — Telegram callback_data 64바이트 상한 검사용. */
+function utf8ByteLength_(v) {
+  var s = String(v == null ? '' : v);
+  var n = 0;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+
+/* v46: (순수) 상태변경 버튼 callback_data — `st:ask:<id>`(문의 중) / `st:open:<id>`(바로구매 열림).
+   - id 는 safeId_ 형식(영문·숫자·-·_, 4~48자)만. UTF-8 64바이트를 넘으면 '' (버튼 미표시). */
+function telegramCallbackData_(action, id) {
+  var act = action === 'ask' ? 'ask' : (action === 'open' ? 'open' : '');
+  var safe = safeId_(id);
+  if (!act || !safe) return '';
+  var data = 'st:' + act + ':' + safe;
+  return utf8ByteLength_(data) <= TELEGRAM_CALLBACK_DATA_MAX ? data : '';
+}
+
+/* v46: (순수) callback_data 파싱 → { status:'asking'|'opened', id } | null. 형식이 다르면 null. */
+function parseTelegramCallback_(data) {
+  var s = String(data == null ? '' : data);
+  if (!s || utf8ByteLength_(s) > TELEGRAM_CALLBACK_DATA_MAX) return null;
+  var m = /^st:(ask|open):([A-Za-z0-9_-]{4,48})$/.exec(s);
+  if (!m) return null;
+  return { status: m[1] === 'ask' ? 'asking' : 'opened', id: m[2] };
+}
+
 /* v39: (순수) 텔레그램 새 요청 알림 메시지 + 인라인 버튼.
    - item: { id, code, title, price, toRegion, link } · assigned: { name, distanceKm } | null
    - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
    - v44: 유효한 https 당근 상품 URL 이 있으면 '멘트 복사 · 상품 열기'(open.html 브리지) + '대리인 보드 열기' 2버튼,
      없으면 '대리인 보드 열기' 1버튼만 둔다.
-   - v45: 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록은 뺀다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다). */
-function buildTelegramMessage_(item, assigned, helperUrl) {
+   - v45: 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록은 뺀다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다).
+   - v46: 유효한 id 가 있으면 2행에 `💬 문의 중` | `✅ 바로구매 열림` callback 버튼을 둔다.
+     currentStatus(수정 화면)가 오면 본문 끝에 `상태: …` 줄을 넣고 그 상태 버튼만 `✓` 로 바꾼다. */
+function buildTelegramMessage_(item, assigned, helperUrl, currentStatus) {
   var src = item || {};
   var region = text_(src.toRegion, 60) || '지역 미정';
   var title = text_(src.title, 80) || '당근 상품 바로구매 요청';
@@ -1438,6 +1487,10 @@ function buildTelegramMessage_(item, assigned, helperUrl) {
   } else {
     lines.push('담당: 미배정 (관리자 확인)');
   }
+  var cur = safeStatus_(currentStatus);
+  if (cur === 'asking') lines.push('상태: 💬 문의 중');
+  else if (cur === 'opened') lines.push('상태: ✅ 바로구매 열림');
+  else if (cur === 'closed') lines.push('상태: ⛔ 종료');
   var row = [];
   var listingUrl = safeDaangnProductUrl_(src.link);
   if (listingUrl) {
@@ -1446,7 +1499,55 @@ function buildTelegramMessage_(item, assigned, helperUrl) {
     else row.push({ text: '당근 상품 바로가기', url: listingUrl });
   }
   row.push({ text: '대리인 보드 열기', url: String(helperUrl || HELPER_URL) });
-  return { text: lines.join('\n'), reply_markup: { inline_keyboard: [row] } };
+  var keyboard = [row];
+  var askData = telegramCallbackData_('ask', src.id);
+  var openData = telegramCallbackData_('open', src.id);
+  if (askData && openData) {
+    keyboard.push([
+      { text: cur === 'asking' ? '✓ 문의 중' : '💬 문의 중', callback_data: askData },
+      { text: cur === 'opened' ? '✓ 바로구매 열림' : '✅ 바로구매 열림', callback_data: openData }
+    ]);
+  }
+  return { text: lines.join('\n'), reply_markup: { inline_keyboard: keyboard } };
+}
+
+/* v46: (순수) 허용된 관리자 개인 chat id 목록 — TELEGRAM_ADMIN_CHAT_ID(쉼표 구분), 비면 TELEGRAM_CHAT_ID.
+   양의 정수 개인 채팅만 허용한다(그룹방·채널 @이름은 제외 → 공용방에서 누르면 거부). */
+function telegramAdminChatIds_(rawAdmin, rawChat) {
+  var raw = String(rawAdmin == null ? '' : rawAdmin).trim();
+  if (!raw) raw = String(rawChat == null ? '' : rawChat).trim();
+  var parts = raw.split(',');
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var id = String(parts[i] == null ? '' : parts[i]).trim();
+    if (/^\d{5,20}$/.test(id) && out.indexOf(id) < 0) out.push(id);
+  }
+  return out;
+}
+
+/* v46: 이 chat id 가 허용된 관리자 개인 채팅인지(스크립트 속성 기준 · 상수 시간 비교). */
+function isTelegramAdminChat_(chatId, adminRaw, chatRaw) {
+  var id = String(chatId == null ? '' : chatId).trim();
+  if (!id) return false;
+  var list = telegramAdminChatIds_(
+    adminRaw !== undefined ? adminRaw : scriptProp_(TELEGRAM_ADMIN_CHAT_ID_PROP),
+    chatRaw !== undefined ? chatRaw : scriptProp_(TELEGRAM_CHAT_ID_PROP)
+  );
+  var hit = false;
+  for (var i = 0; i < list.length; i++) {
+    if (constantTimeEquals_(id, list[i])) hit = true;
+  }
+  return hit;
+}
+
+/* v46: 웹훅 URL 쿼리 시크릿(tg_secret) 검증 — TELEGRAM_WEBHOOK_SECRET 이 16자 이상으로 저장돼 있을 때만 통과(상수 시간 비교).
+   비어 있거나 짧으면 모두 거절(잠금 실패 = 안전). */
+function validTelegramWebhookSecret_(provided, storedRaw) {
+  var p = String(provided == null ? '' : provided).trim();
+  if (p.length < TELEGRAM_WEBHOOK_SECRET_MIN_LEN) return false;
+  var stored = String(storedRaw !== undefined ? storedRaw : scriptProp_(TELEGRAM_WEBHOOK_SECRET_PROP)).trim();
+  if (stored.length < TELEGRAM_WEBHOOK_SECRET_MIN_LEN) return false;
+  return constantTimeEquals_(p, stored);
 }
 
 /* v39: 텔레그램 chat id 형식 검증(숫자 id 또는 @채널명). */
@@ -1485,12 +1586,36 @@ function telegramTargets_(toRegion) {
   return out;
 }
 
-/* v39: 텔레그램 Bot API sendMessage 1건. 실패는 예외 대신 { ok:false, error } 로 돌려준다.
-   - bot 토큰이 든 URL 은 로그·응답에 남기지 않는다(상태 코드만 기록). */
-function sendTelegramMessage_(chatId, msg) {
+/* v39/v46: 봇 토큰 형식 검증(숫자ID:영문·숫자·-·_) — URL 경로에 들어가므로 형식이 맞을 때만 돌려준다. */
+function telegramBotToken_() {
   var botToken = scriptProp_(TELEGRAM_BOT_TOKEN_PROP);
-  /* 봇 토큰 형식(숫자ID:영문·숫자·-·_)만 받는다 — URL 경로에 그대로 들어가므로 형식 검증으로 주입을 막는다. */
-  if (!botToken || !/^[0-9]{5,20}:[A-Za-z0-9_-]{20,100}$/.test(botToken)) return { ok: false, error: 'not_configured' };
+  return botToken && /^[0-9]{5,20}:[A-Za-z0-9_-]{20,100}$/.test(botToken) ? botToken : '';
+}
+
+/* v46: 텔레그램 Bot API 공통 호출(answerCallbackQuery · editMessageText · setWebhook 등).
+   - bot 토큰이 든 URL 은 로그·응답에 남기지 않는다(메서드 이름·상태 코드만 기록). */
+function telegramApiPost_(method, payload) {
+  var botToken = telegramBotToken_();
+  if (!botToken) return { ok: false, error: 'not_configured' };
+  var m = String(method == null ? '' : method);
+  if (!/^[A-Za-z]{3,40}$/.test(m)) return { ok: false, error: 'invalid_method' };
+  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/' + m, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload || {}),
+    muteHttpExceptions: true
+  });
+  var rc = resp ? resp.getResponseCode() : 0;
+  if (rc < 200 || rc >= 300) {
+    try { console.error('telegram_' + m + '_http_' + rc); } catch (e1) {}
+    return { ok: false, error: 'http_' + rc };
+  }
+  return { ok: true };
+}
+
+/* v39: 텔레그램 Bot API sendMessage 1건. 실패는 예외 대신 { ok:false, error } 로 돌려준다. */
+function sendTelegramMessage_(chatId, msg) {
+  if (!telegramBotToken_()) return { ok: false, error: 'not_configured' };
   if (!chatId || !msg) return { ok: false, error: 'not_configured' };
   var payload = {
     chat_id: chatId,
@@ -1499,18 +1624,154 @@ function sendTelegramMessage_(chatId, msg) {
     disable_web_page_preview: true,
     reply_markup: msg.reply_markup
   };
-  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/sendMessage', {
+  var res = telegramApiPost_('sendMessage', payload);
+  if (!res.ok && String(res.error || '').indexOf('http_') === 0) {
+    try { console.error('telegram_send_' + res.error); } catch (e1) {}
+  }
+  return res;
+}
+
+/* v46: 인라인 버튼 콜백에 토스트 응답(answerCallbackQuery). text 는 180자 이내. */
+function answerTelegramCallback_(callbackQueryId, toastText) {
+  var cqId = String(callbackQueryId == null ? '' : callbackQueryId).trim();
+  if (!cqId || cqId.length > 200) return { ok: false, error: 'invalid_callback_id' };
+  return telegramApiPost_('answerCallbackQuery', {
+    callback_query_id: cqId,
+    text: text_(toastText, 180),
+    show_alert: false
+  });
+}
+
+/* v46: 알림 메시지를 현재 상태로 다시 그린다(editMessageText · HTML · 같은 버튼). */
+function editTelegramMessage_(chatId, messageId, msg) {
+  if (!msg || !msg.text) return { ok: false, error: 'invalid_message' };
+  var mid = Number(messageId);
+  if (!isFinite(mid) || mid <= 0) return { ok: false, error: 'invalid_message_id' };
+  return telegramApiPost_('editMessageText', {
+    chat_id: String(chatId),
+    message_id: Math.floor(mid),
+    text: msg.text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: msg.reply_markup
+  });
+}
+
+/* v46: 텔레그램 웹훅 콜백(callback_query) 처리 — 텔레그램 안에서 상태를 바꾼다.
+   - 순서: ① 웹훅 쿼리 시크릿(tg_secret) ② 관리자 개인 chat_id(from·chat 둘 다) ③ callback_data 형식.
+     셋 중 하나라도 실패하면 시트·Telegram API 를 건드리지 않고 거절한다(공용방·타인 클릭 차단).
+   - 상태 쓰기는 setStatus_ 와 같은 열(E 상태 · P reason 비움 · N updatedAt)이며, opened 로 '바뀔 때만'
+     기존 notifyBuyerPush_ 로 그 요청(viewToken) 구독자에게 구매자 웹 푸시 1회를 보낸다.
+   - 이미 같은 상태(중복 클릭)면 시트를 쓰지 않고 '이미 … 상태예요' 토스트 + 메시지 현재 상태만 다시 그린다.
+   - 삭제됐거나 없는 요청이면 '요청을 찾을 수 없어요' 토스트만(시트 무변경). */
+function handleTelegramCallback_(e, update) {
+  var secretIn = (e && e.parameter && (e.parameter.tg_secret || e.parameter.secret)) || '';
+  if (!validTelegramWebhookSecret_(secretIn)) return json_({ ok: false, error: 'unauthorized' });
+  var cq = (update && update.callback_query) || {};
+  var msg = cq.message || {};
+  var chatId = String((msg.chat && msg.chat.id) != null ? msg.chat.id : '').trim();
+  var fromId = String((cq.from && cq.from.id) != null ? cq.from.id : '').trim();
+  if (!isTelegramAdminChat_(chatId) || !isTelegramAdminChat_(fromId)) return json_({ ok: false, error: 'forbidden_chat' });
+  var parsed = parseTelegramCallback_(cq.data);
+  if (!parsed) {
+    answerTelegramCallback_(cq.id, '알 수 없는 버튼이에요');
+    return json_({ ok: false, error: 'invalid_callback' });
+  }
+  var status = parsed.status;
+  var id = parsed.id;
+  var label = status === 'opened' ? '바로구매 열림' : '문의 중';
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) {
+    answerTelegramCallback_(cq.id, '잠시 후 다시 눌러 주세요');
+    return json_({ ok: false, error: 'busy' });
+  }
+  try {
+    var sh = sheet_();
+    var rows = readRows_(sh);
+    var r = findRow_(rows, id);
+    if (r < 0) {
+      answerTelegramCallback_(cq.id, '요청을 찾을 수 없어요 (삭제됐거나 없는 요청)');
+      return json_({ ok: false, error: 'not_found' });
+    }
+    var prev = rowToItem_(rows[r - 2]);
+    var now = Date.now();
+    var duplicate = prev.status === status;
+    if (!duplicate) {
+      sh.getRange(r, 5).setValue(status);
+      sh.getRange(r, 16).setValue('');
+      sh.getRange(r, 14).setValue(now);
+      if (status === 'opened') {
+        notifyBuyerPush_({ id: prev.id, code: prev.code, title: prev.title, reason: '', viewToken: rowViewToken_(rows[r - 2]) }, 'opened');
+      }
+    }
+    answerTelegramCallback_(cq.id, duplicate
+      ? ('이미 ' + label + ' 상태예요')
+      : (status === 'opened' ? '✅ 바로구매 열림 처리 완료' : '💬 문의 중 처리 완료'));
+    var cur = rowToItem_(rows[r - 2]);
+    cur.status = status;
+    if (!duplicate) { cur.reason = ''; cur.updatedAt = now; }
+    var render = buildTelegramMessage_(cur, findAssignedHelper_(cur.toRegion || ''), HELPER_URL, status);
+    editTelegramMessage_(chatId, msg.message_id, render);
+    return json_({ ok: true, id: id, status: status, duplicate: duplicate });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* v46: 편집기 수동 실행 1회 — 웹훅 시크릿(없으면 생성해 스크립트 속성에 저장)으로 setWebhook 를 등록한다.
+   - URL: <웹앱 /exec URL>?tg_secret=<시크릿>. Apps Script 는 HTTP 헤더를 못 읽으므로 쿼리 시크릿으로 검증한다.
+   - allowed_updates 는 callback_query 만(봇은 계속 알림 발송만 하고 일반 메시지는 받지 않는다).
+   - 반환: 'telegram_webhook_set' | 'telegram_not_configured' | 'webapp_not_deployed' | 'telegram_setwebhook_...'
+     (시크릿 값은 반환·로그에 남기지 않는다.) */
+function setTelegramWebhook_(execUrlOverride) {
+  var botToken = telegramBotToken_();
+  if (!botToken) return 'telegram_not_configured';
+  var secret = scriptProp_(TELEGRAM_WEBHOOK_SECRET_PROP);
+  if (secret.length < TELEGRAM_WEBHOOK_SECRET_MIN_LEN) {
+    secret = newTelegramWebhookSecret_();
+    PropertiesService.getScriptProperties().setProperty(TELEGRAM_WEBHOOK_SECRET_PROP, secret);
+  }
+  var execUrl = String(execUrlOverride == null ? '' : execUrlOverride).trim();
+  if (!execUrl) {
+    try { execUrl = ScriptApp.getService().getUrl() || ''; } catch (e0) { execUrl = ''; }
+  }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(execUrl)) return 'webapp_not_deployed';
+  var hookUrl = execUrl + '?tg_secret=' + encodeURIComponent(secret);
+  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/setWebhook', {
     method: 'post',
     contentType: 'application/json',
-    payload: JSON.stringify(payload),
+    payload: JSON.stringify({ url: hookUrl, allowed_updates: ['callback_query'], drop_pending_updates: true }),
     muteHttpExceptions: true
   });
   var rc = resp ? resp.getResponseCode() : 0;
-  if (rc < 200 || rc >= 300) {
-    try { console.error('telegram_send_http_' + rc); } catch (e) {}
-    return { ok: false, error: 'http_' + rc };
-  }
-  return { ok: true };
+  if (rc < 200 || rc >= 300) return 'telegram_setwebhook_http_' + rc;
+  var ok = false;
+  try { ok = JSON.parse(resp.getContentText()).ok === true; } catch (e1) { ok = false; }
+  return ok ? 'telegram_webhook_set' : 'telegram_setwebhook_failed';
+}
+
+/* v46: 수동 해제용 — deleteWebhook(콜백 버튼을 잠시 멈출 때). */
+function deleteTelegramWebhook_() {
+  var botToken = telegramBotToken_();
+  if (!botToken) return 'telegram_not_configured';
+  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/deleteWebhook', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ drop_pending_updates: true }),
+    muteHttpExceptions: true
+  });
+  var rc = resp ? resp.getResponseCode() : 0;
+  if (rc < 200 || rc >= 300) return 'telegram_deletewebhook_http_' + rc;
+  var ok = false;
+  try { ok = JSON.parse(resp.getContentText()).ok === true; } catch (e1) { ok = false; }
+  return ok ? 'telegram_webhook_deleted' : 'telegram_deletewebhook_failed';
+}
+
+/* v46: 웹훅 시크릿 새로 만들기 — UUID 2개를 이어 붙인 48자 hex(랜덤 190비트 이상). */
+function newTelegramWebhookSecret_() {
+  var a = String(Utilities.getUuid()).replace(/-/g, '');
+  var b = String(Utilities.getUuid()).replace(/-/g, '');
+  return (a + b).slice(0, 48);
 }
 
 /* v39: 새 요청 add 완료 시 텔레그램 알림.
@@ -1855,6 +2116,9 @@ function doPost(e) {
   try {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
     var body = raw ? JSON.parse(raw) : {};
+    /* v46: 텔레그램 봇 인라인 버튼 콜백 — 웹훅 URL 쿼리 시크릿 + 관리자 chat_id 를 확인한 뒤 상태를 바꾼다.
+       일반 /exec API 요청에는 callback_query 가 없으므로 기존 동작과 분리된다. */
+    if (body && typeof body === 'object' && body.callback_query) return handleTelegramCallback_(e, body);
     var action = String(body.action || '');
     /* v16: 미니앱(피클) 관리자 키 — POST 본문 또는 쿼리 파라미터 adminKey */
     var adminKey = body.adminKey != null ? body.adminKey : ((e && e.parameter && e.parameter.adminKey) || '');
