@@ -23,15 +23,17 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 | --- | --- |
 | `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v51` (v51: 해피톡 고객문의 채팅 SDK, v50: 구매자 결과 웹 푸시 `🔔 결과 알림 받기`) |
 | `helper.html` | 대리인/관리자 보드 (단일 파일). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
-| `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20261231-43`로 로드 |
+| `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20261231-44`로 로드 |
+| `open.html` | v44 텔레그램 알림 브리지 — `멘트 복사 · 상품 열기` 버튼이 여는 페이지(표준 멘트 복사 후 당근 상품 이동 · `strictDaangnUrl` 화이트리스트) |
 | `preview.html` | 구매자/대리인 2분할 미리보기 |
 | `terms.html`, `privacy.html` | 이용약관·환불 기준(v25), 개인정보처리방침 |
 | `regions.json` | 전국 시/도 → 시/군/구 → 읍/면/동 선택 데이터 |
 | `assets/bunny-carrot-box.png` | 헤더 아이콘·파비콘 |
 | `manifest.json`, `sw.js` | 대리인 보드 PWA·웹 푸시 (캐시 없음). v50부터 구매자 결과 알림도 같은 push 핸들러로 표시(`?t=` 조회 링크 · https 당근 상품 URL만 열기) |
-| `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v43`(구매자 푸시 `구매자푸시` 탭), **배포 버전 21** (v43은 Apps Script 새 버전 배포 대기 = 22) |
+| `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v44`(텔레그램 멘트 블록·브리지 버튼, 구매자 푸시 `구매자푸시` 탭), **배포 버전 21** (v43·v44 새 버전 배포 대기 = 22) |
 | `worker/index.js`, `worker/README.md` | Cloudflare Worker: 당근 상품 메타 프록시 + 웹 푸시 발송 (`POST /push/send`) |
 | `README.md` | 파일별 버전 이력·동작 설명 (변경 시 갱신) |
+| `tests/telegram-button.test.mjs` | v44 텔레그램 알림 단위 테스트 (`node --test tests/telegram-button.test.mjs`) |
 
 > 관리자 미니앱(`mini-apps/danggeun-admin`)은 **이 저장소에 없습니다**. 피클(Pickle) 미니앱 쪽에서 별도로 관리하며 Apps Script `adminKey`로 인증합니다. 이 저장소 작업에서 찾지 마세요.
 
@@ -74,8 +76,8 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 ## 버전 표기(v##)와 README 규칙
 
-- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v51, `helper.html` v42, `shared.js` v43, `Code.gs` v43·배포 버전 21(다음 배포 22)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v50`)를 쓰고, 바뀐 줄에 `/* v50: ... */` 주석을 남깁니다.
+- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v51, `helper.html` v42, `shared.js` v44, `Code.gs` v44·배포 버전 21(다음 배포 22)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v50`)를 쓰고, 바뀐 줄에 `/* v50: ... */` 주석을 남깁니다.
 - `README.md`의 `### 페이지 구성` 아래 해당 파일 항목 **맨 위에** 새 버전 요약 한 줄을 추가합니다. 기존 버전 기록은 지우지 않습니다.
-- `shared.js`를 바꾸면 `index.html`·`helper.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20261231-43`).
+- `shared.js`를 바꾸면 `index.html`·`helper.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20261231-44`).
 - `sync/Code.gs`를 바꾸면 `sync/README.md`의 소스 버전·배포 버전 표기도 함께 맞추되, 실제 배포는 사용자가 Apps Script 편집기에서 새 버전을 만들어야 합니다.
 - 커밋은 기능·버전 단위로 작게 나누고, 메시지는 한국어로 씁니다.
