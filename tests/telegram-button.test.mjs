@@ -2,6 +2,8 @@
    v45: 본문의 '멘트 (탭해서 복사):' + <pre> 블록은 없다는 단언으로 바뀜.
    v46: 2행 상태변경 버튼(문의 중 / 바로구매 열림 · callback_data 64바이트 이하) + doPost callback_query 처리
         (웹훅 시크릿·관리자 chat_id 검증, 시트 상태 쓰기, 구매자 푸시 재사용, 중복 클릭·삭제 요청) 테스트 추가.
+   v47: 1행이 open.html 브리지 → 텔레그램 native copy_text(`📋 멘트 복사`) + `🛒 당근 상품 열기`(상품 URL 직접 링크),
+        3행 `대리인 보드 열기` 로 바뀜(최대 3행). copy_text 256자 상한·open.html 미사용·브리지 URL 부재 단언 추가.
    실행: node --test tests/telegram-button.test.mjs (의존성 없음 · Node 18+) */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -112,7 +114,7 @@ test("Code.gs buildOpenPageUrl_: open.html?u=&code=&title= 로 인코딩한다",
   assert.ok(bridge.length <= 1000);
 });
 
-test("buildTelegramMessage_: 유효한 당근 URL → 5줄 본문 + 1행 2버튼 + 2행 상태변경 버튼", () => {
+test("buildTelegramMessage_: 유효한 당근 URL → 5줄 본문 + 1행 복사·상품 + 2행 상태변경 + 3행 보드", () => {
   const msg = gasCtx.buildTelegramMessage_(baseItem(), { name: "홍길동", distanceKm: 1.2 }, HELPER);
   assert.equal(msg.text, [
     "<b>[새 바로구매 요청] 대구광역시 북구</b>",
@@ -121,23 +123,25 @@ test("buildTelegramMessage_: 유효한 당근 URL → 5줄 본문 + 1행 2버튼
     "구매코드: 5153",
     "담당: 홍길동 · 1.2km"
   ].join("\n"));
-  /* v45: 본문에 멘트 복사 <pre> 블록이 없다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다). */
+  /* v45: 본문에 멘트 복사 <pre> 블록이 없다(같은 멘트는 '📋 멘트 복사' 버튼이 대신한다). */
   assert.ok(!msg.text.includes("<pre>"));
   assert.ok(!msg.text.includes("멘트 (탭해서 복사)"));
   assert.ok(!msg.text.includes("안녕하세요!"));
   assert.ok(!msg.text.includes("[예약중-5153]"));
 
   const kb = msg.reply_markup.inline_keyboard;
-  assert.equal(kb.length, 2);
+  /* v47: 최대 3행 — 1행 복사·상품, 2행 상태변경, 3행 대리인 보드 */
+  assert.equal(kb.length, 3);
   assert.equal(kb[0].length, 2);
-  assert.equal(kb[0][0].text, "멘트 복사 · 상품 열기");
-  assert.equal(kb[0][1].text, "대리인 보드 열기");
-  assert.equal(kb[0][1].url, HELPER);
-  const bridge = new URL(kb[0][0].url);
-  assert.equal(bridge.origin + bridge.pathname, "https://junghan1121.github.io/danggeun-buy-code/open.html");
-  assert.equal(bridge.searchParams.get("u"), LISTING);
-  assert.equal(bridge.searchParams.get("code"), "5153");
-  assert.equal(bridge.searchParams.get("title"), TITLE);
+  /* 1행 왼쪽: 텔레그램 native copy_text 버튼 — text + copy_text 만 (url·callback_data 없음) */
+  assert.equal(
+    JSON.stringify(kb[0][0]),
+    JSON.stringify({ text: "📋 멘트 복사", copy_text: { text: EXPECTED_MENT } })
+  );
+  assert.deepEqual(Object.keys(kb[0][0]).sort(), ["copy_text", "text"]);
+  assert.ok(kb[0][0].copy_text.text.length >= 1 && kb[0][0].copy_text.text.length <= 256);
+  /* 1행 오른쪽: open.html 을 거치지 않고 당근 상품 링크로 바로 */
+  assert.equal(JSON.stringify(kb[0][1]), JSON.stringify({ text: "🛒 당근 상품 열기", url: LISTING }));
   /* v46: 2행 — 💬 문의 중 | ✅ 바로구매 열림 (callback_data) */
   assert.equal(kb[1].length, 2);
   assert.equal(kb[1][0].text, "💬 문의 중");
@@ -145,6 +149,11 @@ test("buildTelegramMessage_: 유효한 당근 URL → 5줄 본문 + 1행 2버튼
   assert.equal(kb[1][1].text, "✅ 바로구매 열림");
   assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
   assert.ok(!("url" in kb[1][0]) && !("url" in kb[1][1]), "상태 버튼은 callback_data 만 가진다");
+  /* 3행: 대리인 보드 열기 */
+  assert.equal(kb[2].length, 1);
+  assert.equal(JSON.stringify(kb[2][0]), JSON.stringify({ text: "대리인 보드 열기", url: HELPER }));
+  /* v47: 알림 버튼 어디에도 open.html 브리지 URL 이 없다 */
+  assert.ok(!JSON.stringify(kb).includes("open.html"));
 });
 
 test("buildTelegramMessage_: 본문의 HTML 메타문자를 모두 이스케이프한다", () => {
@@ -167,17 +176,21 @@ test("buildTelegramMessage_: 본문의 HTML 메타문자를 모두 이스케이�
   }
 });
 
-test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 1행은 '대리인 보드 열기' 1버튼 · 2행 상태 버튼은 유지", () => {
+test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 상품 열기만 빼고 멘트 복사·상태·보드 유지", () => {
   for (const link of ["", null, undefined, "http://www.daangn.com/kr/buy-sell/x-1",
     "javascript:alert(1)", "https://evil.com/kr/buy-sell/x-1", "https://www.daangn.com.evil.com/x"]) {
     const msg = gasCtx.buildTelegramMessage_(baseItem({ link }), null, "");
     const kb = msg.reply_markup.inline_keyboard;
-    assert.equal(kb.length, 2, "two rows for link=" + link);
-    assert.equal(kb[0].length, 1, "one button for link=" + link);
-    assert.equal(kb[0][0].text, "대리인 보드 열기");
-    assert.equal(kb[0][0].url, gasCtx.HELPER_URL);
+    assert.equal(kb.length, 3, "three rows for link=" + link);
+    assert.equal(kb[0].length, 1, "copy only for link=" + link);
+    assert.equal(kb[0][0].text, "📋 멘트 복사");
+    assert.equal(kb[0][0].copy_text.text, EXPECTED_MENT);
+    assert.ok(!("url" in kb[0][0]));
     assert.equal(kb[1][0].callback_data, "st:ask:" + REQ_ID);
     assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
+    assert.equal(kb[2].length, 1);
+    assert.equal(kb[2][0].text, "대리인 보드 열기");
+    assert.equal(kb[2][0].url, gasCtx.HELPER_URL);
     /* v45: URL 유무와 상관없이 본문에 멘트 <pre> 블록은 없다. */
     assert.ok(!msg.text.includes("<pre>"));
     assert.ok(!msg.text.includes("멘트 (탭해서 복사)"));
@@ -189,24 +202,46 @@ test("buildTelegramMessage_: URL 이 없거나 당근 URL 이 아니면 1행은 
 test("buildTelegramMessage_: 개인 전용 helperUrl(?k=)은 대리인 보드 버튼에만 쓰인다", () => {
   const helperUrl = HELPER + "?k=abcdefghijklmnopqrstuvwxyz123456";
   const msg = gasCtx.buildTelegramMessage_(baseItem(), null, helperUrl);
-  const row = msg.reply_markup.inline_keyboard[0];
-  assert.equal(row.length, 2);
-  assert.equal(row[1].url, helperUrl);
-  assert.ok(!row[0].url.includes("?k="));
+  const kb = msg.reply_markup.inline_keyboard;
+  assert.equal(kb[0].length, 2);
+  assert.ok(!JSON.stringify(kb[0]).includes("?k="));
+  assert.ok(!JSON.stringify(kb[1]).includes("?k="));
+  assert.equal(kb[2].length, 1);
+  assert.equal(kb[2][0].text, "대리인 보드 열기");
+  assert.equal(kb[2][0].url, helperUrl);
 });
 
-test("buildTelegramMessage_: 브리지 URL 이 1000자를 넘으면 당근 상품 직접 링크 버튼으로 폴백", () => {
+test("Code.gs telegramCopyTextButton_: 1~256자만 버튼이 되고 빈 값·256자 초과는 null (text + copy_text 만)", () => {
+  assert.equal(gasCtx.telegramCopyTextButton_(""), null);
+  assert.equal(gasCtx.telegramCopyTextButton_(null), null);
+  const max = "가".repeat(256);
+  const btn = gasCtx.telegramCopyTextButton_(max);
+  assert.equal(btn.text, "📋 멘트 복사");
+  assert.equal(btn.copy_text.text, max);
+  assert.equal(Object.keys(btn).sort().join(","), "copy_text,text");
+  assert.equal(gasCtx.telegramCopyTextButton_("가".repeat(257)), null);
+  /* 가장 긴 제목(80자)과 4자리 코드로도 표준 멘트는 256자 이하 */
+  const longest = gasCtx.buildMentText_("가".repeat(80), "9999");
+  assert.ok(longest.length >= 1 && longest.length <= 256, "ment length " + longest.length);
+});
+
+test("buildTelegramMessage_: 긴 제목·링크여도 copy_text 256자 이하 · 당근 상품 열기는 상품 링크 직접", () => {
   const longLink = "https://www.daangn.com/kr/buy-sell/" + "%EA%B0%80".repeat(20) + "-12345678";
   assert.ok(longLink.length <= 500);
+  const longTitle = "가".repeat(80);
   const msg = gasCtx.buildTelegramMessage_(
-    baseItem({ link: longLink, title: "가".repeat(80) }), null, HELPER);
-  const row = msg.reply_markup.inline_keyboard[0];
-  assert.equal(row.length, 2);
-  assert.equal(row[0].text, "당근 상품 바로가기");
-  assert.equal(row[0].url, longLink);
-  assert.equal(row[1].text, "대리인 보드 열기");
+    baseItem({ link: longLink, title: longTitle }), null, HELPER);
+  const kb = msg.reply_markup.inline_keyboard;
+  assert.equal(kb.length, 3);
+  assert.equal(kb[0].length, 2);
+  assert.equal(kb[0][0].text, "📋 멘트 복사");
+  assert.equal(kb[0][0].copy_text.text, gasCtx.buildMentText_(longTitle, "5153"));
+  assert.ok(kb[0][0].copy_text.text.length <= 256);
+  assert.equal(kb[0][1].text, "🛒 당근 상품 열기");
+  assert.equal(kb[0][1].url, longLink);
 });
 
+/* v47: open.html 은 더 이상 알림 버튼에서 쓰지 않지만 파일·검증 로직은 그대로 둔다(레거시 호환). */
 test("open.html: shared.js 재사용 · strictDaangnUrl 검증 · 버튼 문구", () => {
   assert.ok(openHtml.includes('src="shared.js?v=20261231-44"'));
   assert.ok(openHtml.includes("Dgr.strictDaangnUrl"));
@@ -224,7 +259,7 @@ test("buildTelegramMessage_: callback_data 는 UTF-8 64바이트 이하 · id �
   const maxId = "a".repeat(48);
   const msg = gasCtx.buildTelegramMessage_(baseItem({ id: maxId }), null, HELPER);
   const kb = msg.reply_markup.inline_keyboard;
-  assert.equal(kb.length, 2);
+  assert.equal(kb.length, 3);
   for (const b of kb[1]) {
     assert.ok(Buffer.byteLength(b.callback_data, "utf8") <= 64, "callback_data > 64 bytes: " + b.callback_data);
   }
@@ -233,7 +268,11 @@ test("buildTelegramMessage_: callback_data 는 UTF-8 64바이트 이하 · id �
 
   for (const bad of ["", null, undefined, "ab", "../evil", "한글id1234"]) {
     const m = gasCtx.buildTelegramMessage_(baseItem({ id: bad }), null, HELPER);
-    assert.equal(m.reply_markup.inline_keyboard.length, 1, "no status row for id=" + bad);
+    const kbm = m.reply_markup.inline_keyboard;
+    assert.equal(kbm.length, 2, "no status row for id=" + bad);
+    assert.ok(kbm.every((row) => row.every((b) => !("callback_data" in b))), "no callback for id=" + bad);
+    assert.equal(kbm[0][0].text, "📋 멘트 복사");
+    assert.equal(kbm[1][0].text, "대리인 보드 열기");
   }
   /* 한글 상태명을 그대로 넣었다면 64바이트를 넘었을 id 도 ASCII 코드(st:ask/open)라 여유가 있다. */
   assert.ok(Buffer.byteLength("st:open:" + maxId, "utf8") === 56);
@@ -431,11 +470,15 @@ test("doPost callback_query: 관리자 바로구매 열림 → 시트 opened · 
   assert.ok(ep.text.includes("구매코드: 5153"));
   assert.ok(ep.text.endsWith("상태: ✅ 바로구매 열림"));
   const kb = ep.reply_markup.inline_keyboard;
-  assert.equal(kb.length, 2);
-  assert.equal(kb[0][0].text, "멘트 복사 · 상품 열기");
+  assert.equal(kb.length, 3);
+  assert.equal(kb[0][0].text, "📋 멘트 복사");
+  assert.equal(kb[0][0].copy_text.text, EXPECTED_MENT);
+  assert.equal(kb[0][1].text, "🛒 당근 상품 열기");
+  assert.equal(kb[0][1].url, LISTING);
   assert.equal(kb[1][0].text, "💬 문의 중");
   assert.equal(kb[1][1].text, "✓ 바로구매 열림");
   assert.equal(kb[1][1].callback_data, "st:open:" + REQ_ID);
+  assert.equal(kb[2][0].text, "대리인 보드 열기");
 });
 
 test("doPost callback_query: 문의 중 → 시트 asking · 구매자 푸시 없음 · 상태 줄/✓ 문의 중", () => {
