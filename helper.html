@@ -866,7 +866,7 @@
   }
   .match-register:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; border-radius: 6px; }
 
-  /* ---------- 대리인 관리 패널 (카드 목록 아래 접기 <details>) ---------- */
+  /* ---------- 대리인 관리 패널 (v49: 요청 목록 위 접기 <details>) ---------- */
   .agents-panel {
     min-width: 0;
     background: var(--card);
@@ -1212,9 +1212,7 @@
     <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
   </div>
 
-  <main id="request-list" class="list" aria-live="polite"></main>
-
-  <!-- 대리인 관리 — 요청 카드 목록 아래. 시/도 > 시/군/구 담당 지역을 등록해 요청 카드에 자동 매칭 -->
+  <!-- v49: 대리인 관리 — 요청 카드 목록 위(필터·새로고침 바로 아래). 시/도 > 시/군/구 담당 지역을 등록해 요청 카드에 자동 매칭. 관리자만 표시(applyRoleUi) -->
   <details class="agents-panel" id="agents-panel">
     <summary>
       <span aria-hidden="true">👥</span>
@@ -1250,6 +1248,8 @@
       <div class="agents-list" id="agents-list"></div>
     </div>
   </details>
+
+  <main id="request-list" class="list" aria-live="polite"></main>
 
   <footer class="disclaimer">
     <p class="main-line">본 보드는 당근 공식 서비스가 아닙니다.</p>
@@ -2319,7 +2319,7 @@
     Dgr.showToast("대리인을 삭제했어요");
   }
 
-  /* 매칭 없는 카드의 '미배정 · 등록' — 하단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
+  /* 매칭 없는 카드의 '미배정 · 등록' — v49: 상단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
   function openAgentsPanelForItem(item) {
     elAgentsPanel.open = true;
     const parts = Dgr.parseRegionParts(item && item.toRegion).parts;
