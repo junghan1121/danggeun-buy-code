@@ -102,6 +102,8 @@
  *      - '멘트 복사 · 상품 열기' 버튼은 open.html?u=<당근 상품 URL>&code=<코드>&title=<상품명> 으로 연결한다
  *        (유효한 https daangn.com URL 일 때만 · 아니면 버튼 1개만 유지 · open.html 은 호스트 화이트리스트로 오픈 리다이렉트 차단).
  *      - 기존 '대리인 보드 열기' 버튼은 그대로 나란히 둔다(공용 방에는 helperToken 금지).
+ * v45: 텔레그램 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록 제거(아래 '멘트 복사 · 상품 열기' 버튼이 같은 멘트를 대신한다).
+ *      - 본문은 지역·상품·가격·구매코드·담당만. buildMentText_ 는 open.html·shared.js buildMent 와의 문구 일치 검증용으로 남긴다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -1415,8 +1417,9 @@ function buildOpenPageUrl_(link, title, code) {
 /* v39: (순수) 텔레그램 새 요청 알림 메시지 + 인라인 버튼.
    - item: { id, code, title, price, toRegion, link } · assigned: { name, distanceKm } | null
    - helperUrl: 대리인 보드 버튼 URL. 공용 단톡방에는 항상 HELPER_URL(helperToken 금지).
-   - v44: 본문에 표준 멘트를 <pre> 탭-투-복사 블록으로 넣고, 유효한 https 당근 상품 URL 이 있으면
-     '멘트 복사 · 상품 열기'(open.html 브리지) + '대리인 보드 열기' 2버튼, 없으면 '대리인 보드 열기' 1버튼만 둔다. */
+   - v44: 유효한 https 당근 상품 URL 이 있으면 '멘트 복사 · 상품 열기'(open.html 브리지) + '대리인 보드 열기' 2버튼,
+     없으면 '대리인 보드 열기' 1버튼만 둔다.
+   - v45: 본문의 '멘트 (탭해서 복사):' + <pre>…</pre> 블록은 뺀다(같은 멘트는 '멘트 복사 · 상품 열기' 버튼이 대신한다). */
 function buildTelegramMessage_(item, assigned, helperUrl) {
   var src = item || {};
   var region = text_(src.toRegion, 60) || '지역 미정';
@@ -1435,9 +1438,6 @@ function buildTelegramMessage_(item, assigned, helperUrl) {
   } else {
     lines.push('담당: 미배정 (관리자 확인)');
   }
-  var ment = buildMentText_(title, code);
-  lines.push('멘트 (탭해서 복사):');
-  lines.push('<pre>' + escapeTelegramHtml_(ment) + '</pre>');
   var row = [];
   var listingUrl = safeDaangnProductUrl_(src.link);
   if (listingUrl) {

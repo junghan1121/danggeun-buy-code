@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v44 · 라이브 배포 버전 21 · v43·v44 새 버전 배포 대기 = 버전 22)
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v45 · 라이브 배포 버전 23 · v45 새 버전 배포 대기 = 버전 24)
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -101,7 +101,7 @@
 **텔레그램 봇 알림** — `add` 완료 시 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 **모두 있을 때만** Telegram Bot API `sendMessage`를 호출합니다. 하나라도 비어 있으면 조용히 스킵(no-op)입니다.
 
 - 메시지(HTML): `<b>[새 바로구매 요청] {지역}</b>` · `상품:` · `가격:` · `구매코드:` · `담당: {대리인 이름} · {거리}km`(없으면 `미배정 (관리자 확인)`). 모든 값은 HTML 이스케이프합니다.
-- v44부터 본문 끝에 `멘트 (탭해서 복사):` + `<pre>…</pre>` 블록으로 표준 멘트(`shared.js` `buildMent` 와 같은 문구 · 제목 앞 `[예약중-{구매코드}]`)를 넣습니다. `<pre>` 안도 HTML 이스케이프합니다.
+- v44부터 본문 끝에 `멘트 (탭해서 복사):` + `<pre>…</pre>` 블록으로 표준 멘트(`shared.js` `buildMent` 와 같은 문구 · 제목 앞 `[예약중-{구매코드}]`)를 넣습니다. `<pre>` 안도 HTML 이스케이프합니다. **v45부터 이 블록은 없습니다** — 같은 멘트는 아래 `멘트 복사 · 상품 열기` 버튼이 대신합니다. 본문은 `지역·상품·가격·구매코드·담당`만 남습니다.
 - 인라인 버튼(v44): 유효한 `https://` 당근 상품 URL(`daangn.com` 또는 하위 도메인)이 있으면 **`멘트 복사 · 상품 열기`**(`open.html?u=<당근 URL>&code=<코드>&title=<상품명>` — 열자마자 표준 멘트를 복사하고 당근 상품으로 이동, 자동 복사가 막히면 큰 버튼 1탭) + **`대리인 보드 열기`** 2개. URL 이 없거나 당근 URL 이 아니면 **`대리인 보드 열기`** 1개만. 브리지 URL 이 1000자를 넘으면 `당근 상품 바로가기` 직접 링크 버튼으로 폴백합니다. `대리인 보드 열기` 는 `HELPER_URL` 고정(공용 방에는 `helperToken`이 든 URL을 절대 넣지 않음)이고, `open.html` 은 `Dgr.strictDaangnUrl` 로 `https://` + `daangn.com` 호스트만 허용해 오픈 리다이렉트를 막습니다.
 - v40에서 메시지의 `당근 상품 열기` 1버튼만 있던 것을 v44에서 위 2버튼 구성으로 바꿨습니다.
 - 발송 실패(네트워크·HTTP 4xx/5xx)는 모두 try/catch로 막아 `add` 응답에 영향을 주지 않습니다. 봇 토큰은 스크립트 속성에만 있고 로그·응답에 남기지 않습니다.
@@ -240,7 +240,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
 5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
-6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요).
+6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요).
 
 ## 한계 / 주의
 
