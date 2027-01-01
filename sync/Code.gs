@@ -166,6 +166,12 @@
  *      - 토큰이 텔레그램 start 페이로드 상한(24~64자)을 넘으면 딥링크는 넣지 않고 보드 링크만 보낸다.
  *      - 텔레그램을 안 쓰는 대리인을 위해 보드 상단 `브라우저 알림 켜기` 안내 한 줄을 함께 남긴다.
  *      - 토큰은 여전히 관리자 텔레그램 메시지에만 나오고 응답·로그·공개 화면에는 남지 않는다.
+ * v53: 관리자 보드(당근 관리자 보드 미니앱) `텔레그램 발송` — 대리인 개인 텔레그램으로 안내문 재발송
+ *      - 관리자 전용 액션 helper_resend_tg { email } — adminKey(또는 관리자 Google ID 토큰)만 허용, helperToken 인증·일반 대리인은 forbidden_role.
+ *      - `권한` 탭의 활성 role=helper 행에서 helperToken 과 telegramChatId(J열 · 머리글 이름으로 탐색)를 서버 내부에서만 읽어,
+ *        미니앱 `안내문 복사` 와 같은 문구(buildHelperOnboardingMessage_ — 보드 하단 [브라우저 알림 켜기])를 @daangnbaro_bot 개인 채팅으로 보낸다.
+ *      - telegramChatId 가 없으면 not_connected, helperToken 이 없으면 no_token, 봇 토큰이 없으면 not_configured — 발송하지 않는다.
+ *      - 응답·로그·화면에 helperToken·telegramChatId·봇 토큰을 담지 않는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -2168,6 +2174,62 @@ function buildHelperForwardMessage_(name, token) {
   return { text: lines.join('\n') };
 }
 
+/* v53: (순수) 대리인에게 보내는 전용 링크 안내문 — 당근 관리자 보드 미니앱의 `안내문 복사` 와 같은 문구(v53).
+   보드 하단 `브라우저 알림 켜기` 안내(v59+)에 맞춘다. 토큰이 형식에 맞지 않으면 null.
+   텔레그램 HTML 모드로 보내므로 이름은 이스케이프한다. */
+function buildHelperOnboardingMessage_(name, token) {
+  var tk = validHelperToken_(token);
+  if (!tk) return null;
+  var nm = escapeTelegramHtml_(text_(name, 20) || '대리인');
+  var lines = [
+    '✅ ' + nm + '님 대리인 전용 링크 안내예요!',
+    '',
+    '1) 전용 대리인 보드',
+    HELPER_URL + '?k=' + encodeURIComponent(tk),
+    '',
+    '2) 텔레그램 알림 바로 연결 (링크를 누르고 시작(Start) 한 번)',
+    'https://t.me/' + TELEGRAM_BOT_USERNAME + '?start=' + encodeURIComponent(tk),
+    '',
+    '텔레그램을 안 쓰면 보드 하단 [브라우저 알림 켜기]를 누르면 돼요.'
+  ];
+  return { text: lines.join('\n') };
+}
+
+/* v53: 관리자 전용 — 대리인 개인 텔레그램(telegramChatId)으로 전용 링크 안내문을 다시 보낸다.
+   - 활성 role=helper 행만 · helperToken 이 유효하고 telegramChatId 가 숫자(5~20자)일 때만 발송한다.
+   - 응답에도 helperToken·telegramChatId 를 담지 않는다. */
+function helperResendTelegram_(email) {
+  var target = normEmail_(email);
+  if (!target) return { ok: false, error: 'invalid_email' };
+  var sh = permissionSheet_(true);
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL, PERM_TELEGRAM_CHAT_ID_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var tokenCol = helperTokenColInHeader_(header);
+  var chatCol = telegramChatIdColInHeader_(header);
+  var maxCol = Math.max(lastCol, tokenCol || 0, chatCol || 0);
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: false, error: 'not_found' };
+  var values = sh.getRange(2, 1, last - 1, maxCol).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    if (normEmail_(plain_(row[0])) !== target) continue;
+    var role = String(row[1] == null ? '' : row[1]).trim().toLowerCase();
+    if (role !== 'helper') continue;
+    if (!isActiveFlag_(row[4])) continue;
+    var tk = validHelperToken_(tokenCol ? plain_(row[tokenCol - 1]) : '');
+    if (!tk) return { ok: false, error: 'no_token' };
+    var rawChat = chatCol ? plain_(row[chatCol - 1]) : '';
+    var chatId = String(rawChat == null ? '' : rawChat).trim();
+    if (!/^\d{5,20}$/.test(chatId)) return { ok: false, error: 'not_connected' };
+    var msg = buildHelperOnboardingMessage_(plain_(row[2]), tk);
+    if (!msg) return { ok: false, error: 'no_token' };
+    var sent = sendTelegramMessage_(chatId, { text: msg.text });
+    if (!sent || !sent.ok) return { ok: false, error: (sent && sent.error) || 'send_failed' };
+    return { ok: true, email: target, sent: true };
+  }
+  return { ok: false, error: 'not_found' };
+}
+
 /* v50: `대리인신청` 탭 — 없을 때만 만들고 헤더를 보장한다(기존 시트 구조는 건드리지 않는다). */
 function helperApplySheet_(createIfMissing) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -3056,6 +3118,19 @@ function doPost(e) {
         return json_(revokeHelperToken_(body.email));
       } finally {
         tokLock.releaseLock();
+      }
+    }
+    /* v53: 관리자 전용 — 대리인 개인 텔레그램으로 전용 링크 안내문 재발송. helperToken 인증·일반 대리인은 forbidden_role. */
+    if (action === 'helper_resend_tg') {
+      var authResend = getAuthContextAny_(body.id_token, adminKey, helperToken);
+      if (!authResend.ok) return json_(authResend);
+      if (authResend.via === 'helperToken' || authResend.role !== 'admin') return json_({ ok: false, error: 'forbidden_role' });
+      var resendLock = LockService.getScriptLock();
+      if (!resendLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        return json_(helperResendTelegram_(body.email));
+      } finally {
+        resendLock.releaseLock();
       }
     }
 
