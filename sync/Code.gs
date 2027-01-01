@@ -159,6 +159,13 @@
  *      - 기존 push_subscribe / push_unsubscribe 는 이전 페이지 호환을 위해 그대로 둔다.
  *      - 새 요청 add 완료 시 notifyPush_(담당 active 대리인·관리자 · matchesRegions_ 반경 8km)가 텔레그램(notifyTelegram_)과
  *        각자 try/catch 로 발송되어 한 채널 실패가 다른 채널·add 응답을 막지 않는다. Worker 404/410 만료 구독은 자동 정리한다.
+ * v52: 대리인 승인 전달용 메시지에 텔레그램 1탭 알림 연결 딥링크 추가 — buildHelperForwardMessage_
+ *      - 관리자가 `[✅ 승인]` 을 누르면 가는 전달용 메시지에 기존 전용 보드 링크(helper.html?k=<helperToken>)와 함께
+ *        `https://t.me/daangnbaro_bot?start=<helperToken>` (helper.html v55 의 TG_BOT_USERNAME·TG_START_TOKEN_RE 와 같은 값)을
+ *        넣어, 대리인이 링크를 눌러 시작(Start) 한 번이면 텔레그램 알림이 연결되게 한다.
+ *      - 토큰이 텔레그램 start 페이로드 상한(24~64자)을 넘으면 딥링크는 넣지 않고 보드 링크만 보낸다.
+ *      - 텔레그램을 안 쓰는 대리인을 위해 보드 상단 `브라우저 알림 켜기` 안내 한 줄을 함께 남긴다.
+ *      - 토큰은 여전히 관리자 텔레그램 메시지에만 나오고 응답·로그·공개 화면에는 남지 않는다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -174,6 +181,10 @@ var LISTING_CLOSED_REASON = '당근 판매완료 자동 감지';
 var LISTING_DELETED_REASON = '당근 게시글 삭제 자동 감지';
 var LISTING_AUTO_REASONS = [LISTING_CLOSED_REASON, LISTING_DELETED_REASON];
 var HELPER_URL = 'https://junghan1121.github.io/danggeun-buy-code/helper.html';
+/* v52: 승인 전달 메시지의 텔레그램 1탭 알림 연결 딥링크 — 봇 @daangnbaro_bot (helper.html v55 의 TG_BOT_USERNAME 과 같은 값) */
+var TELEGRAM_BOT_USERNAME = 'daangnbaro_bot';
+/* v52: 텔레그램 /start 페이로드 상한(24~64자) — helper.html v55 의 TG_START_TOKEN_RE 와 같은 값 */
+var TELEGRAM_START_TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
 /* v44: 텔레그램 '멘트 복사 · 상품 열기' 버튼이 여는 브리지 페이지(표준 멘트 복사 후 당근 상품으로 이동). */
 var OPEN_PAGE_URL = 'https://junghan1121.github.io/danggeun-buy-code/open.html';
 /* v44: 텔레그램 인라인 버튼 URL 안전 상한(문자 수). 넘으면 멘트 복사 없이 당근 상품 직접 링크로 폴백한다. */
@@ -2132,21 +2143,29 @@ function buildHelperApplyTelegramMessage_(app, status) {
   return msg;
 }
 
-/* v50: (순수) 승인 후 관리자가 대리인에게 그대로 전달할 전용 링크 메시지. 토큰이 형식에 맞지 않으면 null. */
+/* v50: (순수) 승인 후 관리자가 대리인에게 그대로 전달할 전용 링크 메시지. 토큰이 형식에 맞지 않으면 null.
+   v52: 전용 보드 링크와 함께 텔레그램 1탭 알림 연결 딥링크(t.me/<봇>?start=<helperToken>)도 넣는다. */
 function buildHelperForwardMessage_(name, token) {
   var tk = validHelperToken_(token);
   if (!tk) return null;
   var nm = escapeTelegramHtml_(text_(name, 20) || '대리인');
   var link = HELPER_URL + '?k=' + encodeURIComponent(tk);
-  var text = [
+  var lines = [
     '✅ ' + nm + '님 대리인 승인이 완료됐어요!',
     '',
     '아래 전용 링크를 그대로 복사해서 ' + nm + '님에게 보내 주세요.',
-    link,
     '',
-    '대리인이 링크를 연 뒤 [텔레그램 알림 연결] 버튼을 누르면 새 요청 알림이 연결돼요.'
-  ].join('\n');
-  return { text: text };
+    '1) 전용 대리인 보드',
+    link
+  ];
+  if (TELEGRAM_START_TOKEN_RE.test(tk)) {
+    lines.push('');
+    lines.push('2) 텔레그램 알림 바로 연결 (링크를 누르고 시작(Start) 한 번)');
+    lines.push('https://t.me/' + TELEGRAM_BOT_USERNAME + '?start=' + encodeURIComponent(tk));
+  }
+  lines.push('');
+  lines.push('텔레그램을 안 쓰면 보드 상단 [브라우저 알림 켜기]를 누르면 돼요.');
+  return { text: lines.join('\n') };
 }
 
 /* v50: `대리인신청` 탭 — 없을 때만 만들고 헤더를 보장한다(기존 시트 구조는 건드리지 않는다). */

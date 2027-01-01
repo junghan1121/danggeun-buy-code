@@ -404,18 +404,27 @@ test("Code.gs buildHelperApplyTelegramMessage_: 최소 항목(활동명·이메�
   assert.ok(!noBtn.reply_markup);
 });
 
-test("Code.gs buildHelperForwardMessage_: 전용 링크 전달 메시지", () => {
+test("Code.gs buildHelperForwardMessage_: 전용 보드 링크 + 텔레그램 1탭 알림 연결 딥링크 전달 메시지 (v52)", () => {
   const token = "a".repeat(40);
   const msg = buildForward(token, "해운대토끼");
   function buildForward(t, n) { return gasCtx.buildHelperForwardMessage_(n, t); }
   assert.ok(msg.text.includes(HELPER_URL + "?k=" + token));
+  assert.ok(msg.text.includes("https://t.me/daangnbaro_bot?start=" + token));
   assert.ok(msg.text.includes("해운대토끼님 대리인 승인이 완료됐어요!"));
-  assert.ok(msg.text.includes("[텔레그램 알림 연결]"));
+  assert.ok(msg.text.includes("브라우저 알림 켜기"));
   assert.ok(!msg.text.includes("<script"));
+  /* 봇 사용자명은 helper.html v55 의 TG_BOT_USERNAME 과 같아야 한다. */
+  const helperHtml = fs.readFileSync(path.join(ROOT, "helper.html"), "utf8");
+  assert.ok(helperHtml.includes('const TG_BOT_USERNAME = "' + gasCtx.TELEGRAM_BOT_USERNAME + '";'));
   const evil = gasCtx.buildHelperForwardMessage_("<b>토끼</b>", token);
   assert.ok(evil.text.includes("&lt;b&gt;토끼&lt;/b&gt;"));
   assert.equal(gasCtx.buildHelperForwardMessage_("토끼", "too-short"), null);
   assert.equal(gasCtx.buildHelperForwardMessage_("토끼", ""), null);
+  /* 텔레그램 start 페이로드 상한(64자)을 넘는 토큰은 딥링크를 빼고 보드 링크만 보낸다. */
+  const longToken = "b".repeat(65);
+  const longMsg = gasCtx.buildHelperForwardMessage_("토끼", longToken);
+  assert.ok(longMsg.text.includes(HELPER_URL + "?k=" + longToken));
+  assert.ok(!longMsg.text.includes("t.me/daangnbaro_bot"));
 });
 
 /* =====================================================================
@@ -696,14 +705,15 @@ test("승인(h_ok): 권한 활성화 + 40자 토큰 + 메시지 ✅ 승인 완�
   assert.ok(!ep.text.includes("⏳"));
   assert.equal(ep.reply_markup.inline_keyboard.length, 0);
 
-  /* 전달용 메시지 1통: 이름 + helper.html?k=<token> + 텔레그램 알림 연결 안내 */
+  /* 전달용 메시지 1통: 이름 + helper.html?k=<token> + t.me/daangnbaro_bot?start=<token> + 브라우저 알림 안내 */
   const sends = apiCalls("sendMessage");
   assert.equal(sends.length, sendsBefore + 1);
   const fwd = sends[sends.length - 1].payload;
   assert.equal(fwd.chat_id, ADMIN_CHAT);
   assert.ok(fwd.text.includes("해운대토끼"));
   assert.ok(fwd.text.includes(HELPER_URL + "?k=" + token));
-  assert.ok(fwd.text.includes("텔레그램 알림 연결"));
+  assert.ok(fwd.text.includes("https://t.me/daangnbaro_bot?start=" + token));
+  assert.ok(fwd.text.includes("브라우저 알림 켜기"));
   assert.ok(!fwd.reply_markup);
 
   /* 공개 콜백 응답에 토큰이 새지 않는다. */
