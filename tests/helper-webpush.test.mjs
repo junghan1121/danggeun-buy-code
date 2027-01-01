@@ -243,22 +243,31 @@ test("vm.Script 문법 검사: Code.gs · shared.js · sw.js · helper.html inli
 /* =====================================================================
    1. helper.html 정적 검사 — 버튼·상태·안내·보안
    ===================================================================== */
-test("helper.html: 브라우저 알림 버튼이 텔레그램 알림 연결 바로 옆에 있고 4가지 상태를 반영한다", () => {
-  /* 텔레그램 연결 링크 바로 다음(같은 신원 줄)에 버튼이 온다. */
+test("helper.html: 브라우저 알림은 목록 아래 보조 줄의 조용한 2차 버튼이고 권한 거부 안내는 누를 때만 보여 준다 (v59)", () => {
+  /* v59: 상단 신원 줄(역할 배지·텔레그램 알림 연결)과 경쟁하지 않도록 요청 목록 아래 보조 줄에 둔다. */
   const tgIdx = helperHtml.indexOf('id="btn-tg-link"');
   const pushIdx = helperHtml.indexOf('id="btn-push"');
-  assert.ok(tgIdx > 0 && pushIdx > tgIdx, "btn-push must follow btn-tg-link");
-  assert.ok(pushIdx - tgIdx < 600, "버튼은 텔레그램 연결과 같은 줄에 붙어 있어야 한다");
+  const identityEnd = helperHtml.indexOf('<button type="button" class="account-btn hidden"', tgIdx);
+  const listIdx = helperHtml.indexOf('id="request-list"');
+  assert.ok(tgIdx > 0 && pushIdx > listIdx && pushIdx > identityEnd, "btn-push must sit below the request list, outside the identity row");
+  assert.ok(helperHtml.includes('<div class="push-row" id="push-row">'));
   assert.ok(helperHtml.includes('id="btn-push" aria-pressed="false" data-state="off">브라우저 알림 켜기</button>'));
   for (const needle of [
     "브라우저 알림 켜짐", "브라우저 알림 꺼짐",
-    "알림 권한이 거부돼 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.",
+    "브라우저 설정에서 알림을 허용해 주세요. (텔레그램 알림을 쓰셔도 돼요)",
     "이 브라우저에서는 브라우저 알림을 지원하지 않아요.",
     "아이폰은 공유 → 홈 화면에 추가 후 켜실 수 있어요.",
     'data-state', 'aria-pressed'
   ]) {
     assert.ok(helperHtml.includes(needle), "helper.html missing: " + needle);
   }
+  /* v59: 초기 로드에서는 권한 거부 안내를 띄우지 않는다 — 거부 상태를 판정한 뒤 setPushHint("")만 호출. */
+  assert.ok(!helperHtml.includes("알림 권한이 거부돼 있어요"), "denied warning must not stay in the page copy");
+  const refreshStart = helperHtml.indexOf("async function refreshPushUi");
+  const deniedBranch = helperHtml.slice(helperHtml.indexOf('if (Notification.permission === "denied") {', refreshStart), helperHtml.indexOf("try {", refreshStart));
+  assert.ok(deniedBranch.includes('setPushHint("")'), "denied state must render quietly on load");
+  assert.ok(helperHtml.includes("function showPushGuide()"));
+  assert.ok(helperHtml.includes('if (pushState === "denied" || pushState === "ios" || pushState === "unsupported")'));
 });
 
 test("helper.html: 대리인 전용 구독 액션(helper_push_*)을 쓰고 helperToken 을 저장소·클릭 주소로 남기지 않는다", () => {
