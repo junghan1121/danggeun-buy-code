@@ -900,3 +900,173 @@ test("v48 open.html: 로드 즉시 mark_asking 을 sendBeacon/keepalive 로 논�
   const copyAt = openHtml.indexOf("navigator.clipboard.writeText(ment)");
   assert.ok(fireAt > 0 && copyAt > 0 && fireAt < copyAt, "fireMarkAsking must fire together with auto copy");
 });
+
+/* =====================================================================
+   v49: open.html Android 당근 앱 직행(intent://) — 실제 인라인 스크립트를 VM 에서 실행해 확인
+   v54: helper.html 20초 자동 갱신 — 정적 계약 확인(런타임 타이머·가시성·스크롤 보존은 Playwright 로 별도 확인)
+   ===================================================================== */
+const helperHtml = fs.readFileSync(path.join(ROOT, "helper.html"), "utf8");
+const OPEN_IOS_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const OPEN_ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+const OPEN_DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+function openPageScript() {
+  const blocks = [...openHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const main = blocks.find((s) => s.includes("navigateToListing") && s.includes("fireMarkAsking"));
+  assert.ok(main, "open.html inline main script not found");
+  return main;
+}
+
+async function runOpenPage(opts) {
+  const o = opts || {};
+  const navigations = [];
+  const beacons = [];
+  const timers = [];
+  const elements = {};
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      contains: (c) => set.has(c)
+    };
+  };
+  const makeEl = (id) => ({
+    id,
+    textContent: "",
+    attrs: {},
+    classList: makeClassList(),
+    style: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
+    addEventListener() {},
+    focus() {},
+    select() {},
+    setSelectionRange() {},
+    appendChild() {},
+    removeChild() {}
+  });
+  for (const id of ["main-card", "error-card", "ment", "status", "go-btn"]) elements[id] = makeEl(id);
+  const document = {
+    title: "",
+    getElementById: (id) => elements[id] || null,
+    createElement: () => makeEl("created"),
+    body: { appendChild() {}, removeChild() {} },
+    execCommand: () => true,
+    addEventListener() {}
+  };
+  const location = {
+    search: o.search || "",
+    href: "",
+    replace(target) { navigations.push(String(target)); }
+  };
+  const navigator = {
+    userAgent: o.userAgent || OPEN_ANDROID_UA,
+    clipboard: {
+      writeText(text) { navigator.copied = String(text); return Promise.resolve(); }
+    },
+    sendBeacon(url, blob) {
+      beacons.push({ url: String(url), body: (blob && blob.parts) ? blob.parts.join("") : String((blob && blob.body) || "") });
+      return true;
+    }
+  };
+  function Blob(parts) { this.parts = (parts || []).map(String); }
+  const ctx = {
+    document, navigator, location, Blob, URLSearchParams, URL, encodeURIComponent,
+    Promise, console,
+    fetch: () => Promise.resolve({}),
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {}
+  };
+  ctx.window = ctx;
+  ctx.Dgr = Dgr;
+  vm.createContext(ctx);
+  vm.runInContext(openPageScript(), ctx, { filename: "open.html" });
+  /* autoCopy 의 clipboard.writeText().then(...) 마이크로태스크를 흘려보낸 뒤 예약된 타이머(0.3초 이동)를 실행한다. */
+  await Promise.resolve();
+  await Promise.resolve();
+  for (const t of timers.slice()) t.fn();
+  return { navigations, beacons, elements, document, ctx, copied: navigator.copied || "" };
+}
+
+function openSearch(u, extra) {
+  const p = new URLSearchParams(Object.assign({ u, code: "5153", title: TITLE }, extra || {}));
+  return "?" + p.toString();
+}
+
+test("v49 open.html: Android UA → 검증된 당근 URL 을 com.towneers.www intent:// + 인코딩된 browser_fallback_url 로 연다", async () => {
+  const listingWithQuery = LISTING + "?utm_source=test#frag";
+  const res = await runOpenPage({ userAgent: OPEN_ANDROID_UA, search: openSearch(listingWithQuery) });
+  const expected = "intent://www.daangn.com/kr/buy-sell/honda-cg125-18%EB%85%84%EC%8B%9D-abcdefgh1234?utm_source=test" +
+    "#Intent;scheme=https;package=com.towneers.www;S.browser_fallback_url=" + encodeURIComponent(listingWithQuery) + ";end";
+  assert.equal(res.navigations.length, 1);
+  assert.equal(res.navigations[0], expected);
+  assert.ok(res.navigations[0].includes("package=com.towneers.www"));
+  assert.ok(res.navigations[0].includes("scheme=https"));
+  assert.ok(!res.navigations[0].includes("#frag#Intent"), "fragment must not leak into intent path");
+  assert.ok(res.copied.includes("[혼다 CG125 19년식 판매합니다 (튜닝 하실분들 추천)]"));
+  assert.equal(res.elements["main-card"].classList.contains("hidden"), false);
+  assert.equal(res.document.title, "");
+});
+
+test("v49 open.html: iOS·PC(비Android) UA 는 기존처럼 검증된 productUrl 로 바로 이동한다", async () => {
+  const ios = await runOpenPage({ userAgent: OPEN_IOS_UA, search: openSearch(LISTING) });
+  assert.deepEqual(ios.navigations, [LISTING]);
+  const pc = await runOpenPage({ userAgent: OPEN_DESKTOP_UA, search: openSearch(LISTING) });
+  assert.deepEqual(pc.navigations, [LISTING]);
+  assert.ok(!pc.navigations[0].startsWith("intent://"));
+});
+
+test("v49 open.html: non-daangn.com URL 은 Android 에서도 거부한다(오픈 리다이렉트 차단 · intent 미생성)", async () => {
+  for (const bad of [
+    "https://evil.example/kr/buy-sell/x",
+    "http://www.daangn.com/kr/buy-sell/x",
+    "https://www.daangn.com.evil.example/kr/buy-sell/x",
+    "https://user:pw@www.daangn.com/kr/buy-sell/x",
+    "javascript:alert(1)"
+  ]) {
+    const res = await runOpenPage({ userAgent: OPEN_ANDROID_UA, search: openSearch(bad) });
+    assert.equal(res.navigations.length, 0, "must not navigate: " + bad);
+    assert.equal(res.elements["error-card"].classList.contains("hidden"), false, "error card must show: " + bad);
+    assert.equal(res.elements["main-card"].classList.contains("hidden"), true, "main card must hide: " + bad);
+  }
+});
+
+test("v49 open.html: Android 에서도 mark_asking 비콘은 그대로 논블로킹으로 나가고 이동도 막지 않는다", async () => {
+  const sig = "a".repeat(32);
+  const res = await runOpenPage({
+    userAgent: OPEN_ANDROID_UA,
+    search: openSearch(LISTING, { id: REQ_ID, sig })
+  });
+  assert.equal(res.beacons.length, 1);
+  assert.deepEqual(JSON.parse(res.beacons[0].body), { action: "mark_asking", id: REQ_ID, sig });
+  assert.equal(res.navigations.length, 1);
+  assert.ok(res.navigations[0].startsWith("intent://www.daangn.com/"));
+  const plain = await runOpenPage({ userAgent: OPEN_ANDROID_UA, search: openSearch(LISTING) });
+  assert.equal(plain.beacons.length, 0);
+});
+
+test("v54 helper.html: 20초 자동 갱신 상수·가시성 가드·syncBusy 잠금·숨김 시 일시정지가 들어 있다", () => {
+  assert.ok(helperHtml.includes("const AUTO_REFRESH_MS = 20000;"));
+  assert.ok(helperHtml.includes("if (!unlocked || document.visibilityState !== \"visible\") return;"));
+  assert.ok(helperHtml.includes("if (syncBusy || authBusy) { scheduleAutoRefresh(); return; }"));
+  assert.ok(helperHtml.includes("if (document.hidden || document.visibilityState !== \"visible\") {"));
+  assert.ok(helperHtml.includes("clearAutoRefreshTimer(); /* v54: 탭이 숨겨지면 20초 자동 갱신 일시정지 */"));
+  /* 기존 수동 새로고침·포커스/가시성 10초 스로틀 유지 + 20초 예약은 마지막 동기화 뒤에만 */
+  assert.ok(helperHtml.includes("syncBtn.addEventListener(\"click\", () => runSync(true))"));
+  assert.ok(helperHtml.includes("if (unlocked && Date.now() - lastPullAt > 10000) runSync(false, { silent: true });"));
+  assert.ok(helperHtml.includes("scheduleAutoRefresh(); /* v54: 마지막 동기화(수동·포커스 포함) 뒤 20초부터 다음 자동 갱신 */"));
+});
+
+test("v54 helper.html: 백그라운드 갱신은 조용히 돌고, 바뀐 게 있을 때만 상태를 보존해 다시 그린다", () => {
+  /* 조용한 갱신: 로딩 문구·버튼 비활성화는 silent 가 아닐 때만 */
+  assert.ok(helperHtml.includes("if (btn && !silent) btn.disabled = true;"));
+  assert.ok(helperHtml.includes("if (!silent) setSyncStatus(\"불러오는 중…\");"));
+  assert.ok(helperHtml.includes("const beforeKey = silent ? boardRenderKey() : \"\";"));
+  assert.ok(helperHtml.includes("if (boardRenderKey() !== beforeKey) renderBoard({ preserve: true });"));
+  /* 상태 보존: 스크롤·펼친 details·카드 안 포커스 복원 */
+  assert.ok(helperHtml.includes("window.scrollTo(0, prevScrollY);"));
+  assert.ok(helperHtml.includes("prevDetailsOpen.set(cardEl.dataset.id, d.open);"));
+  assert.ok(helperHtml.includes("const detailsOpen = (preserve && prevDetailsOpen && prevDetailsOpen.has(item.id)) ? prevDetailsOpen.get(item.id) : mentOpenByDefault;"));
+  assert.ok(helperHtml.includes("el.focus({ preventScroll: true });"));
+});

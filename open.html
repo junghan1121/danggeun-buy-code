@@ -314,10 +314,40 @@
   }
 
   var navigated = false;
+  /* v49: Android 당근 앱 바로 열기 — Chrome Android intent:// 문법.
+     intent://<host><path><search>#Intent;scheme=https;package=com.towneers.www;S.browser_fallback_url=<encoded>;end
+     - official Karrot(당근) Android package: com.towneers.www (Google Play com.towneers.www).
+     - productUrl 은 이미 strictDaangnUrl(https + daangn.com 하위 도메인만) 검증을 통과한 값만 넘긴다. 여기서도 다시 확인한다.
+     - 앱이 없거나 인텐트를 처리할 액티비티가 없으면 Chrome 이 S.browser_fallback_url(같은 상품 URL)로 내려준다.
+     - iOS·PC·그 밖의 브라우저는 기존처럼 검증된 productUrl 로 바로 이동한다. */
+  var KARROT_ANDROID_PACKAGE = "com.towneers.www";
+  function buildAndroidIntentUrl(url) {
+    var safe = (Dgr && typeof Dgr.strictDaangnUrl === "function") ? Dgr.strictDaangnUrl(url) : "";
+    if (!safe) return "";
+    var u;
+    try { u = new URL(safe); } catch (_) { return ""; }
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return "";
+    var host = String(u.hostname || "").toLowerCase();
+    if (!(host === "daangn.com" || host.endsWith(".daangn.com"))) return "";
+    /* pathname·search 는 URL 정규화로 이미 인코딩된 값이다. fragment 는 intent URL 에 넣지 않는다. */
+    var pathAndQuery = (u.pathname || "/") + (u.search || "");
+    return "intent://" + host + pathAndQuery +
+      "#Intent;scheme=https;package=" + KARROT_ANDROID_PACKAGE +
+      ";S.browser_fallback_url=" + encodeURIComponent(safe) + ";end";
+  }
+  function isAndroidDevice() {
+    var ua = (navigator && navigator.userAgent) ? String(navigator.userAgent) : "";
+    return /Android/i.test(ua);
+  }
   function navigateToListing() {
     if (navigated) return;
     navigated = true;
-    try { location.replace(productUrl); } catch (_) { location.href = productUrl; }
+    var target = productUrl;
+    if (isAndroidDevice()) {
+      var intentUrl = buildAndroidIntentUrl(productUrl);
+      if (intentUrl) target = intentUrl;
+    }
+    try { location.replace(target); } catch (_) { location.href = target; }
   }
 
   function onGo() {
