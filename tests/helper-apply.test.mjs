@@ -862,3 +862,107 @@ test("이미 승인된 신청은 거절 버튼(h_no)으로 내려가지 않는�
   assert.equal(pr[7], token);
   assert.equal(gasState.sheets["대리인신청"].data[1][4], "approved");
 });
+
+/* =====================================================================
+   v53: helper_resend_tg — 대리인 개인 텔레그램으로 전용 링크 안내문 재발송
+   ===================================================================== */
+
+const ONBOARDING_TOKEN = "c".repeat(40);
+const ONBOARDING_CHAT = "1234567890";
+
+function permissionSheetWithTelegram(rows) {
+  gasState.sheets["권한"] = makeSheet("권한", [
+    ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "helperToken", "", "telegramChatId"],
+    ...rows
+  ]);
+}
+
+test("Code.gs buildHelperOnboardingMessage_: 미니앱 '안내문 복사' 와 같은 문구 · 보드 하단 · HTML 이스케이프 · 잘못된 토큰", () => {
+  const msg = gasCtx.buildHelperOnboardingMessage_("해운대토끼", ONBOARDING_TOKEN);
+  assert.equal(msg.text, [
+    "✅ 해운대토끼님 대리인 전용 링크 안내예요!",
+    "",
+    "1) 전용 대리인 보드",
+    HELPER_URL + "?k=" + ONBOARDING_TOKEN,
+    "",
+    "2) 텔레그램 알림 바로 연결 (링크를 누르고 시작(Start) 한 번)",
+    "https://t.me/daangnbaro_bot?start=" + ONBOARDING_TOKEN,
+    "",
+    "텔레그램을 안 쓰면 보드 하단 [브라우저 알림 켜기]를 누르면 돼요."
+  ].join("\n"));
+  const evil = gasCtx.buildHelperOnboardingMessage_("<b>토끼</b>", ONBOARDING_TOKEN);
+  assert.ok(evil.text.includes("&lt;b&gt;토끼&lt;/b&gt;"));
+  assert.equal(gasCtx.buildHelperOnboardingMessage_("토끼", "too-short"), null);
+  assert.equal(gasCtx.buildHelperOnboardingMessage_("토끼", ""), null);
+});
+
+test("helper_resend_tg: 관리자 비밀키로 연결된 대리인 개인 텔레그램에 안내문 1통 발송 · 응답에 토큰·chat id 없음", () => {
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["admin@example.com", "admin", "관리자", "*", "1", "", "8", "", "", ""],
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "TRUE", "", "8", ONBOARDING_TOKEN, "", ONBOARDING_CHAT]
+  ]);
+  const res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "HELPER@Example.com" });
+  assert.equal(res.ok, true);
+  assert.equal(res.sent, true);
+  const sends = apiCalls("sendMessage");
+  assert.equal(sends.length, 1);
+  assert.equal(String(sends[0].payload.chat_id), ONBOARDING_CHAT);
+  assert.equal(sends[0].payload.parse_mode, "HTML");
+  assert.ok(sends[0].payload.text.includes(HELPER_URL + "?k=" + ONBOARDING_TOKEN));
+  assert.ok(sends[0].payload.text.includes("https://t.me/daangnbaro_bot?start=" + ONBOARDING_TOKEN));
+  assert.ok(sends[0].payload.text.includes("보드 하단 [브라우저 알림 켜기]"));
+  assert.ok(!sends[0].payload.text.includes("보드 상단"));
+  assert.ok(!JSON.stringify(res).includes(ONBOARDING_TOKEN));
+  assert.ok(!JSON.stringify(res).includes(ONBOARDING_CHAT));
+});
+
+test("helper_resend_tg: 텔레그램 미연결(chat id 없음)은 not_connected · 발송 없음", () => {
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "1", "", "8", ONBOARDING_TOKEN, "", ""]
+  ]);
+  const res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "helper@example.com" });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "not_connected");
+  assert.equal(apiCalls("sendMessage").length, 0);
+});
+
+test("helper_resend_tg: 토큰 없음 no_token · 비활성 helper not_found · 대리인 아닌 행 not_found", () => {
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["admin@example.com", "admin", "관리자", "*", "1", "", "8", "", "", ONBOARDING_CHAT],
+    ["no-token@example.com", "helper", "토큰없음", "대구 북구", "1", "", "8", "", "", ONBOARDING_CHAT],
+    ["inactive@example.com", "helper", "꺼둔대리인", "대구 북구", "FALSE", "", "8", ONBOARDING_TOKEN, "", ONBOARDING_CHAT]
+  ]);
+  let res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "no-token@example.com" });
+  assert.equal(res.error, "no_token");
+  res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "inactive@example.com" });
+  assert.equal(res.error, "not_found");
+  res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "admin@example.com" });
+  assert.equal(res.error, "not_found");
+  assert.equal(apiCalls("sendMessage").length, 0);
+});
+
+test("helper_resend_tg: 관리자 비밀키 없음 unauthorized · helperToken 인증은 forbidden_role · 봇 토큰 없으면 not_configured", () => {
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "1", "", "8", ONBOARDING_TOKEN, "", ONBOARDING_CHAT]
+  ]);
+  let res = postAction({ action: "helper_resend_tg", email: "helper@example.com" });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "unauthorized");
+  res = postAction({ action: "helper_resend_tg", helperToken: ONBOARDING_TOKEN, email: "helper@example.com" });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "forbidden_role");
+  assert.equal(apiCalls("sendMessage").length, 0);
+  /* 봇 토큰이 없으면 발송하지 않는다. */
+  resetEnv({ props: { TELEGRAM_BOT_TOKEN: "" } });
+  permissionSheetWithTelegram([
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "1", "", "8", ONBOARDING_TOKEN, "", ONBOARDING_CHAT]
+  ]);
+  res = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "helper@example.com" });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "not_configured");
+  assert.equal(apiCalls("sendMessage").length, 0);
+});
