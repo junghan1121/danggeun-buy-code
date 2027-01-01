@@ -16,11 +16,14 @@
  *        응답: { ok, sent, failed, expiredEndpoints }
  *        필요한 Worker Secret: PUSH_SHARED_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
  *        (값은 Git·응답·로그 어디에도 남기지 않는다)
+ *   POST /submit                → 구매자 빠른 접수 — { action:"add", item:{...} } 검증 뒤 202 { ok:true, queued:true, id, code, viewToken }
+ *        를 즉시 돌려주고, Apps Script /exec 로의 전달(시트 쓰기·알림)은 ctx.waitUntil 안에서 이어 간다.
+ *        (선택) Worker 변수 SYNC_ENDPOINT 로 전달 주소 덮어쓰기 — 없거나 형식이 틀리면 아래 DEFAULT_SYNC_ENDPOINT 사용
  *
  * 보안 / 제한
  *   - `?url=` 은 https://www.daangn.com 또는 https://daangn.com 의
  *     /kr/buy-sell/... , /buy-sell/... , /kr/articles/... , /articles/... 경로만 허용 (SSRF 방지).
- *   - CORS 는 https://junghan1121.github.io 에만 허용.
+ *   - CORS 는 https://junghan1121.github.io 에만 허용. POST /submit 은 Origin 이 이 출처가 아니면 403.
  *   - 실패는 숨기지 않고 { ok:false, error, upstreamStatus? } 로 정직하게 돌려준다.
  */
 
@@ -29,6 +32,17 @@ const ALLOWED_HOSTS = ["www.daangn.com", "daangn.com"];
 const TARGET_PATH_RE = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:buy-sell|articles)\/[^/]+\/?$/i;
 const UPSTREAM_TIMEOUT_MS = 10000;
 const CACHE_SECONDS = 300;
+
+/* POST /submit — 구매자 빠른 접수 */
+const DEFAULT_SYNC_ENDPOINT =
+  "https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec";
+const SYNC_ENDPOINT_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+const SUBMIT_MAX_BODY_BYTES = 16 * 1024;
+const SUBMIT_FORWARD_TIMEOUT_MS = 10000;
+const SUBMIT_FORWARD_RETRY_DELAY_MS = 1500;
+const SUBMIT_VIEW_TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+const SUBMIT_ITEM_ID_RE = /^[A-Za-z0-9_-]{4,48}$/;
+const SUBMIT_ITEM_CODE_RE = /^[1-9][0-9]{3}$/;
 
 const UPSTREAM_HEADERS = {
   "user-agent":
@@ -39,14 +53,27 @@ const UPSTREAM_HEADERS = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
-    const cors = corsHeaders(origin);
 
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: cors });
+      /* /submit 은 JSON POST 라 preflight 가 온다 — POST 를 허용 목록에 넣는다. */
+      const allowMethods = url.pathname === "/submit" ? "POST, OPTIONS" : "GET, OPTIONS";
+      return new Response(null, { status: 204, headers: corsHeaders(origin, allowMethods) });
     }
+    if (url.pathname === "/submit") {
+      if (request.method !== "POST") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, {
+          ...corsHeaders(origin, "POST, OPTIONS"),
+          "Allow": "POST, OPTIONS",
+          "Cache-Control": "no-store"
+        });
+      }
+      return handleSubmit(request, env, ctx, origin);
+    }
+    const cors = corsHeaders(origin);
+
     if (url.pathname === "/push/send") {
       if (request.method !== "POST") {
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, { "Cache-Control": "no-store" });
@@ -221,9 +248,9 @@ function validateTarget(raw) {
 /* ------------------------------------------------------------------ */
 /* 응답 헬퍼                                                            */
 /* ------------------------------------------------------------------ */
-function corsHeaders(origin) {
+function corsHeaders(origin, allowMethods) {
   const headers = {
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": allowMethods || "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
@@ -464,6 +491,248 @@ function cleanText(s) {
     .replace(/[\u0000-\u001f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /submit — 구매자 빠른 접수                                      */
+/*   구매자 페이지가 보내는 { action:"add", item:{...} } 를 가장자리에서   */
+/*   검증만 하고 202 { ok:true, queued:true, id, code, viewToken } 를       */
+/*   즉시 돌려준다. 실제 Apps Script /exec 전달(시트 쓰기·알림)은          */
+/*   ctx.waitUntil 안에서 이어 간다.                                      */
+/*   - Apps Script add_ 는 같은 id 재전송을 중복 행 없이 성공(duplicate)    */
+/*     으로 돌려주므로 재시도해도 행이 두 개 생기지 않는다.                 */
+/*   - 응답 내용(토큰·제목)은 로그에 남기지 않고 결과 코드만 기록한다.      */
+/* ------------------------------------------------------------------ */
+
+/* SYNC_ENDPOINT(선택 Worker 변수) → 없거나 형식이 틀리면 기본 전달 주소. */
+function resolveSyncEndpoint(env) {
+  const configured = env && typeof env.SYNC_ENDPOINT === "string" ? env.SYNC_ENDPOINT.trim() : "";
+  if (configured && SYNC_ENDPOINT_RE.test(configured)) return configured;
+  if (configured) {
+    console.log(JSON.stringify({ event: "submit_config", result: "invalid_sync_endpoint_fallback" }));
+  }
+  return SYNC_ENDPOINT_RE.test(DEFAULT_SYNC_ENDPOINT) ? DEFAULT_SYNC_ENDPOINT : "";
+}
+
+async function handleSubmit(request, env, ctx, origin) {
+  const noStore = { ...corsHeaders(origin, "POST, OPTIONS"), "Cache-Control": "no-store" };
+  const reject = (body, status) => jsonResponse(body, status, noStore);
+
+  /* 1) 허용 출처(구매자 페이지)만 — Origin 이 없거나 다른 출처면 거절한다. */
+  if (!origin || origin !== ALLOWED_ORIGIN) {
+    return reject({ ok: false, error: "forbidden_origin" }, 403);
+  }
+
+  /* 2) 본문 크기 상한 — Content-Length 와 실제 UTF-8 바이트 둘 다 본다. */
+  const declared = Number(request.headers.get("Content-Length"));
+  if (isFinite(declared) && declared > SUBMIT_MAX_BODY_BYTES) {
+    return reject({ ok: false, error: "payload_too_large" }, 413);
+  }
+  let raw = "";
+  try {
+    raw = await request.text();
+  } catch (_) {
+    return reject({ ok: false, error: "invalid_body" }, 400);
+  }
+  if (submitByteLength(raw) > SUBMIT_MAX_BODY_BYTES) {
+    return reject({ ok: false, error: "payload_too_large" }, 413);
+  }
+
+  /* 3) JSON · action · item 검증 */
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch (_) {
+    return reject({ ok: false, error: "invalid_json" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return reject({ ok: false, error: "invalid_json" }, 400);
+  }
+  if (body.action !== "add") {
+    return reject({ ok: false, error: "invalid_action" }, 400);
+  }
+  const checked = validateSubmitItem(body.item);
+  if (!checked.ok) {
+    return reject({ ok: false, error: checked.error }, 400);
+  }
+
+  const endpoint = resolveSyncEndpoint(env);
+  if (!endpoint) {
+    return reject({ ok: false, error: "sync_not_configured" }, 500);
+  }
+
+  /* 4) 즉시 202 — Apps Script 전달은 응답을 보낸 뒤 waitUntil 안에서 이어 간다. */
+  const task = forwardAddToSync(endpoint, checked.item).catch(() => false);
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+
+  return jsonResponse(
+    { ok: true, queued: true, id: checked.item.id, code: checked.item.code, viewToken: checked.item.viewToken },
+    202,
+    noStore
+  );
+}
+
+function submitByteLength(s) {
+  try {
+    return new TextEncoder().encode(String(s)).length;
+  } catch (_) {
+    return String(s).length;
+  }
+}
+
+/* Code.gs text_(v, max) 와 같은 정리 규칙 — 제어문자·연속 공백 정리 뒤 길이 제한. */
+function submitText(v, max) {
+  return String(v == null ? "" : v)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+/* https 주소만(계정·포트·공백·따옴표 불가). 아니면 "". */
+function submitHttpsUrl(v, max) {
+  const s = String(v == null ? "" : v).trim();
+  if (!s || s.length > max || /[\s"'<>]/.test(s)) return "";
+  let u;
+  try {
+    u = new URL(s);
+  } catch (_) {
+    return "";
+  }
+  if (u.protocol !== "https:" || u.username || u.password || u.port) return "";
+  return u.href;
+}
+
+/* 당근(daangn.com·하위 도메인) https 상품 주소만 — shared.js strictDaangnUrl 과 같은 기준. */
+function submitDaangnLink(v) {
+  const href = submitHttpsUrl(v, 500);
+  if (!href) return "";
+  const host = new URL(href).hostname.toLowerCase();
+  if (host === "daangn.com" || host.endsWith(".daangn.com")) return href;
+  return "";
+}
+
+/* viewToken 이 없을 때 가장자리에서 만드는 32자 base62 토큰(20~64자 URL-safe). */
+function submitNewViewToken() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  while (out.length < 32) {
+    const buf = new Uint8Array(32);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < 32; i++) {
+      if (buf[i] >= 248) continue; /* 62*4=248 — 모듈로 편향 제거 */
+      out += chars[buf[i] % 62];
+    }
+  }
+  return out;
+}
+
+/* /submit 본문의 item 검증·정규화 — 통과한 필드만 Apps Script add 로 넘긴다. */
+function validateSubmitItem(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "invalid_item" };
+
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  if (!SUBMIT_ITEM_ID_RE.test(id)) return { ok: false, error: "invalid_id" };
+
+  const code = typeof raw.code === "string" || typeof raw.code === "number" ? String(raw.code).trim() : "";
+  if (!SUBMIT_ITEM_CODE_RE.test(code)) return { ok: false, error: "invalid_code" };
+
+  /* viewToken: 있으면 20~64자 URL-safe 만. 없으면 가장자리에서 만들어 넘기고 응답에도 그대로 담는다. */
+  let viewToken = "";
+  if (raw.viewToken != null && String(raw.viewToken).trim() !== "") {
+    const t = String(raw.viewToken).trim();
+    if (!SUBMIT_VIEW_TOKEN_RE.test(t)) return { ok: false, error: "invalid_view_token" };
+    viewToken = t;
+  } else {
+    viewToken = submitNewViewToken();
+  }
+
+  /* link: 있으면 https 당근 상품 주소만. 형식이 틀리면 거절, 빈 링크는 허용. */
+  let link = "";
+  if (raw.link != null && String(raw.link).trim() !== "") {
+    link = submitDaangnLink(raw.link);
+    if (!link) return { ok: false, error: "invalid_link" };
+  }
+
+  /* image: https 주소가 아니면 조용히 버린다(Apps Script url_ 도 같은 규칙). */
+  const image = submitHttpsUrl(raw.image, 500);
+
+  const tsNum = Number(raw.ts);
+  const ts = isFinite(tsNum) && tsNum > 0 ? Math.floor(tsNum) : Date.now();
+  const tipNum = Number(raw.tip);
+  const tip = isFinite(tipNum) && tipNum >= 0 && tipNum <= 100000 ? Math.floor(tipNum) : 0;
+
+  return {
+    ok: true,
+    item: {
+      id,
+      code,
+      ts,
+      createdAt: submitText(raw.createdAt, 30),
+      title: submitText(raw.title, 120) || "당근 상품 바로구매 요청",
+      price: submitText(raw.price, 30),
+      image,
+      link,
+      toRegion: submitText(raw.toRegion, 60),
+      tip,
+      fromRegion: submitText(raw.fromRegion, 60),
+      source: submitText(raw.source, 20) || "buyer",
+      viewToken
+    }
+  };
+}
+
+/* Apps Script /exec 로 { action:"add", item } 를 보낸다. 네트워크 오류·타임아웃·busy·server_error 는 한 번 더 시도.
+   응답 JSON 은 ok/duplicate/error 코드만 꺼내 로그에 남기고(토큰·제목 없음) 본문을 끝까지 읽는다. */
+async function forwardAddToSync(endpoint, item, options) {
+  const opts = options || {};
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : SUBMIT_FORWARD_TIMEOUT_MS;
+  const retryDelayMs = Number(opts.retryDelayMs) >= 0 ? Number(opts.retryDelayMs) : SUBMIT_FORWARD_RETRY_DELAY_MS;
+  const body = JSON.stringify({ action: "add", item });
+  let lastResult = "";
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let retryable = false;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body,
+        redirect: "follow",
+        signal: controller.signal
+      });
+      let summary = "non_json";
+      try {
+        const text = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(text);
+        } catch (_) {}
+        if (data && data.ok === true) summary = data.duplicate ? "duplicate_ok" : "ok";
+        else if (data && data.error) summary = String(data.error).slice(0, 40);
+      } catch (_) {
+        summary = "read_failed";
+      }
+      lastResult = summary;
+      console.log(JSON.stringify({ event: "submit_forward", attempt, status: res.status, result: summary }));
+      if (res.ok && (summary === "ok" || summary === "duplicate_ok")) return true;
+      /* 서버가 응답한 거절 중 일시적인 것만 한 번 더 시도한다. duplicate_code·full 등은 재시도해도 같다. */
+      retryable = summary === "busy" || summary === "server_error" || res.status >= 500;
+    } catch (err) {
+      const aborted = err && (err.name === "AbortError" || err.name === "TimeoutError");
+      lastResult = aborted ? "timeout" : "fetch_failed";
+      console.log(JSON.stringify({ event: "submit_forward", attempt, status: 0, result: lastResult }));
+      retryable = true;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!retryable || attempt >= 2) break;
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  }
+  console.log(JSON.stringify({ event: "submit_forward", result: "gave_up", last: String(lastResult).slice(0, 40) }));
+  return false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -779,6 +1048,14 @@ async function handlePushSend(request, env) {
 }
 
 /* 로컬 단위 테스트용 내부 함수 노출(Worker 핸들러 동작에는 영향 없음) */
+export const __submitTest = {
+  validateSubmitItem,
+  resolveSyncEndpoint,
+  submitNewViewToken,
+  forwardAddToSync,
+  DEFAULT_SYNC_ENDPOINT
+};
+
 export const __pushTest = {
   encryptWebPush,
   createVapidAuthorization,

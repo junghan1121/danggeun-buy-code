@@ -673,9 +673,19 @@
     /* v28: Google OAuth 웹 클라이언트 ID — 공개 식별자(비밀 값 아님). 승인된 JavaScript 원본: https://junghan1121.github.io */
     googleClientId: "106350668822-v5vn1rff9cbed27f2rh0df5p8uab8pmi.apps.googleusercontent.com",
     enabled: true,
-    timeoutMs: 9000
+    timeoutMs: 9000,
+    /* v45: 빠른 접수 — Cloudflare Worker POST /submit. 검증 뒤 202 { ok:true, queued:true } 로 바로 응답하고
+       구글 시트 쓰기·알림은 ctx.waitUntil 로 이어 간다. 실패(3초 타임아웃·네트워크·CORS·4xx/5xx)하면 아래 endpoint 로 직접 폴백. */
+    workerSubmitEndpoint: "https://danggeun-meta-proxy.faction-ami.workers.dev/submit",
+    workerTimeoutMs: 3000,
+    /* v45: queued 접수 확인 시점(ms) — 이 두 번 모두 not_found 면 시트에 안 들어간 것으로 보고 직접 경로로 재전송한다. */
+    queuedConfirmDelaysMs: [4000, 10000]
   };
   const PENDING_DEL_PREFIX = "dgr_pend_del_";
+  /* v45: 페이지가 다시 열렸을 때 flushPending 이 직접 재전송을 판단하는 최소 경과 시간. */
+  const QUEUED_FLUSH_CHECK_MS = 8000;
+  /* v45: 지금 confirmQueuedAdd 가 확인 중인 요청 id — flushPending 과 동시에 재전송하지 않게. */
+  const queuedConfirmInFlight = new Set();
 
   /* ---------- v32: 조회 링크 전용 토큰(viewToken) · 실시간 단건 상태 조회(status_one) ----------
      - viewToken은 서버 시트 Q열에 저장되는 20자 이상 추측 불가 토큰. 4자리 구매코드로는 조회할 수 없다.
@@ -942,6 +952,91 @@
     return second && second.ok ? second : first;
   }
 
+  /* v45: Worker POST /submit — { action:"add", item } 를 보내고 202 { ok:true, queued:true, id, code, viewToken } 를 받는다.
+     타임아웃 3초 · 네트워크 오류 · CORS · HTTP 4xx/5xx · {ok:false} · 형식 오류면 null → 호출부가 기존 직접 경로로 폴백한다. */
+  async function submitViaWorker(payload) {
+    const endpoint = dgr_sync_config.workerSubmitEndpoint;
+    if (!dgr_sync_config.enabled || !endpoint) return null;
+    try {
+      const res = await syncFetchJson(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        redirect: "follow",
+        credentials: "omit",
+        timeoutMs: dgr_sync_config.workerTimeoutMs
+      });
+      if (!res || !res.ok) return null;
+      let data;
+      try { data = await res.json(); } catch { return null; }
+      if (!data || data.ok !== true || data.queued !== true) return null;
+      return {
+        ok: true,
+        queued: true,
+        id: String(data.id || ""),
+        code: String(data.code || ""),
+        viewToken: isValidViewToken(data.viewToken)
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /* v45: add 한 건 전송 — Worker 우선(direct=false), 실패하거나 직접 모드(direct=true)면 기존 Apps Script /exec POST. */
+  async function submitAddPayload(payload, direct) {
+    if (!direct) {
+      const queued = await submitViaWorker(payload);
+      if (queued && queued.ok) return queued;
+    }
+    return syncPost(payload);
+  }
+
+  function sleepMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+  }
+
+  /* v45: Worker 가 queued:true 로 받은 요청이 실제로 시트에 들어갔는지 잠시 뒤 status_one 으로 확인한다.
+     - 두 번 확인해도 not_found/invalid_token 이면(waitUntil 전달 실패·duplicate_code 등) 기존 직접 경로로 다시 보낸다.
+       Apps Script add_ 는 같은 id + 같은 viewToken 재전송을 중복 행 없이 성공(duplicate)으로 돌려주므로 먼저 들어갔어도 안전하다.
+     - 확인 응답 자체를 못 받으면 pendingSync 로 남겨 다음 flushPending 기회에 다시 보낸다. */
+  async function confirmQueuedAdd(id, onCodeChange) {
+    if (queuedConfirmInFlight.has(id)) return { ok: false, error: "in_flight" };
+    queuedConfirmInFlight.add(id);
+    try {
+      const delays = Array.isArray(dgr_sync_config.queuedConfirmDelaysMs) ? dgr_sync_config.queuedConfirmDelaysMs : [4000, 10000];
+      let prev = 0;
+      let absent = 0;
+      for (const delay of delays) {
+        await sleepMs(delay - prev);
+        prev = delay;
+        const it = getItem(id);
+        if (!it || !it.queuedAt) return { ok: true, skipped: true };
+        const st = await fetchStatusOne(it.viewToken);
+        if (st && st.ok) {
+          const fresh = getItem(id) || it;
+          if (fresh.queuedAt) { delete fresh.queuedAt; saveItem(fresh); }
+          return { ok: true, confirmed: true };
+        }
+        if (st && (st.error === "not_found" || st.error === "invalid_token")) absent++;
+      }
+      const cur = getItem(id);
+      if (!cur) return { ok: false, error: "not_found" };
+      if (absent < delays.length) {
+        cur.pendingSync = true;
+        cur.pendingAction = "add";
+        saveItem(cur);
+        return { ok: false, error: "unconfirmed" };
+      }
+      delete cur.queuedAt;
+      cur.pendingSync = true;
+      cur.pendingAction = "add";
+      saveItem(cur);
+      return sendAdd(cur, onCodeChange, true);
+    } finally {
+      queuedConfirmInFlight.delete(id);
+    }
+  }
+
   /* v29: 다시 보내도 결과가 같은 거절(권한·지역·없는 요청) — 밀린 변경 표시를 지워 무한 재시도를 막는다. */
   const PERMANENT_ERRORS = ["forbidden_email", "forbidden_role", "forbidden_region", "invalid_item", "not_found"];
 
@@ -979,14 +1074,18 @@
 
   /* add 전송. duplicate_code면 새 코드로 바꿔 최대 MAX_CODE_REISSUE회까지 재전송한다.
      - 코드가 바뀌면 localStorage 항목도 새 코드로 저장한다.
-     - 재발급까지 모두 duplicate_code면 pendingSync를 내려 멈춘다(영구 헛돌기 방지) + 결과에 gaveUp:true. */
-  async function sendAdd(item, onCodeChange) {
+     - 재발급까지 모두 duplicate_code면 pendingSync를 내려 멈춘다(영구 헛돌기 방지) + 결과에 gaveUp:true.
+     v45: Worker /submit 우선(빠른 접수) → 실패하면 직접 Apps Script 경로로 폴백. 한 번 폴백하면 이 전송의 재시도도 직접 경로로 간다.
+     queued:true 로 성공하면 queuedAt 을 남기고 confirmQueuedAdd 로 실제 시트 반영을 뒤에서 확인한다. */
+  async function sendAdd(item, onCodeChange, direct) {
     const cur = item;
     const oldCode = String(cur.code == null ? "" : cur.code);
     const tried = new Set();
     if (oldCode) tried.add(oldCode);
     let reissued = 0;
-    let res = await syncPost({ action: "add", item: itemToPayload(cur) });
+    let useDirect = !!direct;
+    let res = await submitAddPayload({ action: "add", item: itemToPayload(cur) }, useDirect);
+    if (!useDirect && !(res && res.queued)) useDirect = true;
     while (res && !res.ok && res.error === "duplicate_code" && reissued < MAX_CODE_REISSUE) {
       const next = reissueCode(tried);
       tried.add(next);
@@ -995,7 +1094,7 @@
       cur.pendingAction = "add";
       saveItem(cur);
       reissued++;
-      res = await syncPost({ action: "add", item: itemToPayload(cur) });
+      res = await submitAddPayload({ action: "add", item: itemToPayload(cur) }, useDirect);
     }
     if (reissued > 0 && typeof onCodeChange === "function") {
       try { onCodeChange(cur.code, oldCode); } catch {}
@@ -1011,7 +1110,16 @@
       /* v32: 서버가 다른 viewToken을 내려주면(서버 생성·충돌 재발급) 그것으로 맞춘다. */
       const srvToken = isValidViewToken(out.viewToken);
       if (srvToken && cur.viewToken !== srvToken) cur.viewToken = srvToken;
-      saveItem(cur);
+      if (out.queued) {
+        /* v45: Worker 접수 직후 status_one 이 잠깐 not_found 를 줘도 삭제로 보지 않도록 queuedAt 을 남기고,
+           실제 시트 반영을 뒤에서 확인한다(안 됐으면 직접 경로로 재전송). */
+        cur.queuedAt = Date.now();
+        saveItem(cur);
+        confirmQueuedAdd(cur.id, onCodeChange).catch(() => {});
+      } else {
+        if (cur.queuedAt) delete cur.queuedAt;
+        saveItem(cur);
+      }
     } else if (out.error === "duplicate_code") {
       cur.pendingSync = false;
       cur.pendingAction = "";
@@ -1094,7 +1202,26 @@
       }
       if (!k.startsWith(PREFIX)) continue;
       const it = getItem(k.slice(PREFIX.length));
-      if (!it || !it.pendingSync) continue;
+      if (!it) continue;
+      if (!it.pendingSync) {
+        /* v45: Worker 접수 확인(confirmQueuedAdd)이 끝나지 않은 채 페이지가 다시 열린 요청 —
+           시트에 아직 없고 접수한 지 충분히 지났으면 직접 경로로 다시 보낸다(같은 id 는 add_ 가 중복 행 없이 성공). */
+        if (it.queuedAt && !queuedConfirmInFlight.has(it.id) && Date.now() - Number(it.queuedAt) >= QUEUED_FLUSH_CHECK_MS) {
+          const st = await fetchStatusOne(it.viewToken);
+          if (st && st.ok) {
+            delete it.queuedAt;
+            saveItem(it);
+          } else if (st && (st.error === "not_found" || st.error === "invalid_token")) {
+            delete it.queuedAt;
+            it.pendingSync = true;
+            it.pendingAction = "add";
+            saveItem(it);
+            const res = await sendAdd(it, null, true);
+            if (res && res.ok) done++;
+          }
+        }
+        continue;
+      }
       if (it.pendingAction === "add") {
         const res = await sendAdd(it, null);
         if (res && res.ok) done++;
