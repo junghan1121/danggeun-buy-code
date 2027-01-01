@@ -22,7 +22,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 | 경로 | 역할 |
 | --- | --- |
 | `index.html` | 구매자 페이지 (단일 파일, 인라인 CSS/JS) — 최신 `v58` (v58: Worker 빠른 접수 직후 `?t=` 조회가 잠깐 `not_found` 를 주면 삭제 안내 대신 `확인 중` + 3.2초 뒤 재확인 — 이 브라우저 요청의 `queuedAt` 30초 이내만 유예, v57: `내 요청` 카드를 관리자 보드 `전체 요청` 카드 톤으로 통일 — 상단 줄 구매코드 pill·접수 시각·상태 pill, 중단 줄 썸네일 60×60·상품명 15px/600 2줄·`가격 · 판매 지역` 13px 메타·`열기 ↗`(담당자 정보는 구매자 응답에 없어 미표시), v56: 상품 미리보기 카드를 관리자 보드 `전체 요청`·helper `v53` 카드 톤으로 통일 — 썸네일 60×60·상품명 15px/600 2줄·`가격 · 판매 지역` 한 줄 13px 메타·`수정` 버튼 유지, v55: 등록 완료 화면 상단 알림 유도 한 줄 배너 `🔔 바로구매 열리면 알려드릴까요? [알림 켜기]` — 이미 알림이 켜진 기기·미지원 브라우저에선 숨김, v54: 푸터 `고객 문의` 제거·발급 배너 구매코드 3군데 탭 시 인사 멘트 복사·`당근 열기` 시 인사 멘트 복사 후 이동, v53: 구매자 오픈카톡 링크 제거 — `?t=` 조회 카드 `카톡 문의` → 해피톡 `채팅 문의`·구매코드 자동 전송, v52: 등록 완료 화면 `채팅 문의`·구매코드 자동 전송, v51: 해피톡 채팅 SDK, v50: 구매자 결과 웹 푸시) |
-| `helper.html` | 대리인/관리자 보드 (단일 파일) — 최신 `v54` (v54: 보드가 보이고 로그인된 동안 20초마다 조용히 자동 갱신 — `syncBusy` 잠금·숨김 시 일시정지·10초 스로틀과 중복 없음, 바뀐 게 없으면 다시 그리지 않고 바뀌면 스크롤·펼친 멘트·포커스 보존, v52·v53: 요청 카드 상단을 당근 관리자 보드 `전체 요청` 카드와 같은 디자인·색·문구로 통일 — `표준 멘트 보기` 아래는 그대로). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
+| `helper.html` | 대리인/관리자 보드 (단일 파일) — 최신 `v55` (v55: `?k=` 전용 링크로 서버 확인을 마친 대리인에게만 `텔레그램 알림 연결` 슬림 링크 `#btn-tg-link`(t.me/daangnbaro_bot?start=<helperToken>) 표시 · v54: 보드가 보이고 로그인된 동안 20초마다 조용히 자동 갱신 — `syncBusy` 잠금·숨김 시 일시정지·10초 스로틀과 중복 없음, 바뀐 게 없으면 다시 그리지 않고 바뀌면 스크롤·펼친 멘트·포커스 보존, v52·v53: 요청 카드 상단을 당근 관리자 보드 `전체 요청` 카드와 같은 디자인·색·문구로 통일 — `표준 멘트 보기` 아래는 그대로). Google 로그인 또는 `?k=<helperToken>` 전용 링크, 관리자만 삭제·대리인 관리 |
 | `shared.js` | 두 페이지 공용 헬퍼 (`buildMent`, 테마 토글, 지역 태그, `dgr_sync_config`, `syncPull`/`pushAdd`/`pushStatus`/`pushDelete`, viewToken 유틸 등). `index.html`·`helper.html`에서 `shared.js?v=20270101-45`로 로드 |
 | `open.html` | v49 Android 당근 앱 직행 · v44 텔레그램 알림 브리지 — `멘트 복사 · 상품 열기` 버튼이 여는 페이지(표준 멘트 복사 후 당근 상품 이동 · `strictDaangnUrl` 화이트리스트). v49: Android UA는 `intent://<host><path><search>#Intent;scheme=https;package=com.towneers.www;S.browser_fallback_url=<encoded>;end`로 당근 앱을 바로 열고 앱이 없으면 fallback URL, iOS·PC는 `productUrl` 직접 이동. v48: 로드 즉시 `id`·`sig` 로 `mark_asking` 을 sendBeacon/keepalive 로 논블로킹 발사(waiting→asking 자동 · URL 에 `tg_secret` 없음) |
 | `preview.html` | 구매자/대리인 2분할 미리보기 |
@@ -30,10 +30,10 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 | `regions.json` | 전국 시/도 → 시/군/구 → 읍/면/동 선택 데이터 |
 | `assets/bunny-carrot-box.png` | 헤더 아이콘·파비콘 |
 | `manifest.json`, `sw.js` | 대리인 보드 PWA·웹 푸시 (캐시 없음). v50부터 구매자 결과 알림도 같은 push 핸들러로 표시(`?t=` 조회 링크 · https 당근 상품 URL만 열기) |
-| `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v48`(텔레그램 2줄 버튼 — 1행 `멘트 복사 · 상품 열기` | `대리인 보드 열기`, 2행 상태변경 버튼 · 관리자 담당 배정은 시트 regions 기준, 구매자 푸시 `구매자푸시` 탭 · v48 `open.html` 클릭 시 서명된 `mark_asking` 으로 waiting→asking 자동 전환 + 알림 메시지 `✓ 문의 중` 갱신), **배포 버전 27** (다음 배포 = 28) |
+| `sync/Code.gs`, `sync/README.md` | 구글 시트 + Apps Script 웹앱 백엔드 (시트 구조·API·권한 탭·배포 방법). 현재 소스 `v49`(v49: 텔레그램 `/start <helperToken>` 딥링크 자동 연결 — `allowed_updates` 에 `message` 추가 · `handleTelegramMessage_` · `권한` J열 `telegramChatId` 자동 생성/기록 · 텔레그램 2줄 버튼 — 1행 `멘트 복사 · 상품 열기` | `대리인 보드 열기`, 2행 상태변경 버튼 · 관리자 담당 배정은 시트 regions 기준, 구매자 푸시 `구매자푸시` 탭 · v48 `open.html` 클릭 시 서명된 `mark_asking` 으로 waiting→asking 자동 전환 + 알림 메시지 `✓ 문의 중` 갱신), **배포 버전 27** (다음 배포 = 28) |
 | `worker/index.js`, `worker/README.md` | Cloudflare Worker: 당근 상품 메타 프록시 + 웹 푸시 발송 (`POST /push/send`) + 구매자 빠른 접수 (`POST /submit` — `add` 검증 뒤 202 `queued` 즉시 응답, Apps Script `/exec` 전달은 `ctx.waitUntil` · 테스트용 내부 함수 `__submitTest`) |
 | `README.md` | 파일별 버전 이력·동작 설명 (변경 시 갱신) |
-| `tests/telegram-button.test.mjs` | v44·v45·v46 텔레그램 알림·상태변경 콜백 + v47 관리자 담당 배정 + v48 `open.html` 자동 문의 중 전환(`mark_asking` 서명 검증·waiting→asking·다른 상태 무시) + v49 `open.html` Android `intent://` · v54 `helper.html` 20초 자동 갱신 단위 테스트 (`node --test tests/telegram-button.test.mjs`, 41개) |
+| `tests/telegram-button.test.mjs` | v44·v45·v46 텔레그램 알림·상태변경 콜백 + v47 관리자 담당 배정 + v48 `open.html` 자동 문의 중 전환(`mark_asking` 서명 검증·waiting→asking·다른 상태 무시) + v49 `open.html` Android `intent://` · v49 텔레그램 `/start <helperToken>` 딥링크 자동 연결 · v54 `helper.html` 20초 자동 갱신 단위 테스트 (`node --test tests/telegram-button.test.mjs`, 49개) |
 | `tests/worker-submit.test.mjs` | v45 Worker `POST /submit` 검증·CORS·`ctx.waitUntil` 전달·재시도/로그 마스킹 + `shared.js` Worker 우선 전송·직접 폴백·queued 확인/재전송·`index.html` 유예 (`node --test tests/worker-submit.test.mjs`, 13개) |
 
 > 관리자 미니앱(`mini-apps/danggeun-admin`)은 **이 저장소에 없습니다**. 피클(Pickle) 미니앱 쪽에서 별도로 관리하며 Apps Script `adminKey`로 인증합니다. 이 저장소 작업에서 찾지 마세요.
@@ -78,7 +78,7 @@ Google Antigravity(모바일 포함)를 비롯한 모든 AI 에이전트가 이 
 
 ## 버전 표기(v##)와 README 규칙
 
-- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v58, `helper.html` v52, `shared.js` v45, `open.html` v48, `Code.gs` v48·배포 버전 27(다음 배포 28)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v57`)를 쓰고, 바뀐 줄에 `/* v57: ... */` 주석을 남깁니다.
+- 버전은 **파일별 `v##`** 입니다(현재 `index.html` v58, `helper.html` v55, `shared.js` v45, `open.html` v49, `Code.gs` v49·배포 버전 27(다음 배포 28)). 구매자 페이지를 바꾸면 `index.html`의 다음 번호(예: `v57`)를 쓰고, 바뀐 줄에 `/* v57: ... */` 주석을 남깁니다.
 - `README.md`의 `### 페이지 구성` 아래 해당 파일 항목 **맨 위에** 새 버전 요약 한 줄을 추가합니다. 기존 버전 기록은 지우지 않습니다.
 - `shared.js`를 바꾸면 `index.html`·`helper.html`·`open.html`의 캐시버스터 `shared.js?v=...`를 갱신합니다(현재 `shared.js?v=20270101-45`).
 - `sync/Code.gs`를 바꾸면 `sync/README.md`의 소스 버전·배포 버전 표기도 함께 맞추되, 실제 배포는 사용자가 Apps Script 편집기에서 새 버전을 만들어야 합니다.

@@ -302,6 +302,7 @@ function makeSheet(name, data) {
           return out;
         },
         setValue(v) { ensure(row, col)[col - 1] = v; return this; },
+        setNumberFormat() { return this; },
         setValues(vals) {
           for (let i = 0; i < vals.length; i++) {
             for (let j = 0; j < vals[i].length; j++) ensure(row + i, col + j)[col + j - 1] = vals[i][j];
@@ -560,7 +561,7 @@ test("doPost: callback_query 가 없는 기존 /exec API 요청은 그대로 동
   assert.equal(unknown.error, "unknown_action");
 });
 
-test("setTelegramWebhook_: 시크릿 자동 생성 → setWebhook(url?tg_secret · callback_query)", () => {
+test("setTelegramWebhook_: 시크릿 자동 생성 → setWebhook(url?tg_secret · callback_query + message)", () => {
   resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
   const out = gasCtx.setTelegramWebhook_("https://script.google.com/macros/s/AKfycbTESTDEPLOY01/exec");
   assert.equal(out, "telegram_webhook_set");
@@ -570,7 +571,8 @@ test("setTelegramWebhook_: 시크릿 자동 생성 → setWebhook(url?tg_secret 
   assert.equal(hooks.length, 1);
   const p = hooks[0].payload;
   assert.equal(p.url, "https://script.google.com/macros/s/AKfycbTESTDEPLOY01/exec?tg_secret=" + encodeURIComponent(secret));
-  assert.deepEqual(p.allowed_updates, ["callback_query"]);
+  /* v49: /start 딥링크 메시지도 받도록 message 를 함께 구독한다. */
+  assert.deepEqual(p.allowed_updates, ["callback_query", "message"]);
   assert.equal(p.drop_pending_updates, true);
   assert.ok(!out.includes(secret), "secret must not be returned");
   /* 생성된 시크릿으로 콜백이 통과한다 */
@@ -1069,4 +1071,230 @@ test("v54 helper.html: 백그라운드 갱신은 조용히 돌고, 바뀐 게 �
   assert.ok(helperHtml.includes("prevDetailsOpen.set(cardEl.dataset.id, d.open);"));
   assert.ok(helperHtml.includes("const detailsOpen = (preserve && prevDetailsOpen && prevDetailsOpen.has(item.id)) ? prevDetailsOpen.get(item.id) : mentOpenByDefault;"));
   assert.ok(helperHtml.includes("el.focus({ preventScroll: true });"));
+});
+
+/* =====================================================================
+   v49: 텔레그램 /start <helperToken> 딥링크 자동 연결 — 대리인 개인 chat_id 를 `권한` telegramChatId 열에 기록
+   v55: helper.html ?k= 전용 링크 모드의 `텔레그램 알림 연결` 버튼(t.me/daangnbaro_bot?start=<토큰>)
+   ===================================================================== */
+const TG_HELPER_TOKEN = "H".repeat(40);
+const TG_HELPER_CHAT = "8800112233";
+const TG_FAIL_TEXT = "연결 코드를 확인하지 못했어요. 관리자에게 받은 전용 링크로 다시 시도해 주세요.";
+
+function msgUpdate(text, over = {}) {
+  const msg = Object.assign({
+    message_id: 77,
+    from: { id: Number(TG_HELPER_CHAT), is_bot: false, first_name: "홍길동" },
+    chat: { id: Number(TG_HELPER_CHAT), type: "private" },
+    date: 1798105600,
+    text
+  }, over);
+  return { update_id: 2001, message: msg };
+}
+function permSnapshot() { return JSON.stringify(gasState.sheets["권한"].data); }
+
+test("v49 parseTelegramStartCommand_: /start 명령에서만 페이로드를 꺼낸다 (형식 오류는 빈 문자열 · 그 밖은 null)", () => {
+  const tok = TG_HELPER_TOKEN;
+  assert.equal(gasCtx.parseTelegramStartCommand_("/start " + tok), tok);
+  assert.equal(gasCtx.parseTelegramStartCommand_("/start@daangnbaro_bot " + tok), tok);
+  assert.equal(gasCtx.parseTelegramStartCommand_("  /start   " + tok + "  "), tok);
+  assert.equal(gasCtx.parseTelegramStartCommand_("/start abcd_1234-EFGH_5678ijkl_9012"), "abcd_1234-EFGH_5678ijkl_9012");
+  /* /start 명령이지만 페이로드가 없거나 형식(24~64자 영문·숫자·-·_)이 아니면 '' → 일반 실패 안내 */
+  for (const bad of ["/start", "/start@daangnbaro_bot", "/start abc", "/start " + "H".repeat(23),
+    "/start " + "H".repeat(65), "/start " + tok + " extra", "/start 한글토큰".repeat(3), "/start " + "H".repeat(30) + "!"]) {
+    assert.equal(gasCtx.parseTelegramStartCommand_(bad), "", "must be empty for: " + bad);
+  }
+  /* /start 가 아닌 일반 대화·다른 명령은 null → 조용히 무시 (봇이 대답하지 않는다) */
+  for (const other of ["", "안녕하세요", "/help", "start " + tok, "/startx " + tok, " /start".slice(1) + "!"]) {
+    assert.equal(gasCtx.parseTelegramStartCommand_(other), null, "must be null for: " + other);
+  }
+});
+
+test("v49 buildTelegramStartConfirmText_: 이름·담당 권역을 HTML 이스케이프해 확인 문구를 만든다", () => {
+  assert.equal(gasCtx.buildTelegramStartConfirmText_("홍길동", ["대구 북구"]),
+    "✅ 홍길동님, 당근 바로구매 알림이 연결됐어요!\n담당 권역(대구 북구) 요청이 오면 여기로 바로 보내 드릴게요.");
+  assert.equal(gasCtx.buildTelegramStartConfirmText_("홍길동", ["대구 서구", "경북 경주시"]),
+    "✅ 홍길동님, 당근 바로구매 알림이 연결됐어요!\n담당 권역(대구 서구, 경북 경주시) 요청이 오면 여기로 바로 보내 드릴게요.");
+  assert.ok(gasCtx.buildTelegramStartConfirmText_("홍길동", ["*"]).includes("담당 권역(전체 지역)"));
+  assert.ok(gasCtx.buildTelegramStartConfirmText_("홍길동", []).includes("담당 권역(미설정)"));
+  const evil = gasCtx.buildTelegramStartConfirmText_("<b>홍</b> & 길동", ["<i>대구</i>"]);
+  assert.ok(evil.startsWith("✅ &lt;b&gt;홍&lt;/b&gt; &amp; 길동님,"));
+  assert.ok(evil.includes("담당 권역(&lt;i&gt;대구&lt;/i&gt;)"));
+  assert.ok(!evil.includes("<b>") && !evil.includes("<i>"));
+});
+
+test("v49 doPost message: 웹훅 시크릿이 없거나 틀리면 unauthorized — 무응답 · 시트 무변경", () => {
+  for (const query of [{}, { tg_secret: "wrong-secret-wrong-secret" }, { tg_secret: WEBHOOK_SECRET.slice(0, 12) }]) {
+    resetEnv();
+    const before = permSnapshot();
+    const res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN), query));
+    assert.equal(res.ok, false);
+    assert.equal(res.error, "unauthorized");
+    assert.equal(gasState.calls.length, 0, "no outbound calls for query=" + JSON.stringify(query));
+    assert.equal(permSnapshot(), before);
+  }
+  /* TELEGRAM_WEBHOOK_SECRET 속성이 비어 있으면 같은 값이어도 전부 거절(잠금 실패 = 안전) */
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  const before = permSnapshot();
+  const res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN), { tg_secret: WEBHOOK_SECRET }));
+  assert.equal(res.error, "unauthorized");
+  assert.equal(gasState.calls.length, 0);
+  assert.equal(permSnapshot(), before);
+});
+
+test("v49 doPost message: 그룹 채팅 · /start 가 아닌 텍스트는 조용히 무시한다 (무응답 · 시트 무변경)", () => {
+  const cases = [
+    msgUpdate("/start " + TG_HELPER_TOKEN, { chat: { id: -1001234567890, type: "supergroup" }, from: { id: 8800112233, is_bot: false } }),
+    msgUpdate("/start " + TG_HELPER_TOKEN, { chat: { id: -1001234567890, type: "group" } }),
+    msgUpdate("/start " + TG_HELPER_TOKEN, { chat: { id: 8800112233, type: "channel" } }),
+    msgUpdate("안녕하세요"),
+    msgUpdate("/help"),
+    msgUpdate("start " + TG_HELPER_TOKEN),
+    msgUpdate("")
+  ];
+  for (const upd of cases) {
+    resetEnv();
+    const before = permSnapshot();
+    const res = outJson(postUpdate(upd));
+    assert.deepEqual(res, { ok: true, ignored: true }, "ignored: " + JSON.stringify(upd.message));
+    assert.equal(gasState.calls.length, 0, "no outbound calls for: " + JSON.stringify(upd.message));
+    assert.equal(permSnapshot(), before);
+  }
+});
+
+test("v49 doPost message: 올바른 /start <helperToken> → 활성 helper 행 telegramChatId 열에 chat_id 기록 + 확인 메시지", () => {
+  resetEnv();
+  const res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN)));
+  assert.equal(res.ok, true);
+  assert.equal(res.linked, true);
+  /* 권한 시트: 머리글이 없던 telegramChatId(J열)를 자동 생성하고 그 행에만 chat.id 를 쓴다 */
+  const perm = gasState.sheets["권한"].data;
+  assert.equal(perm[0][9], "telegramChatId");
+  assert.equal(String(perm[1][9]), TG_HELPER_CHAT);
+  assert.equal(perm[1][8], TG_HELPER_TOKEN, "기존 helperToken 은 그대로");
+  assert.equal(perm[1][0], "helper@example.com");
+  assert.equal(perm[1][4], "1");
+  /* 확인 메시지 1통 — 이름·담당 권역 포함, 토큰·chat id 비노출 */
+  const sends = apiCalls("sendMessage");
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].payload.chat_id, TG_HELPER_CHAT);
+  assert.equal(sends[0].payload.parse_mode, "HTML");
+  assert.equal(sends[0].payload.text,
+    "✅ 홍길동님, 당근 바로구매 알림이 연결됐어요!\n담당 권역(대구 북구) 요청이 오면 여기로 바로 보내 드릴게요.");
+  assert.ok(!sends[0].payload.text.includes(TG_HELPER_TOKEN));
+  assert.ok(!JSON.stringify(res).includes(TG_HELPER_TOKEN));
+  assert.ok(!JSON.stringify(res).includes(TG_HELPER_CHAT));
+  /* 이제 readPermissionRows_·telegramTargets_ 가 그 chat id 를 읽어 1:1 대상을 함께 돌려준다 */
+  assert.equal(gasCtx.readPermissionRows_()[0][8], TG_HELPER_CHAT);
+  const targets = gasCtx.telegramTargets_("대구 북구");
+  assert.equal(targets.length, 2);
+  assert.equal(targets[1].chatId, TG_HELPER_CHAT);
+  assert.equal(targets[1].direct, true);
+  assert.equal(targets[1].helperToken, TG_HELPER_TOKEN);
+  /* 이미 telegramChatId 열이 있는 시트에서는 그 열을 쓰고 J열에 새 머리글을 만들지 않는다 */
+  setPermRows([helperRow()]);
+  const head = PERM_HEAD.slice();
+  head[7] = "telegramChatId"; /* H열에 이미 존재하는 경우(위치 고정 가정 금지) */
+  gasState.sheets["권한"] = makeSheet("권한", [head, ["helper@example.com", "helper", "홍길동", "대구 북구", "1", "", "8", "", TG_HELPER_TOKEN]]);
+  gasState.order = ["시트1", "구매자푸시", "권한"];
+  const r2 = outJson(postUpdate(msgUpdate("/start@daangnbaro_bot " + TG_HELPER_TOKEN)));
+  assert.equal(r2.linked, true);
+  const perm2 = gasState.sheets["권한"].data;
+  assert.equal(String(perm2[1][7]), TG_HELPER_CHAT, "머리글로 찾은 H열에 기록");
+  assert.equal(perm2[0][9], undefined, "J열에는 새 머리글을 만들지 않는다");
+});
+
+test("v49 doPost message: 없는·폐기·비활성 토큰, admin 행 토큰, 형식 오류는 모두 같은 일반 실패 안내만 (시트 무변경)", () => {
+  /* ① 없는 토큰 */
+  resetEnv();
+  let before = permSnapshot();
+  let res = outJson(postUpdate(msgUpdate("/start " + "X".repeat(40))));
+  assert.deepEqual(res, { ok: true, linked: false });
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage").length, 1);
+  assert.equal(apiCalls("sendMessage")[0].payload.text, TG_FAIL_TEXT);
+  assert.ok(!apiCalls("sendMessage")[0].payload.text.includes("홍길동"));
+
+  /* ② 비활성(active=0) */
+  resetEnv();
+  gasState.sheets["권한"].data[1][4] = "0";
+  before = permSnapshot();
+  res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN)));
+  assert.deepEqual(res, { ok: true, linked: false });
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage")[0].payload.text, TG_FAIL_TEXT);
+
+  /* ③ 폐기(토큰 지움) */
+  resetEnv();
+  gasState.sheets["권한"].data[1][8] = "";
+  before = permSnapshot();
+  res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN)));
+  assert.deepEqual(res, { ok: true, linked: false });
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage")[0].payload.text, TG_FAIL_TEXT);
+
+  /* ④ role=admin 행에 같은 토큰이 적혀 있어도 절대 연결하지 않는다 */
+  const adminWithToken = adminRow();
+  adminWithToken[8] = "A".repeat(40);
+  setPermRows([adminWithToken]);
+  before = permSnapshot();
+  res = outJson(postUpdate(msgUpdate("/start " + "A".repeat(40))));
+  assert.deepEqual(res, { ok: true, linked: false });
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage")[0].payload.text, TG_FAIL_TEXT);
+
+  /* ⑤ role=agent 행 토큰도 연결하지 않는다(활성 helper 행만) */
+  const agentWithToken = helperRow();
+  agentWithToken[1] = "agent";
+  setPermRows([agentWithToken]);
+  before = permSnapshot();
+  res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN)));
+  assert.deepEqual(res, { ok: true, linked: false });
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage")[0].payload.text, TG_FAIL_TEXT);
+
+  /* ⑥ /start 명령이지만 페이로드가 없거나 형식이 틀리면 일반 실패 안내 1통(무변경) */
+  resetEnv();
+  before = permSnapshot();
+  for (const text of ["/start", "/start abc", "/start " + "H".repeat(65)]) {
+    const r = outJson(postUpdate(msgUpdate(text)));
+    assert.deepEqual(r, { ok: true, linked: false }, text);
+  }
+  assert.equal(permSnapshot(), before);
+  assert.equal(apiCalls("sendMessage").length, 3);
+  for (const c of apiCalls("sendMessage")) assert.equal(c.payload.text, TG_FAIL_TEXT);
+});
+
+test("v49 doPost message: 대리인 chat_id 가 관리자 TELEGRAM_CHAT_ID 와 같으면 seen 중복 제거로 알림은 1통만 간다", () => {
+  resetEnv();
+  /* 관리자 개인 chat(7471144928)에서 같은 대리인 토큰을 연결한 경우 */
+  const res = outJson(postUpdate(msgUpdate("/start " + TG_HELPER_TOKEN, {
+    chat: { id: Number(ADMIN_CHAT), type: "private" },
+    from: { id: Number(ADMIN_CHAT), is_bot: false, first_name: "관리자" }
+  })));
+  assert.equal(res.linked, true);
+  assert.equal(String(gasState.sheets["권한"].data[1][9]), ADMIN_CHAT);
+  const targets = gasCtx.telegramTargets_("대구 북구");
+  assert.equal(targets.length, 1, "같은 chat id 는 한 번만");
+  assert.equal(targets[0].chatId, ADMIN_CHAT);
+  assert.equal(targets[0].direct, false, "먼저 등록된 관리자(공용) 대상이 유지된다");
+  gasState.calls = [];
+  gasCtx.notifyTelegram_(baseItem({ id: "req_1798105600002", toRegion: "대구 북구" }));
+  const sends = apiCalls("sendMessage");
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].payload.chat_id, ADMIN_CHAT);
+});
+
+test("v55 helper.html: ?k= 전용 링크 모드에서만 텔레그램 알림 연결 딥링크(t.me/daangnbaro_bot?start=)를 보여 준다", () => {
+  assert.ok(helperHtml.includes('class="tg-link-btn hidden" id="btn-tg-link"'));
+  assert.ok(helperHtml.includes("텔레그램 알림 연결"));
+  assert.ok(helperHtml.includes('target="_blank" rel="noopener noreferrer"'));
+  assert.ok(helperHtml.includes("const TG_BOT_USERNAME = \"daangnbaro_bot\";"));
+  assert.ok(helperHtml.includes("const TG_START_TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;"));
+  assert.ok(helperHtml.includes("const canLink = LINK_MODE && !!auth && TG_START_TOKEN_RE.test(LINK_TOKEN);"));
+  assert.ok(helperHtml.includes("tgLinkEl.href = \"https://t.me/\" + TG_BOT_USERNAME + \"?start=\" + LINK_TOKEN;"));
+  assert.ok(helperHtml.includes("tgLinkEl.classList.toggle(\"hidden\", !canLink);"));
+  /* 토큰은 주소창의 ?k= 값만 쓰고 저장소·다른 곳에 새로 남기지 않는다 · 봇 사용자명 외 비밀값 없음 */
+  assert.ok(!helperHtml.includes("tg_secret"));
+  assert.ok(!helperHtml.includes(TG_HELPER_TOKEN));
 });
