@@ -133,6 +133,23 @@
  *          확인 메시지(이름·담당 권역)를 보낸다. 일치하는 활성 행이 없으면 어느 토큰이 틀렸는지 밝히지 않고 일반 실패 안내만 보낸다.
  *        · 토큰·chat id 는 로그·응답·안내 문구에 남기지 않는다.
  *      - 배포 후 1회: 편집기에서 setTelegramWebhook_() 를 다시 실행해야 텔레그램이 message 업데이트를 보낸다.
+ * v50: 대리인 자동 신청(apply.html) — 손 안 댄 대리인 온보딩
+ *      - 공개 POST `{ action:"helper_apply", name, email, region1, region2?, hp_field }`.
+ *        필수는 활동명(1~20자)·이메일 형식·유효 지역 1곳 이상(시·도 + 시·군·구 정규화 · region2 는 선택이며 같은 지역이면 하나로 합침).
+ *        같은 이메일의 신청 대기/등록 중복 거절 + 허니팟 필드(hp_field) + 10분당 신청 수 제한(HELPER_APP_RATE_MAX) + LockService 직렬화.
+ *      - 새 시트 탭 `대리인신청`(appId | email | name | regions | status | createdAt | updatedAt)에
+ *        신청 기록(appId = app_<hex8>)을 남기고, `권한` 탭에 role=pending · active=FALSE 대기 행을 추가한다.
+ *        regions 는 쉼표 구분 두 곳까지(예: "대구 북구, 대구 중구") — 기존 matchesAgentRegions_ 가 그대로 매칭한다.
+ *        대기 행은 active=FALSE 이고 permissionRowToAuth_ 가 pending/rejected 행을 항상 비활성으로 보므로
+ *        로그인·전용 링크·담당 배정·푸시·텔레그램 대상 어디에도 잡히지 않는다.
+ *      - 관리자 개인 텔레그램(TELEGRAM_ADMIN_CHAT_ID, 비면 TELEGRAM_CHAT_ID)으로만 [새 대리인 신청] 알림을 보낸다(인라인 버튼
+ *        `✅ 승인` callback_data `h_ok:<appId>` / `❌ 거절` callback_data `h_no:<appId>`). 봇·관리자 chat id 가 없으면 조용히 스킵.
+ *      - 텔레그램 콜백 h_ok:/h_no: 는 handleTelegramCallback_ 의 웹훅 시크릿(tg_secret)·관리자 개인 chat id 검증을 통과한 요청만 처리한다.
+ *        · 승인: 권한 행을 role=helper · active=TRUE 로 바꾸고 40자 helperToken 을 발급(이미 유효한 토큰이 있으면 재사용)한 뒤
+ *          메시지를 `✅ 승인 완료`로 고치고, 관리자에게 전용 링크(helper.html?k=<helperToken>)가 든 전달용 메시지를 1통 보낸다.
+ *          두 번 눌러도 중복 행·토큰 재발급·전달용 메시지 재발송 없음(idempotent).
+ *        · 거절: 권한 행 role=rejected · active=FALSE, 신청 상태 rejected, 메시지에 `❌ 거절됨` 표시(승인된 신청은 거절하지 않음).
+ *      - 응답·apply.html 에 helperToken·관리자 비밀값을 절대 넣지 않는다(전용 링크는 관리자 텔레그램 메시지에만).
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -208,6 +225,20 @@ var TG_NOTICE_PROP_PREFIX = 'TG_NOTICE_';    /* 요청 id → 발송한 알림 �
 var TG_NOTICE_INDEX_PROP = 'TG_NOTICE_INDEX'; /* TG_NOTICE_* 키 목록(최근 TG_NOTICE_MAX_IDS 개만 보관) */
 var TG_NOTICE_MAX_IDS = 200;
 var TG_NOTICE_MAX_ENTRIES = 6;
+/* v50: 대리인 자동 신청(apply.html) — `대리인신청` 탭 · `권한` 대기 행 · 텔레그램 승인/거절 콜백 */
+var HELPER_APP_SHEET_NAME = '대리인신청';
+var HELPER_APP_HEADERS = ['appId', 'email', 'name', 'regions', 'status', 'createdAt', 'updatedAt'];
+var HELPER_APP_COL_STATUS = 5;   /* 대리인신청 E열 status */
+var HELPER_APP_COL_CREATED = 6;  /* 대리인신청 F열 createdAt */
+var HELPER_APP_COL_UPDATED = 7;  /* 대리인신청 G열 updatedAt */
+var HELPER_APP_STATUS_PENDING = 'pending';
+var HELPER_APP_STATUS_APPROVED = 'approved';
+var HELPER_APP_STATUS_REJECTED = 'rejected';
+var HELPER_APP_ID_RE = /^app_[a-f0-9]{8}$/;
+var HELPER_APP_MAX_ROWS = 1000;
+var HELPER_APP_RATE_WINDOW_MS = 10 * 60 * 1000;
+var HELPER_APP_RATE_MAX = 10;
+var HELPER_APPLY_EMAIL_RE = /^[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
 /* 스크립트 속성 읽기 — 비어 있으면 '' (이때는 해당 기능이 안전하게 거절된다). */
 function scriptProp_(key) {
@@ -637,7 +668,9 @@ function permissionRowToAuth_(email, row) {
   var regions = role === 'admin' ? ['*'] : parseRegionList_(row[3]);
   /* v37: 권한 탭에 radiusKm 열(머리글 이름으로 탐색)이 있으면 그 값, 없으면 기본 8km. */
   var radiusKm = normalizeRadiusKm_(row.length > PERM_HEADERS.length ? row[PERM_HEADERS.length] : '');
-  return { ok: true, email: normEmail_(email), role: role, name: name, regions: regions, active: isActiveFlag_(row[4]), radiusKm: radiusKm };
+  /* v50: 대리인 자동 신청의 대기(pending)·거절(rejected) 행은 active 값과 무관하게 비활성으로 본다(권한·배정 대상에서 항상 제외). */
+  var active = roleRaw !== 'pending' && roleRaw !== 'rejected' && isActiveFlag_(row[4]);
+  return { ok: true, email: normEmail_(email), role: role, name: name, regions: regions, active: active, radiusKm: radiusKm };
 }
 
 /* v29: (순수) 이메일 + 권한 행 + 부트스트랩 명단 → 권한 문맥.
@@ -682,7 +715,7 @@ function sheet_() {
   var sh = null;
   for (var i = 0; i < sheets.length; i++) {
     var nm = sheets[i].getName();
-    if (nm !== PERM_SHEET_NAME && nm !== PUSH_SHEET_NAME && nm !== BUYER_PUSH_SHEET_NAME) { sh = sheets[i]; break; }
+    if (nm !== PERM_SHEET_NAME && nm !== PUSH_SHEET_NAME && nm !== BUYER_PUSH_SHEET_NAME && nm !== HELPER_APP_SHEET_NAME) { sh = sheets[i]; break; }
   }
   if (!sh) sh = sheets[0];
   if (sh.getLastRow() === 0 || String(sh.getRange(1, 1).getValue()) !== 'id') {
@@ -1819,6 +1852,9 @@ function handleTelegramCallback_(e, update) {
   var chatId = String((msg.chat && msg.chat.id) != null ? msg.chat.id : '').trim();
   var fromId = String((cq.from && cq.from.id) != null ? cq.from.id : '').trim();
   if (!isTelegramAdminChat_(chatId) || !isTelegramAdminChat_(fromId)) return json_({ ok: false, error: 'forbidden_chat' });
+  /* v50: 대리인 신청 승인/거절 버튼(h_ok: / h_no:) — 웹훅 시크릿 + 관리자 개인 chat_id 검증을 통과한 요청만 여기까지 온다. */
+  var applyCb = parseHelperApplyCallback_(cq.data);
+  if (applyCb) return handleHelperApplyDecision_(cq, chatId, applyCb);
   var parsed = parseTelegramCallback_(cq.data);
   if (!parsed) {
     answerTelegramCallback_(cq.id, '알 수 없는 버튼이에요');
@@ -1954,6 +1990,425 @@ function handleTelegramMessage_(e, update) {
   }
   sendTelegramMessage_(chatId, { text: replyText });
   return json_(linked ? { ok: true, linked: true } : { ok: true, linked: false });
+}
+
+/* =====================================================================
+   v50: 대리인 자동 신청(apply.html) — helper_apply · 관리자 텔레그램 승인/거절
+   - apply.html 이 공개 POST { action:'helper_apply', name, email, region1, region2?, hp_field } 를 보낸다.
+     필수는 활동명·이메일·유효 지역 1곳 이상. 동네 2(region2)는 선택이며 같은 지역이면 하나로 합친다.
+   - 검증을 통과하면 `대리인신청` 탭에 신청 기록(appId = app_<hex8>)을 남기고, `권한` 탭에 role='pending' · active=FALSE 대기 행을 추가한다.
+     대기 행은 active=FALSE 이고 permissionRowToAuth_ 가 pending/rejected 행을 항상 비활성으로 보므로 로그인·전용 링크·담당 배정·
+     푸시·텔레그램 대상 어디에도 잡히지 않는다.
+   - 관리자 개인 텔레그램으로만 [새 대리인 신청] 알림을 보낸다(버튼 ✅ 승인 h_ok:<appId> / ❌ 거절 h_no:<appId>).
+   - 승인: 권한 행 role='helper' · active=TRUE · 40자 helperToken(이미 유효한 토큰이 있으면 재사용) + 관리자에게 전용 링크가 든 전달용 메시지 1통.
+     두 번 눌러도 중복 행·토큰 재발급·전달용 메시지 재발송 없음. 거절: role='rejected' · active=FALSE.
+   - helperToken·관리자 비밀값은 응답·apply.html 에 절대 넣지 않는다(전용 링크는 관리자 텔레그램 메시지에만).
+   ===================================================================== */
+
+/* v50: (순수) 신청 이메일 기본 형식 검증 — 소문자로 정규화한 값을 넣는다. 형식이 아니면 ''. */
+function validApplyEmail_(v) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s || s.length > 254 || s.indexOf('..') >= 0) return '';
+  return HELPER_APPLY_EMAIL_RE.test(s) ? s : '';
+}
+
+/* v50: 시/도 이름 긴 것부터 — 붙여 쓴 입력("대구광역시북구")의 앞부분을 찾을 때 쓴다. */
+var APPLY_SIDO_NAMES_ = (function () {
+  var keys = [];
+  for (var k in SIDO_CANON_) {
+    if (Object.prototype.hasOwnProperty.call(SIDO_CANON_, k)) keys.push(k);
+  }
+  keys.sort(function (a, b) { return b.length - a.length; });
+  return keys;
+})();
+
+/* v50: (순수) 신청 지역 정규화 — 시/도 약칭 + 시/군/구(+동) 형식으로 맞춘다.
+   - 구분자(> / | · ,)와 붙여 쓴 시/도를 정리한다. 예) "대구광역시 > 북구 산격동" → "대구 북구 산격동"
+   - 시/도를 알 수 없거나 시·도만 있고 시/군/구가 없으면 '' (너무 넓은 지역은 받지 않는다 · 세종은 예외). */
+function normalizeApplyRegion_(raw) {
+  var s = text_(raw, 60);
+  if (!s) return '';
+  var norm = normRegionText_(s);
+  if (!norm) return '';
+  var tokens = norm.split(' ');
+  var first = tokens[0];
+  var sido = '';
+  var rest = tokens.slice(1);
+  if (Object.prototype.hasOwnProperty.call(SIDO_CANON_, first)) {
+    sido = SIDO_CANON_[first];
+  } else {
+    for (var p = 0; p < APPLY_SIDO_NAMES_.length; p++) {
+      var nm = APPLY_SIDO_NAMES_[p];
+      if (first.length > nm.length && first.indexOf(nm) === 0) {
+        sido = SIDO_CANON_[nm];
+        rest = [first.slice(nm.length)].concat(rest);
+        break;
+      }
+    }
+  }
+  if (!sido) return '';
+  if (sido === '세종') return '세종';
+  if (!rest.length) return '';
+  var hasSgg = false;
+  for (var i = 0; i < rest.length; i++) {
+    if (rest[i].length >= 2 && /[구군시]$/.test(rest[i])) { hasSgg = true; break; }
+  }
+  if (!hasSgg) return '';
+  return sido + ' ' + rest.slice(0, 4).join(' ');
+}
+
+/* v50: (순수) 신청 지역 목록(동네 1~2곳) 정규화 — 쉼표로 이은 두 곳까지 중복 없이 돌려준다.
+   - 필수: region1(또는 예전 이름 region · regions 목록의 첫 항목). 없거나 형식이 틀리면 [].
+   - 선택: region2(또는 regions 목록의 둘째 항목). 비었으면 무시하고, 값이 있는데 형식이 틀리면 [] (거절).
+   - 두 곳이 같은 지역이면 하나만 남긴다. 예) { region1:'대구광역시 북구', region2:'대구 중구' } → ['대구 북구','대구 중구'] */
+function normalizeApplyRegions_(src) {
+  var s = (src && typeof src === 'object') ? src : {};
+  var firstRaw = String(s.region1 == null ? '' : s.region1).trim() || String(s.region == null ? '' : s.region).trim();
+  var secondRaw = String(s.region2 == null ? '' : s.region2).trim();
+  if (!firstRaw && s.regions != null) {
+    if (Object.prototype.toString.call(s.regions) === '[object Array]') {
+      firstRaw = String(s.regions.length ? s.regions[0] : '').trim();
+      if (!secondRaw) secondRaw = String(s.regions.length > 1 ? s.regions[1] : '').trim();
+    } else {
+      var parts = String(s.regions == null ? '' : s.regions).split(/[,;\n\r]+/);
+      firstRaw = parts.length ? String(parts[0]).trim() : '';
+      if (!secondRaw && parts.length > 1) secondRaw = parts.slice(1).join(' ').trim();
+    }
+  }
+  var r1 = normalizeApplyRegion_(firstRaw);
+  if (!r1) return [];
+  var out = [r1];
+  if (secondRaw) {
+    var r2 = normalizeApplyRegion_(secondRaw);
+    if (!r2) return [];
+    if (r2 !== r1) out.push(r2);
+  }
+  return out;
+}
+
+/* v50: (순수) 대리인 신청 승인/거절 버튼 callback_data 파싱 — `h_ok:<appId>` | `h_no:<appId>`. 형식이 다르면 null. */
+function parseHelperApplyCallback_(data) {
+  var s = String(data == null ? '' : data);
+  if (!s || utf8ByteLength_(s) > TELEGRAM_CALLBACK_DATA_MAX) return null;
+  var m = /^h_(ok|no):(app_[a-f0-9]{8})$/.exec(s);
+  if (!m) return null;
+  return { decision: m[1] === 'ok' ? 'approve' : 'reject', appId: m[2] };
+}
+
+/* v50: (순수) 관리자 텔레그램 [새 대리인 신청] 메시지 + 승인/거절 인라인 버튼.
+   최소 항목만 보여 준다: 활동명 · 이메일 · 지역(쉼표 구분 두 곳까지) · 상태. */
+function buildHelperApplyTelegramMessage_(app, status) {
+  var a = app || {};
+  var st = status === HELPER_APP_STATUS_APPROVED ? HELPER_APP_STATUS_APPROVED
+    : (status === HELPER_APP_STATUS_REJECTED ? HELPER_APP_STATUS_REJECTED : HELPER_APP_STATUS_PENDING);
+  var lines = [];
+  lines.push('<b>[새 대리인 신청]</b>');
+  lines.push('활동명: ' + escapeTelegramHtml_(text_(a.name, 20) || '이름 없음'));
+  lines.push('이메일: ' + escapeTelegramHtml_(String(a.email == null ? '' : a.email)));
+  lines.push('지역: ' + escapeTelegramHtml_(text_(a.regions, 120) || '미입력'));
+  if (st === HELPER_APP_STATUS_APPROVED) lines.push('상태: ✅ 승인 완료');
+  else if (st === HELPER_APP_STATUS_REJECTED) lines.push('상태: ❌ 거절됨');
+  else lines.push('상태: ⏳ 검토 대기');
+  var msg = { text: lines.join('\n') };
+  var appId = String(a.appId == null ? '' : a.appId);
+  if (st === HELPER_APP_STATUS_PENDING) {
+    var okData = 'h_ok:' + appId;
+    var noData = 'h_no:' + appId;
+    if (HELPER_APP_ID_RE.test(appId) && utf8ByteLength_(okData) <= TELEGRAM_CALLBACK_DATA_MAX && utf8ByteLength_(noData) <= TELEGRAM_CALLBACK_DATA_MAX) {
+      msg.reply_markup = { inline_keyboard: [[{ text: '✅ 승인', callback_data: okData }, { text: '❌ 거절', callback_data: noData }]] };
+    }
+  } else {
+    msg.reply_markup = { inline_keyboard: [] };
+  }
+  return msg;
+}
+
+/* v50: (순수) 승인 후 관리자가 대리인에게 그대로 전달할 전용 링크 메시지. 토큰이 형식에 맞지 않으면 null. */
+function buildHelperForwardMessage_(name, token) {
+  var tk = validHelperToken_(token);
+  if (!tk) return null;
+  var nm = escapeTelegramHtml_(text_(name, 20) || '대리인');
+  var link = HELPER_URL + '?k=' + encodeURIComponent(tk);
+  var text = [
+    '✅ ' + nm + '님 대리인 승인이 완료됐어요!',
+    '',
+    '아래 전용 링크를 그대로 복사해서 ' + nm + '님에게 보내 주세요.',
+    link,
+    '',
+    '대리인이 링크를 연 뒤 [텔레그램 알림 연결] 버튼을 누르면 새 요청 알림이 연결돼요.'
+  ].join('\n');
+  return { text: text };
+}
+
+/* v50: `대리인신청` 탭 — 없을 때만 만들고 헤더를 보장한다(기존 시트 구조는 건드리지 않는다). */
+function helperApplySheet_(createIfMissing) {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sh = ss.getSheetByName(HELPER_APP_SHEET_NAME);
+  if (!sh) {
+    if (!createIfMissing) return null;
+    sh = ss.insertSheet(HELPER_APP_SHEET_NAME);
+  }
+  var first = sh.getLastRow() >= 1 ? String(sh.getRange(1, 1).getValue()) : '';
+  if (first !== 'appId') {
+    if (sh.getMaxColumns() < HELPER_APP_HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), HELPER_APP_HEADERS.length - sh.getMaxColumns());
+    }
+    sh.getRange(1, 1, 1, HELPER_APP_HEADERS.length).setValues([HELPER_APP_HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/* 편집기에서 한 번 실행해 `대리인신청` 탭 생성을 점검·보장하는 수동 헬퍼. */
+function ensureHelperApplySheet() {
+  return helperApplySheet_(true).getName();
+}
+
+/* v50: 새 신청 ID — app_ + hex 8자(중복이면 최대 8회 다시 뽑는다). */
+function newHelperAppId_(taken) {
+  var used = taken || {};
+  for (var i = 0; i < 8; i++) {
+    var id = 'app_' + String(Utilities.getUuid()).replace(/-/g, '').toLowerCase().slice(0, 8);
+    if (HELPER_APP_ID_RE.test(id) && !used[id]) return id;
+  }
+  return '';
+}
+
+/* v50: 이미 쓰는 helperToken 과 겹치지 않는 새 40자 hex 토큰. 실패하면 ''. */
+function newUniqueHelperToken_(taken) {
+  var used = taken || [];
+  for (var k = 0; k < 5; k++) {
+    var t = newHelperToken_();
+    if (validHelperToken_(t) && used.indexOf(t) < 0) return t;
+  }
+  return '';
+}
+
+/* v50: 공개 action helper_apply 처리(doPost 가 락을 잡고 부른다). 결과 객체를 돌려준다. */
+function helperApply_(src) {
+  var s = (src && typeof src === 'object') ? src : {};
+  /* 허니팟 — 사람에게는 보이지 않는 칸. 채워져 있으면 아무것도 저장하지 않고 성공처럼 응답한다. */
+  if (String(s.hp_field == null ? '' : s.hp_field).trim()) return { ok: true, received: true };
+  var emailRaw = String(s.email == null ? '' : s.email).trim();
+  if (!emailRaw || emailRaw.length > 254) return { ok: false, error: 'invalid_email' };
+  var email = validApplyEmail_(normEmail_(emailRaw));
+  if (!email) return { ok: false, error: 'invalid_email' };
+  var name = text_(s.name, 20).replace(/^[=+\-@\s]+/, '').trim();
+  if (!name) return { ok: false, error: 'invalid_name' };
+  var regions = normalizeApplyRegions_(s);
+  if (!regions.length) return { ok: false, error: 'invalid_region' };
+  var region = regions.join(', ');
+
+  /* 같은 이메일이 이미 대리인·관리자·검토 대기 중이면 거절(거절된 신청만 다시 신청할 수 있다). */
+  var permRows = readPermissionRows_();
+  for (var i = 0; i < permRows.length; i++) {
+    if (normEmail_(plain_(permRows[i][0])) !== email) continue;
+    var role = String(permRows[i][1] == null ? '' : permRows[i][1]).trim().toLowerCase();
+    if (role === 'rejected') continue;
+    return { ok: false, error: 'duplicate_apply' };
+  }
+
+  var ash = helperApplySheet_(true);
+  var aLast = ash.getLastRow();
+  var apps = aLast >= 2 ? ash.getRange(2, 1, aLast - 1, HELPER_APP_HEADERS.length).getValues() : [];
+  var now = Date.now();
+  var recent = 0;
+  var taken = {};
+  for (var a = 0; a < apps.length; a++) {
+    taken[String(plain_(apps[a][0])).trim()] = true;
+    var st = String(plain_(apps[a][HELPER_APP_COL_STATUS - 1])).trim().toLowerCase();
+    if (normEmail_(plain_(apps[a][1])) === email && st === HELPER_APP_STATUS_PENDING) return { ok: false, error: 'duplicate_apply' };
+    if ((Number(plain_(apps[a][HELPER_APP_COL_CREATED - 1])) || 0) > now - HELPER_APP_RATE_WINDOW_MS) recent++;
+  }
+  if (apps.length >= HELPER_APP_MAX_ROWS) return { ok: false, error: 'full' };
+  if (recent >= HELPER_APP_RATE_MAX) return { ok: false, error: 'rate_limited' };
+  var appId = newHelperAppId_(taken);
+  if (!appId) return { ok: false, error: 'server_error' };
+
+  var iso = new Date(now).toISOString();
+  var app = { appId: appId, email: email, name: name, regions: region };
+  ash.appendRow([appId, email, name, region, HELPER_APP_STATUS_PENDING, now, now]);
+  /* `권한` 탭에는 안전한 대기 행만 — role=pending · active=FALSE (토큰 없음 · 로그인/배정/알림 대상 제외). */
+  var psh = permissionSheet_(true);
+  var pRow = psh.getLastRow() + 1;
+  psh.getRange(pRow, 1, 1, PERM_HEADERS.length).setValues([[email, HELPER_APP_STATUS_PENDING, name, region, false, iso]]);
+
+  notifyHelperApplyTelegram_(app);
+  return { ok: true, received: true };
+}
+
+/* v50: 관리자 개인 텔레그램으로만 [새 대리인 신청] 알림(설정 없으면 조용히 스킵 · 실패는 격리). */
+function notifyHelperApplyTelegram_(app) {
+  try {
+    if (!telegramBotToken_()) return 0;
+    var ids = telegramAdminChatIds_(scriptProp_(TELEGRAM_ADMIN_CHAT_ID_PROP), scriptProp_(TELEGRAM_CHAT_ID_PROP));
+    if (!ids.length) return 0;
+    var msg = buildHelperApplyTelegramMessage_(app, HELPER_APP_STATUS_PENDING);
+    if (!msg.reply_markup) return 0;
+    var sent = 0;
+    for (var i = 0; i < ids.length; i++) {
+      try {
+        var r = sendTelegramMessage_(ids[i], msg);
+        if (r && r.ok) sent++;
+      } catch (e1) {}
+    }
+    return sent;
+  } catch (e) {
+    try { console.error('helper_apply_telegram_failed: ' + String((e && e.message) || e)); } catch (e2) {}
+    return 0;
+  }
+}
+
+/* v50: 승인 — `권한` 행을 role=helper · active=TRUE 로 바꾸고 helperToken 을 보장한다.
+   - 우선순위: 활성 helper 행 > pending 행 > 그 밖의 행. 이미 활성 helper + 토큰이 있으면 아무것도 쓰지 않고 그 토큰을 돌려준다(idempotent).
+   - allowCreate=false 이면 새 행을 만들지 않는다(중복 승인 클릭 시 행 중복 방지).
+   - allowReactivate=false 이면 비활성 행을 다시 켜지 않는다(이미 승인된 버튼을 다시 눌러 관리자가 꺼 둔 대리인이 되살아나지 않게). */
+function activateHelperPermission_(app, allowCreate, allowReactivate) {
+  var email = normEmail_(app && app.email);
+  if (!email) return { token: '', generated: false, changed: false };
+  var sh = permissionSheet_(true);
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL, PERM_TELEGRAM_CHAT_ID_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var tokenCol = helperTokenColInHeader_(header);
+  if (!tokenCol) tokenCol = ensureHelperTokenHeader_(sh);
+  var maxCol = Math.max(lastCol, tokenCol);
+  var last = sh.getLastRow();
+  var values = last >= 2 ? sh.getRange(2, 1, last - 1, maxCol).getValues() : [];
+  var taken = [];
+  var pick = -1;
+  var pickRank = 0;
+  var pickRole = '';
+  var pickToken = '';
+  for (var i = 0; i < values.length; i++) {
+    var tk = validHelperToken_(plain_(values[i][tokenCol - 1]));
+    if (tk) taken.push(tk);
+    if (normEmail_(plain_(values[i][0])) !== email) continue;
+    var rRole = String(values[i][1] == null ? '' : values[i][1]).trim().toLowerCase();
+    var rank = rRole === 'helper' ? 3 : (rRole === HELPER_APP_STATUS_PENDING ? 2 : 1);
+    if (rank > pickRank) {
+      pick = i + 2;
+      pickRank = rank;
+      pickRole = rRole;
+      pickToken = tk;
+    }
+  }
+  var iso = new Date().toISOString();
+  if (pick > 0) {
+    var rowActive = isActiveFlag_(values[pick - 2][4]);
+    if (pickRole === 'helper' && rowActive && pickToken) return { token: pickToken, generated: false, changed: false };
+    if (allowReactivate === false) return { token: '', generated: false, changed: false };
+    var tok = pickToken || newUniqueHelperToken_(taken);
+    if (!tok) return { token: '', generated: false, changed: false };
+    sh.getRange(pick, 2).setValue('helper');
+    sh.getRange(pick, 5).setValue(true);
+    sh.getRange(pick, 6).setValue(iso);
+    if (!pickToken) sh.getRange(pick, tokenCol).setValue(tok);
+    return { token: tok, generated: !pickToken, changed: true };
+  }
+  if (!allowCreate) return { token: '', generated: false, changed: false };
+  var newTok = newUniqueHelperToken_(taken);
+  if (!newTok) return { token: '', generated: false, changed: false };
+  var newRow = last + 1;
+  sh.getRange(newRow, 1, 1, PERM_HEADERS.length).setValues([[email, 'helper', text_(app.name, 20) || '대리인', text_(app.regions, 120), true, iso]]);
+  sh.getRange(newRow, tokenCol).setValue(newTok);
+  return { token: newTok, generated: true, changed: true };
+}
+
+/* v50: 거절 — 같은 이메일의 대기(pending) 행을 우선 골라 role='rejected' · active=FALSE 로 바꾼다(이미 helper/admin 인 행은 건드리지 않는다). */
+function setHelperPermissionState_(email, role, active, now) {
+  var em = normEmail_(email);
+  if (!em) return false;
+  var sh = permissionSheet_(true);
+  var last = sh.getLastRow();
+  if (last < 2) return false;
+  var values = sh.getRange(2, 1, last - 1, PERM_HEADERS.length).getValues();
+  var pick = -1;
+  var pickRank = 0;
+  for (var i = 0; i < values.length; i++) {
+    if (normEmail_(plain_(values[i][0])) !== em) continue;
+    var cur = String(values[i][1] == null ? '' : values[i][1]).trim().toLowerCase();
+    if (cur === 'helper' || cur === 'admin') continue;
+    var rank = cur === HELPER_APP_STATUS_PENDING ? 2 : 1;
+    if (rank > pickRank) { pick = i + 2; pickRank = rank; }
+  }
+  if (pick < 0) return false;
+  sh.getRange(pick, 2).setValue(role);
+  sh.getRange(pick, 5).setValue(!!active);
+  sh.getRange(pick, 6).setValue(new Date(now || Date.now()).toISOString());
+  return true;
+}
+
+/* v50: 텔레그램 h_ok:/h_no: 콜백 처리 — handleTelegramCallback_ 의 웹훅 시크릿·관리자 개인 chat_id 검증을 통과한 뒤에만 불린다. */
+function handleHelperApplyDecision_(cq, chatId, parsed) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) {
+    answerTelegramCallback_(cq.id, '잠시 후 다시 눌러 주세요');
+    return json_({ ok: false, error: 'busy' });
+  }
+  try {
+    var ash = helperApplySheet_(true);
+    var aLast = ash.getLastRow();
+    var ar = -1;
+    var app = null;
+    if (aLast >= 2) {
+      var avals = ash.getRange(2, 1, aLast - 1, HELPER_APP_HEADERS.length).getValues();
+      for (var i = 0; i < avals.length; i++) {
+        if (String(plain_(avals[i][0])).trim() !== parsed.appId) continue;
+        ar = i + 2;
+        app = {
+          appId: parsed.appId,
+          email: normEmail_(plain_(avals[i][1])),
+          name: text_(plain_(avals[i][2]), 20),
+          regions: plain_(avals[i][3]),
+          status: String(plain_(avals[i][HELPER_APP_COL_STATUS - 1])).trim().toLowerCase()
+        };
+        break;
+      }
+    }
+    if (!app) {
+      answerTelegramCallback_(cq.id, '신청을 찾을 수 없어요');
+      return json_({ ok: false, error: 'not_found' });
+    }
+    var msgId = Number(cq.message && cq.message.message_id) || 0;
+    var now = Date.now();
+    if (parsed.decision === 'reject') {
+      if (app.status === HELPER_APP_STATUS_APPROVED) {
+        answerTelegramCallback_(cq.id, '이미 승인된 신청이에요');
+        if (msgId > 0) editTelegramMessage_(chatId, msgId, buildHelperApplyTelegramMessage_(app, HELPER_APP_STATUS_APPROVED));
+        return json_({ ok: false, error: 'already_approved' });
+      }
+      var alreadyRejected = app.status === HELPER_APP_STATUS_REJECTED;
+      if (!alreadyRejected) {
+        ash.getRange(ar, HELPER_APP_COL_STATUS).setValue(HELPER_APP_STATUS_REJECTED);
+        ash.getRange(ar, HELPER_APP_COL_UPDATED).setValue(now);
+        setHelperPermissionState_(app.email, HELPER_APP_STATUS_REJECTED, false, now);
+      }
+      answerTelegramCallback_(cq.id, alreadyRejected ? '이미 거절된 신청이에요' : '❌ 거절 처리 완료');
+      if (msgId > 0) editTelegramMessage_(chatId, msgId, buildHelperApplyTelegramMessage_(app, HELPER_APP_STATUS_REJECTED));
+      return json_({ ok: true, appId: parsed.appId, status: HELPER_APP_STATUS_REJECTED, duplicate: alreadyRejected });
+    }
+    if (app.status === HELPER_APP_STATUS_APPROVED) {
+      /* idempotent — 두 번 눌러도 행 추가·토큰 재발급·전달용 메시지 재발송 없음. 비활성 행도 되살리지 않는다. */
+      var again = activateHelperPermission_(app, false, false);
+      answerTelegramCallback_(cq.id, '이미 승인된 신청이에요');
+      if (msgId > 0) editTelegramMessage_(chatId, msgId, buildHelperApplyTelegramMessage_(app, HELPER_APP_STATUS_APPROVED));
+      return json_({ ok: true, appId: parsed.appId, status: HELPER_APP_STATUS_APPROVED, duplicate: true, linkSent: false });
+    }
+    var act = activateHelperPermission_(app, true);
+    if (!act || !act.token) {
+      answerTelegramCallback_(cq.id, '승인 처리에 실패했어요. 잠시 후 다시 시도해 주세요');
+      return json_({ ok: false, error: 'server_error' });
+    }
+    ash.getRange(ar, HELPER_APP_COL_STATUS).setValue(HELPER_APP_STATUS_APPROVED);
+    ash.getRange(ar, HELPER_APP_COL_UPDATED).setValue(now);
+    answerTelegramCallback_(cq.id, '✅ 승인 완료 · 전달용 메시지를 보냈어요');
+    if (msgId > 0) editTelegramMessage_(chatId, msgId, buildHelperApplyTelegramMessage_(app, HELPER_APP_STATUS_APPROVED));
+    var fwd = buildHelperForwardMessage_(app.name, act.token);
+    var sent = fwd ? sendTelegramMessage_(chatId, fwd) : { ok: false };
+    return json_({ ok: true, appId: parsed.appId, status: HELPER_APP_STATUS_APPROVED, duplicate: false, linkSent: !!(sent && sent.ok) });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* v48: 발송한 텔레그램 알림 메시지의 chat_id·message_id 를 요청 id 별로 보관한다(스크립트 속성 전용).
@@ -2508,6 +2963,16 @@ function doPost(e) {
     /* v48: open.html 자동 문의 중 전환 — sendBeacon/keepalive fetch POST(text/plain) 호환. 서명 검증은 핸들러 안에서. */
     if (action === 'mark_asking') return markAskingFromOpenPage_(body);
     if (!action && e && e.parameter && String(e.parameter.action || '') === 'mark_asking') return markAskingFromOpenPage_(e.parameter);
+    /* v50: 대리인 자동 신청(apply.html) — 공개 · 검증·중복 방지·대기 행 추가·관리자 텔레그램 알림을 락 안에서 처리한다. */
+    if (action === 'helper_apply') {
+      var applyLock = LockService.getScriptLock();
+      if (!applyLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        return json_(helperApply_(body));
+      } finally {
+        applyLock.releaseLock();
+      }
+    }
     /* v38: 공개 설정 — VAPID Public Key만. */
     if (action === 'push_config') return json_(pushConfig_());
     /* v43: 구매자 웹 푸시 구독 저장·해제 — 로그인 없이 요청의 viewToken 보유자만. 쓰기 직렬화. */
