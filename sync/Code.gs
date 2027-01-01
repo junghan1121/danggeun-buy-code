@@ -123,6 +123,16 @@
  *        (asking/opened/closed 는 덮어쓰지 않고 그대로 skipped 응답). 상태를 바꿀 때 알림 발송 시 저장해 둔 chat_id·message_id 로
  *        editMessageText 를 호출해 본문 `상태: 💬 문의 중` 줄과 `✓ 문의 중` 버튼으로 갱신한다.
  *      - 발송한 알림 메시지의 chat_id·message_id 는 스크립트 속성 `TG_NOTICE_<id>`(최근 200건 · 요청당 최대 6개)에만 보관한다.
+ * v49: 텔레그램 /start 딥링크로 대리인 개인 chat_id 자동 연결
+ *      - setTelegramWebhook_ 의 allowed_updates 에 message 를 추가한다(callback_query + message).
+ *      - doPost 는 본문에 message 가 있으면 handleTelegramMessage_ 로 분기한다(웹훅 쿼리 시크릿 tg_secret 를 먼저 검증).
+ *        · 개인 채팅(private)의 `/start <페이로드>` 만 처리하고 그 밖의 메시지는 조용히 무시한다({ ok:true, ignored:true }).
+ *        · 페이로드는 활성 helper 행의 helperToken(24~128자 URL-safe · 딥링크는 64자 이하)과 상수 시간 비교로만 맞춘다.
+ *          admin 행 토큰은 절대 연결하지 않는다(role=helper · active=1 행만).
+ *        · 일치하면 그 행의 `권한` 탭 telegramChatId 열(머리글 이름으로 탐색 · 없으면 J열에 자동 생성)에 String(chat.id)를 쓰고
+ *          확인 메시지(이름·담당 권역)를 보낸다. 일치하는 활성 행이 없으면 어느 토큰이 틀렸는지 밝히지 않고 일반 실패 안내만 보낸다.
+ *        · 토큰·chat id 는 로그·응답·안내 문구에 남기지 않는다.
+ *      - 배포 후 1회: 편집기에서 setTelegramWebhook_() 를 다시 실행해야 텔레그램이 message 업데이트를 보낸다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -176,6 +186,11 @@ var BUYER_PAGE_URL = 'https://junghan1121.github.io/danggeun-buy-code/'; /* Work
 var PERM_HELPER_TOKEN_COL = 9; /* 권한 I열 */
 var PERM_HELPER_TOKEN_HEADER = 'helperToken';
 var HELPER_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
+/* v49: `권한` 탭 telegramChatId 열(머리글로 찾고 없으면 J열에 자동 생성) — /start 딥링크로 대리인이 직접 연결한 개인 chat id */
+var PERM_TELEGRAM_CHAT_ID_COL = 10; /* 권한 J열(K:L 입력 가이드 박스는 건드리지 않는다) */
+var PERM_TELEGRAM_CHAT_ID_HEADER = 'telegramChatId';
+var TELEGRAM_START_PAYLOAD_RE = /^[A-Za-z0-9_-]{24,64}$/; /* helperToken 형식(24~128) 중 텔레그램 딥링크 start 파라미터 상한 64자 */
+var TELEGRAM_START_FAIL_TEXT = '연결 코드를 확인하지 못했어요. 관리자에게 받은 전용 링크로 다시 시도해 주세요.';
 var TELEGRAM_BOT_TOKEN_PROP = 'TELEGRAM_BOT_TOKEN'; /* 스크립트 속성에만 저장 — 비어 있으면 알림은 조용히 스킵 */
 var TELEGRAM_CHAT_ID_PROP = 'TELEGRAM_CHAT_ID';     /* 스크립트 속성에만 저장 */
 var TELEGRAM_API_BASE = 'https://api.telegram.org/bot';
@@ -738,6 +753,35 @@ function ensureHelperTokenHeader_(sh) {
   if (col) return col;
   sh.getRange(1, PERM_HELPER_TOKEN_COL).setValue(PERM_HELPER_TOKEN_HEADER);
   return PERM_HELPER_TOKEN_COL;
+}
+
+/* v49: 권한 탭 머리글에서 telegramChatId 열(1-based)을 찾는다. 없으면 0. */
+function telegramChatIdColInHeader_(header) {
+  var list = header || [];
+  for (var c = 0; c < list.length; c++) {
+    var h = permHeaderKey_(list[c]);
+    if (h === 'telegramchatid' || h === 'telegram_chat_id' || h === '텔레그램chatid') return c + 1;
+  }
+  return 0;
+}
+
+/* v49: `권한` 탭에 telegramChatId 머리글을 보장한다(없을 때만 쓴다).
+   - 이미 머리글이 있으면 그 열 번호(1-based)를 돌려준다.
+   - 없으면 J열(10열)이 비어 있을 때 그곳에 쓰고, J열에 다른 내용이 있으면 맨 끝 열 다음에 쓴다.
+     기존 열과 K:L 입력 가이드 박스는 건드리지 않는다. */
+function ensureTelegramChatIdHeader_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL, PERM_TELEGRAM_CHAT_ID_COL);
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  var col = telegramChatIdColInHeader_(header);
+  if (col) return col;
+  var jVal = String(plain_(header[PERM_TELEGRAM_CHAT_ID_COL - 1] == null ? '' : header[PERM_TELEGRAM_CHAT_ID_COL - 1])).trim();
+  if (jVal === '') {
+    sh.getRange(1, PERM_TELEGRAM_CHAT_ID_COL).setValue(PERM_TELEGRAM_CHAT_ID_HEADER);
+    return PERM_TELEGRAM_CHAT_ID_COL;
+  }
+  var next = sh.getLastColumn() + 1;
+  sh.getRange(1, next).setValue(PERM_TELEGRAM_CHAT_ID_HEADER);
+  return next;
 }
 
 /* v39: helperToken 형식 검증 — 24~128자 URL-safe(영문·숫자·-·_). 안 맞으면 ''. */
@@ -1821,6 +1865,97 @@ function handleTelegramCallback_(e, update) {
   }
 }
 
+/* v49: (순수) 텔레그램 개인 채팅 메시지에서 /start 딥링크 페이로드를 꺼낸다.
+   - /start 명령이 아니면 null → 호출부가 조용히 무시한다(일반 대화·다른 명령에 답하지 않음).
+   - /start 명령이지만 페이로드가 없거나 형식(영문·숫자·-·_ 24~64자 — helperToken 형식 중 텔레그램 start 파라미터 64자 상한)이 아니면 ''
+     → 호출부가 일반 실패 안내만 보낸다.
+   - 형식이 맞으면 페이로드 문자열. */
+function parseTelegramStartCommand_(text) {
+  var s = String(text == null ? '' : text).trim();
+  var m = /^\/start(?:@[A-Za-z0-9_]{1,64})?(?:\s+([\s\S]+))?$/.exec(s);
+  if (!m) return null;
+  var payload = String(m[1] == null ? '' : m[1]).trim();
+  if (!TELEGRAM_START_PAYLOAD_RE.test(payload)) return '';
+  return payload;
+}
+
+/* v49: (순수) 텔레그램 /start 연결 완료 안내 문구 — 이름·담당 권역을 HTML 이스케이프해 넣는다.
+   - regions 는 parseRegionList_ 결과(예: ['대구 북구'] · ['*'] · []). */
+function buildTelegramStartConfirmText_(name, regions) {
+  var nm = escapeTelegramHtml_(text_(name, 40) || '대리인');
+  var list = regions || [];
+  var regionText = '미설정';
+  if (list.length) regionText = list.indexOf('*') >= 0 ? '전체 지역' : list.join(', ');
+  return '✅ ' + nm + '님, 당근 바로구매 알림이 연결됐어요!\n담당 권역(' + escapeTelegramHtml_(regionText) + ') 요청이 오면 여기로 바로 보내 드릴게요.';
+}
+
+/* v49: 텔레그램 웹훅 일반 메시지(message) 처리 — /start <helperToken> 딥링크로 대리인 개인 chat_id 를 연결한다.
+   - 순서: ① 웹훅 쿼리 시크릿(tg_secret) ② 개인 채팅(private) + 숫자 chat id ③ /start <페이로드>.
+     셋 중 하나라도 아니면 시트·Telegram API 를 건드리지 않고 조용히 무시한다({ ok:true, ignored:true }).
+   - 페이로드가 /start 명령이지만 비었거나 형식이 틀리면 일반 실패 안내를 1통 보낸다.
+   - 스크립트 잠금 안에서 `권한` 탭을 다시 읽어 활성 role=helper 행의 helperToken 과 상수 시간 비교로만 찾는다(admin 행 불가).
+     일치하면 그 행의 telegramChatId 열(머리글 이름으로 탐색 · 없으면 J열에 자동 생성)에 String(chat.id)를 쓰고
+     이름·담당 권역을 담은 확인 메시지를 보낸다. 일치하는 행이 없으면 어느 토큰이 틀렸는지 밝히지 않고 같은 일반 실패 안내만 보낸다.
+   - 토큰·chat id 는 응답·로그·안내 문구에 남기지 않는다. */
+function handleTelegramMessage_(e, update) {
+  var secretIn = (e && e.parameter && (e.parameter.tg_secret || e.parameter.secret)) || '';
+  if (!validTelegramWebhookSecret_(secretIn)) return json_({ ok: false, error: 'unauthorized' });
+  var msg = (update && update.message) || {};
+  var chat = msg.chat || {};
+  if (String(chat.type == null ? '' : chat.type) !== 'private') return json_({ ok: true, ignored: true });
+  var chatId = String(chat.id != null ? chat.id : '').trim();
+  if (!/^\d{5,20}$/.test(chatId)) return json_({ ok: true, ignored: true });
+  var payload = parseTelegramStartCommand_(msg.text);
+  if (payload === null) return json_({ ok: true, ignored: true });
+  if (!payload) {
+    sendTelegramMessage_(chatId, { text: TELEGRAM_START_FAIL_TEXT });
+    return json_({ ok: true, linked: false });
+  }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+  var replyText = TELEGRAM_START_FAIL_TEXT;
+  var linked = false;
+  try {
+    var sh = permissionSheet_(true);
+    var lastCol = Math.max(sh.getLastColumn(), PERM_HELPER_TOKEN_COL, PERM_TELEGRAM_CHAT_ID_COL);
+    var header = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+    var tokenCol = helperTokenColInHeader_(header);
+    var last = sh.getLastRow();
+    var hitRow = -1;
+    var hitName = '';
+    var hitRegions = [];
+    if (tokenCol && last >= 2) {
+      var values = sh.getRange(2, 1, last - 1, Math.max(lastCol, tokenCol)).getValues();
+      for (var i = 0; i < values.length; i++) {
+        var row = values[i];
+        var role = String(row[1] == null ? '' : row[1]).trim().toLowerCase();
+        if (role !== 'helper') continue;
+        if (!isActiveFlag_(row[4])) continue;
+        var stored = validHelperToken_(plain_(row[tokenCol - 1]));
+        if (!stored) continue;
+        if (constantTimeEquals_(payload, stored) && hitRow < 0) {
+          hitRow = i + 2;
+          hitName = text_(plain_(row[2]), 40) || '대리인';
+          hitRegions = parseRegionList_(plain_(row[3]));
+        }
+      }
+    }
+    if (hitRow > 0) {
+      var chatCol = telegramChatIdColInHeader_(header);
+      if (!chatCol) chatCol = ensureTelegramChatIdHeader_(sh);
+      var target = sh.getRange(hitRow, chatCol);
+      try { target.setNumberFormat('@'); } catch (eFmt) {}
+      target.setValue(chatId);
+      replyText = buildTelegramStartConfirmText_(hitName, hitRegions);
+      linked = true;
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  sendTelegramMessage_(chatId, { text: replyText });
+  return json_(linked ? { ok: true, linked: true } : { ok: true, linked: false });
+}
+
 /* v48: 발송한 텔레그램 알림 메시지의 chat_id·message_id 를 요청 id 별로 보관한다(스크립트 속성 전용).
    - 키: `TG_NOTICE_<id>`, 값: JSON [{ c: chatId, m: messageId, h: helperUrl(개인 전용 링크일 때만) }] — 요청당 최대 6개.
    - 최근 TG_NOTICE_MAX_IDS(200)개 id 만 남기고 오래된 키는 지운다(스크립트 속성 용량 보호).
@@ -1956,7 +2091,7 @@ function markAskingFromOpenPage_(params) {
 
 /* v46: 편집기 수동 실행 1회 — 웹훅 시크릿(없으면 생성해 스크립트 속성에 저장)으로 setWebhook 를 등록한다.
    - URL: <웹앱 /exec URL>?tg_secret=<시크릿>. Apps Script 는 HTTP 헤더를 못 읽으므로 쿼리 시크릿으로 검증한다.
-   - allowed_updates 는 callback_query 만(봇은 계속 알림 발송만 하고 일반 메시지는 받지 않는다).
+   - allowed_updates 는 callback_query + message(v49: 개인 채팅의 /start 딥링크 자동 연결).
    - 반환: 'telegram_webhook_set' | 'telegram_not_configured' | 'webapp_not_deployed' | 'telegram_setwebhook_...'
      (시크릿 값은 반환·로그에 남기지 않는다.) */
 function setTelegramWebhook_(execUrlOverride) {
@@ -1976,7 +2111,7 @@ function setTelegramWebhook_(execUrlOverride) {
   var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/setWebhook', {
     method: 'post',
     contentType: 'application/json',
-    payload: JSON.stringify({ url: hookUrl, allowed_updates: ['callback_query'], drop_pending_updates: true }),
+    payload: JSON.stringify({ url: hookUrl, allowed_updates: ['callback_query', 'message'], drop_pending_updates: true }),
     muteHttpExceptions: true
   });
   var rc = resp ? resp.getResponseCode() : 0;
@@ -2072,13 +2207,13 @@ function readPermissionRows_() {
     var header = values[0] || [];
     var radiusCol = -1;
     var helperTokenCol = -1;
-    var chatIdCol = -1;
     for (var c = 0; c < header.length; c++) {
       var h = permHeaderKey_(header[c]);
       if (radiusCol < 0 && (h === 'radiuskm' || h === 'radius' || h === '반경' || h === '반경km' || h === '당근반경km')) radiusCol = c;
       if (helperTokenCol < 0 && (h === 'helpertoken' || h === 'helper_token' || h === '전용토큰' || h === '전용링크토큰' || h === '전용링크')) helperTokenCol = c;
-      if (chatIdCol < 0 && (h === 'telegramchatid' || h === 'telegram_chat_id' || h === '텔레그램chatid')) chatIdCol = c;
     }
+    /* v49: telegramChatId 열도 머리글 이름으로 찾는다(없으면 -1 → 빈 값). */
+    var chatIdCol = telegramChatIdColInHeader_(header) - 1;
     var rows = [];
     for (var r = 1; r < values.length; r++) {
       var row = values[r].slice(0, PERM_HEADERS.length);
@@ -2359,6 +2494,9 @@ function doPost(e) {
     /* v46: 텔레그램 봇 인라인 버튼 콜백 — 웹훅 URL 쿼리 시크릿 + 관리자 chat_id 를 확인한 뒤 상태를 바꾼다.
        일반 /exec API 요청에는 callback_query 가 없으므로 기존 동작과 분리된다. */
     if (body && typeof body === 'object' && body.callback_query) return handleTelegramCallback_(e, body);
+    /* v49: 텔레그램 봇 일반 메시지 — 개인 채팅의 `/start <helperToken>` 딥링크로 대리인 텔레그램 알림을 연결한다.
+       일반 /exec API 요청에는 message 가 없으므로 기존 동작과 분리된다. */
+    if (body && typeof body === 'object' && body.message) return handleTelegramMessage_(e, body);
     var action = String(body.action || '');
     /* v16: 미니앱(피클) 관리자 키 — POST 본문 또는 쿼리 파라미터 adminKey */
     var adminKey = body.adminKey != null ? body.adminKey : ((e && e.parameter && e.parameter.adminKey) || '');
