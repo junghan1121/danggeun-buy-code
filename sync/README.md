@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v49 · 배포 버전 27 (다음 배포 = 28))
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v50 · 배포 버전 27 (다음 배포 = 28))
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -154,6 +154,32 @@
 - `list` 응답은 **관리자(`role === 'admin'`, helperToken 호출 제외)에게만** `agents` 배열을 함께 내려줍니다. `권한` 탭의 활성(`active=1`)·`role=helper` 행에서 뽑은 `{ name, role, regions, radiusKm, active }` 5개 필드뿐이며 `email`·`helperToken`·`telegramChatId`는 절대 담지 않습니다. 비활성 행·`role=admin` 행·`role=agent` 행은 빠집니다.
 - `helper.html` 관리자 화면은 이 `agents`를 카드의 `배정 가능` 칩 매칭 원본으로 씁니다(서버 확인 전에만 `localStorage` `dgr_agents` 폴백). 같은 구는 `같은 구`, 반경(radiusKm) 안 다른 구는 `테스트 대리인 (5.3km)`처럼 거리를 표시하고, 대리인 화면 필터(`matchesRegions`)에도 `whoami`의 `radiusKm`을 넘깁니다.
 
+## 대리인 자동 신청 (`apply.html` → `helper_apply`, v50)
+
+`https://junghan1121.github.io/danggeun-buy-code/apply.html` 에서 손으로 적은 신청서를 공개 POST `{ action:"helper_apply" }` 로 받아, 시트 기록 → 관리자 텔레그램 알림 → 버튼 한 번 승인 → 전용 링크 전달까지 이어 갑니다.
+
+**새 시트 탭 `대리인신청`** (없으면 첫 신청 때 헤더와 함께 자동 생성 · 수동 헬퍼 `ensureHelperApplySheet()` · 요청 시트(`시트1`) 선택에서는 제외)
+
+| A | B | C | D | E | F | G | H | I | J | K |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| appId | email | name | regions | verified | telegramApp | hours | agree | status | createdAt | updatedAt |
+
+- `appId` — `app_<hex8>` (짧고 추측 불가 아닌 내부 식별자 · 공개 응답에는 담지 않음).
+- `email` · `name` · `regions` — 소문자 이메일, 활동명(닉네임, 1~20자), 정규화한 지역(예: `대구 북구 산격동` · 시/도 약칭 + 시·군·구, 구분자 `>` `/` `|` `·` `,` 정리 · 시/도만 있고 시·군·구가 없으면 거절 · 세종은 예외).
+- `verified` · `agree` — 동네인증 완료 체크 · 안내 동의 체크(둘 다 필수, `1`).
+- `telegramApp` — `yes`(있어요) / `no`(아직 없어요) / 빈 값(미응답). `hours` — `weekday_am,weekday_pm,weekday_eve,weekend` 중 고른 것(쉼표 구분).
+- `status` — `pending`(검토 대기) → `approved`(승인) / `rejected`(거절). 거절된 이메일은 다시 신청할 수 있습니다.
+
+**`권한` 탭 대기 행** — 신청이 들어오면 같은 이메일로 `role=pending` · `active=FALSE` · `helperToken` 없음 행을 A~F열(`email | role | name | regions | active | updatedAt`)에 추가합니다. `active=FALSE` 이고 `permissionRowToAuth_` 가 `pending`/`rejected` 행을 `active` 값과 무관하게 비활성으로 보므로, 대기 행은 Google 로그인(`forbidden_email`) · 전용 링크 · 담당 배정(`findAssignedHelper_`) · 푸시 수신자 · 텔레그램 대상 · 관리자 `agents` 목록 어디에도 잡히지 않습니다.
+
+**관리자 텔레그램 알림** — 신청이 저장되면 스크립트 속성 `TELEGRAM_ADMIN_CHAT_ID`(비면 `TELEGRAM_CHAT_ID`)의 **관리자 개인 chat** 으로만 `[새 대리인 신청] {활동명}` (지역·이메일·동네인증·텔레그램 앱·가능 시간·`상태: ⏳ 검토 대기`) 메시지를 보내고 인라인 버튼 **`✅ 승인`**(`callback_data` `h_ok:<appId>`) · **`❌ 거절`**(`h_no:<appId>`)을 붙입니다. 봇 토큰·관리자 chat 이 없으면 조용히 스킵합니다.
+
+- **승인(`h_ok:<appId>`)** — 웹훅 시크릿(`?tg_secret=`)과 관리자 개인 chat_id(`from.id`·`message.chat.id`) 검증을 통과한 콜백만 처리합니다. 같은 이메일의 `권한` 행(활성 helper > pending > 그 밖)을 `role=helper` · `active=TRUE` · `updatedAt` 로 바꾸고 40자 hex `helperToken` 을 발급(이미 유효한 토큰이 있으면 재사용)합니다. 알림 메시지는 `상태: ✅ 승인 완료` 로 다시 그리고 버튼을 지우며, 이어서 관리자 chat 으로 **전달용 메시지 1통**(`✅ {활동명}님 대리인 승인이 완료됐어요!` + `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` + `[텔레그램 알림 연결]` 안내)을 보냅니다. 관리자는 그 메시지를 대리인에게 그대로 전달하기만 하면 됩니다. 토큰은 관리자 텔레그램 메시지에만 나오고 공개 응답·`apply.html`·로그에는 남지 않습니다.
+- **멱등성** — 같은 `h_ok` 를 다시 눌러도 `권한` 행 추가·토큰 재발급·전달용 메시지 재발송이 없습니다(토스트 `이미 승인된 신청이에요` · 메시지만 다시 그림). 거절된 신청을 승인하거나 거절을 다시 눌러도 마찬가지입니다.
+- **거절(`h_no:<appId>`)** — `대리인신청` 상태를 `rejected`, 같은 이메일의 대기 행을 `role=rejected` · `active=FALSE` 로 바꾸고 메시지를 `상태: ❌ 거절됨` 으로 다시 그립니다(이미 승인된 신청은 거절되지 않음 · `already_approved`).
+- **남용 방지** — 보이지 않는 허니팟 칸 `hp_field`(채워지면 저장·알림 없이 `{ok:true}`), 10분당 신청 `HELPER_APP_RATE_MAX`(10)건 제한, 전체 1,000행 상한, 같은 이메일의 대기/등록 중복 거절(`duplicate_apply`), `LockService` 직렬화.
+- **배포** — Apps Script 소스를 붙여넣고 **새 버전 배포(다음 배포 버전 28)** 1회 + GitHub Pages(`apply.html` 포함, `main` 병합 뒤 자동 빌드). `callback_query` 는 이미 웹훅 `allowed_updates` 에 있어 v46/v48 이후 `setTelegramWebhook_()` 를 실행한 상태라면 **다시 실행할 필요 없습니다**(실행 적이 없으면 1회 실행). 새 스크립트 속성·Worker 재배포는 없습니다(`대리인신청` 탭은 첫 신청 때 자동 생성).
+
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
 - `add`(구매자 요청 등록)만 공개입니다. `whoami`·`list`·`status`·`delete`는 **Google Sign-In ID 토큰(`id_token`)** 이 필요합니다.
@@ -219,6 +245,10 @@
    (v48 · 공개 · 로그인 불필요 · open.html 이 sendBeacon/keepalive fetch 로 자동 호출. 그 id 전용 HMAC 서명 필수 · waiting 일 때만 asking 으로 바꾸고 알림 메시지를 editMessageText 로 갱신. 이미 asking/opened/closed 면 { ok:true, skipped:true, status } · 서명 누락 invalid_request · 위조/다른 id forbidden_sig · 없는/삭제 요청 not_found)
 ```
 
+{ "action": "helper_apply", "name": "북구토끼", "email": "helper@example.com", "region": "대구광역시 북구 산격동", "verified": true, "telegramApp": "yes", "hours": ["weekday_am", "weekend"], "agree": true, "hp_field": "" }
+→ { "ok": true, "received": true }
+   (v50 · 공개 · 로그인 불필요 · apply.html 이 직접 호출. 성공 시 `대리인신청` 탭 기록 + `권한` 대기 행(role=pending · active=FALSE · 토큰 없음) + 관리자 개인 텔레그램 알림(✅ 승인 h_ok:<appId> / ❌ 거절 h_no:<appId>). 실패: invalid_name · invalid_email · invalid_region · not_verified · not_agreed · duplicate_apply · rate_limited · full · busy. 허니팟 hp_field 가 채워지면 저장·알림 없이 { ok:true, received:true })
+
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
 
 **GET** `?action=status_one&token=<viewToken>[&callback=fn]` (v32 · 공개 단건 상태 조회 — 로그인 불필요, 응답은 POST `status_one`과 같고 `callback`을 붙이면 JSONP)
@@ -272,7 +302,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
 5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
-6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성). v48 `open.html` 자동 문의 중 전환은 **Apps Script 새 버전 배포(버전 28) 1회 + GitHub Pages(`open.html`) 반영**이 **모두** 필요합니다(Worker 재배포 불필요 · 새 시트 없음 · `TELEGRAM_OPEN_SIGN_SECRET` 는 자동 생성). 병합 후 GitHub Pages 배포가 끝나야 버튼의 `open.html?…&id=&sig=` 주소가 새 버전으로 열립니다. v49 텔레그램 `/start <helperToken>` 자동 연결은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 재실행**(`allowed_updates` 에 `message` 추가) + GitHub Pages(`helper.html` v55) 반영이 필요합니다(Worker 재배포 불필요 · 새 스크립트 속성 없음 · `권한` J열 `telegramChatId` 머리글은 첫 연결 때 자동 생성).
+6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성). v48 `open.html` 자동 문의 중 전환은 **Apps Script 새 버전 배포(버전 28) 1회 + GitHub Pages(`open.html`) 반영**이 **모두** 필요합니다(Worker 재배포 불필요 · 새 시트 없음 · `TELEGRAM_OPEN_SIGN_SECRET` 는 자동 생성). 병합 후 GitHub Pages 배포가 끝나야 버튼의 `open.html?…&id=&sig=` 주소가 새 버전으로 열립니다. v50 대리인 자동 신청은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + GitHub Pages(`apply.html`) 반영**이 필요합니다(새 스크립트 속성·Worker 재배포 없음 · `대리인신청` 탭 자동 생성 · `callback_query` 는 이미 등록돼 있어 `setTelegramWebhook_()` 재실행 불필요). v49 텔레그램 `/start <helperToken>` 자동 연결은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 재실행**(`allowed_updates` 에 `message` 추가) + GitHub Pages(`helper.html` v55) 반영이 필요합니다(Worker 재배포 불필요 · 새 스크립트 속성 없음 · `권한` J열 `telegramChatId` 머리글은 첫 연결 때 자동 생성).
 
 ## 한계 / 주의
 

@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<title>대리인 신청 · 당근 바로구매</title>
+<meta name="description" content="당근 바로구매 요청 보드 대리인 활동 신청서. 활동명·구글 이메일·당근 동네인증 지역을 남기면 관리자 승인 후 전용 보드 링크를 받습니다.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="assets/bunny-carrot-box.png">
+<link rel="apple-touch-icon" href="assets/bunny-carrot-box.png">
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+  try {
+    var t = localStorage.getItem("dgr_theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --fill-strong: #E6E9EF;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #7C828C;
+    --ink: #0F766E;
+    --ink-hover: #0D6660;
+    --ink-active: #0B5651;
+    --on-ink: #FFFFFF;
+    --ink-bg: #E6F3F1;
+    --green: #15803D;
+    --green-bg: #E8F5EC;
+    --red: #B91C1C;
+    --red-bg: #FDECEC;
+    --orange: #B34E00;
+    --border: rgb(17 18 20 / .07);
+    --r-card: 20px;
+    --r-part: 12px;
+    --shadow: 0 1px 2px rgb(17 18 20 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .08);
+      --fill-strong: rgb(255 255 255 / .14);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #8F96A1;
+      --ink: #F2F4F6;
+      --ink-hover: #E2E8F0;
+      --ink-active: #D2DBE4;
+      --on-ink: #0E1114;
+      --ink-bg: rgb(45 212 191 / .16);
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .14);
+      --red: #F87171;
+      --red-bg: rgb(248 113 113 / .14);
+      --orange: #FF9A4D;
+      --border: rgb(255 255 255 / .06);
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-strong: rgb(255 255 255 / .14);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #8F96A1;
+    --ink: #F2F4F6;
+    --ink-hover: #E2E8F0;
+    --ink-active: #D2DBE4;
+    --on-ink: #0E1114;
+    --ink-bg: rgb(45 212 191 / .16);
+    --green: #4ADE80;
+    --green-bg: rgb(74 222 128 / .14);
+    --red: #F87171;
+    --red-bg: rgb(248 113 113 / .14);
+    --orange: #FF9A4D;
+    --border: rgb(255 255 255 / .06);
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 4px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-icon {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    object-fit: cover;
+    display: block;
+    background: var(--fill);
+    box-shadow: var(--shadow);
+  }
+  h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+  }
+  .theme-btn {
+    appearance: none;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--quiet);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease-out, color .15s ease-out;
+  }
+  .theme-btn:active { transform: scale(.95); }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    padding: 18px 16px;
+    display: grid;
+    gap: 12px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+  }
+  .lead {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--quiet);
+  }
+  .steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+  }
+  .steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .steps li b { font-weight: 800; }
+  .step-num {
+    flex: none;
+    width: 21px;
+    height: 21px;
+    margin-top: 1px;
+    border-radius: 50%;
+    background: var(--ink-bg);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 21px;
+    text-align: center;
+  }
+  .notice-line {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    color: var(--quiet);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.55;
+  }
+
+  /* Form */
+  .form-card { gap: 16px; }
+  .field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+  fieldset.field {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  label, legend {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    padding: 0;
+  }
+  legend { margin-bottom: 7px; }
+  .req { color: var(--orange); font-weight: 800; }
+  .opt { color: var(--quiet); font-weight: 600; font-size: 12px; }
+  input[type="text"] {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    color: var(--text);
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 15px;
+    outline: none;
+  }
+  input[type="text"]::placeholder { color: var(--faint); }
+  input[type="text"]:focus { box-shadow: 0 0 0 2px var(--ink); }
+  input[type="text"][aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--red); }
+  .hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--quiet);
+    line-height: 1.5;
+  }
+  .field-err {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--red);
+    line-height: 1.45;
+  }
+
+  /* Checkbox row */
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 46px;
+    padding: 11px 12px;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .check input[type="checkbox"] {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 1px 0 0;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+  .check b { font-weight: 800; }
+
+  /* Segmented radio */
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .seg label {
+    position: relative;
+    display: block;
+    cursor: pointer;
+  }
+  .seg input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  .seg span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: 0 10px;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    transition: background-color .12s ease-out, color .12s ease-out;
+  }
+  .seg input:checked + span {
+    background: var(--ink-bg);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+  .seg input:focus-visible + span { box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2px var(--ink); }
+
+  /* Hours chips */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    position: relative;
+    display: inline-flex;
+    cursor: pointer;
+  }
+  .chip input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  .chip span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color .12s ease-out, color .12s ease-out;
+  }
+  .chip input:checked + span {
+    background: var(--ink-bg);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+  .chip input:focus-visible + span { box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2px var(--ink); }
+
+  .agree-list {
+    margin: 0;
+    padding: 0 0 0 18px;
+    display: grid;
+    gap: 4px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--quiet);
+  }
+  .agree-list b { font-weight: 700; color: var(--text); }
+
+  /* Honeypot — 화면·키보드·보조기기에서 숨김 */
+  .hp-field {
+    position: absolute;
+    left: -9999px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .form-error {
+    margin: 0;
+    padding: 11px 12px;
+    border-radius: var(--r-part);
+    background: var(--red-bg);
+    color: var(--red);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .btn-primary {
+    appearance: none;
+    border: 0;
+    background: var(--ink);
+    color: var(--on-ink);
+    font: inherit;
+    font-size: 15.5px;
+    font-weight: 800;
+    min-height: 50px;
+    width: 100%;
+    border-radius: var(--r-part);
+    padding: 0 16px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    transition: transform .12s ease-out, background-color .15s ease-out, opacity .15s ease-out;
+  }
+  .btn-primary:hover { background: var(--ink-hover); }
+  .btn-primary:active { transform: scale(.98); background: var(--ink-active); }
+  .btn-primary:disabled { opacity: .6; cursor: default; transform: none; }
+
+  /* Done */
+  .done-card {
+    justify-items: center;
+    text-align: center;
+    gap: 13px;
+    padding: 24px 18px;
+    outline: none;
+  }
+  .done-mark {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: var(--green-bg);
+    color: var(--green);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .done-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.45;
+    color: var(--text);
+  }
+  .done-summary {
+    margin: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1px;
+    border-radius: var(--r-part);
+    overflow: hidden;
+    background: var(--border);
+    text-align: left;
+  }
+  .done-summary div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--fill);
+  }
+  .done-summary dt {
+    flex: 0 0 82px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--quiet);
+  }
+  .done-summary dd {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .done-hint {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--quiet);
+  }
+  .done-hint b { font-weight: 800; color: var(--text); }
+
+  /* Footer */
+  .disclaimer {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    padding: 6px 4px 0;
+  }
+  .disclaimer p { margin: 0; }
+  .disclaimer .biz-line {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--quiet);
+    letter-spacing: -0.015em;
+    line-height: 1.6;
+    text-align: center;
+    word-break: normal;
+  }
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 8px;
+    max-width: 100%;
+  }
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--fill);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform .12s ease-out, background-color .15s ease-out;
+  }
+  .footer-links a:active { transform: scale(.97); background: var(--fill-strong); }
+
+  .hidden { display: none !important; }
+  [hidden] { display: none !important; }
+
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  @media (max-width: 420px) {
+    h1 { font-size: 20px; }
+    .done-summary dt { flex-basis: 72px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <div class="brand">
+      <img class="brand-icon" src="assets/bunny-carrot-box.png" width="42" height="42" alt="" aria-hidden="true">
+      <h1>대리인 신청</h1>
+    </div>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-label="다크 모드로 전환">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/>
+      </svg>
+      <span id="theme-label" class="sr-only">다크 모드</span>
+    </button>
+  </header>
+
+  <section class="card" id="intro-card" aria-labelledby="intro-title">
+    <h2 class="card-title" id="intro-title">당근 바로구매 대리인으로 함께해요</h2>
+    <p class="lead">내 동네 근처에 올라온 당근 매물을 찾아, 판매자에게 바로구매를 열어 달라고 요청하는 일을 함께해요. 아래 정보를 남기면 관리자가 확인한 뒤 승인해 드려요.</p>
+    <ol class="steps">
+      <li><span class="step-num" aria-hidden="true">1</span><span>아래 정보를 적고 <b>신청하기</b></span></li>
+      <li><span class="step-num" aria-hidden="true">2</span><span>관리자 승인 후 <b>전용 보드 링크</b> 받기</span></li>
+      <li><span class="step-num" aria-hidden="true">3</span><span>링크를 열고 <b>텔레그램 알림 연결</b> 누르기</span></li>
+    </ol>
+    <p class="notice-line">물건값은 구매자가 당근 앱에서 판매자에게 직접 결제해요. 대리인은 결제·송금을 대리하지 않아요.</p>
+  </section>
+
+  <form id="apply-form" class="card form-card" novalidate>
+    <div class="field">
+      <label for="f-name">활동명(닉네임) <span class="req" aria-hidden="true">*</span></label>
+      <input type="text" id="f-name" name="name" maxlength="20" autocomplete="nickname" placeholder="예) 북구토끼" required aria-describedby="err-name">
+      <p class="field-err" id="err-name" hidden></p>
+    </div>
+
+    <div class="field">
+      <label for="f-email">구글 이메일 주소 <span class="req" aria-hidden="true">*</span></label>
+      <input type="text" id="f-email" name="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="example@gmail.com" required aria-describedby="hint-email err-email">
+      <p class="hint" id="hint-email">승인 후 Google 계정으로도 보드를 열 수 있는 이메일이에요.</p>
+      <p class="field-err" id="err-email" hidden></p>
+    </div>
+
+    <div class="field">
+      <label for="f-region">당근 동네인증 지역 <span class="req" aria-hidden="true">*</span></label>
+      <input type="text" id="f-region" name="region" maxlength="40" autocomplete="off" placeholder="예) 대구광역시 북구 산격동" required aria-describedby="hint-region err-region">
+      <p class="hint" id="hint-region">당근 앱에서 동네인증한 지역을 시·도 / 구·군 / 동까지 적어 주세요. 이 지역 기준 반경 8km 안의 요청을 받아요.</p>
+      <p class="field-err" id="err-region" hidden></p>
+    </div>
+
+    <div class="field">
+      <label class="check" for="f-verified">
+        <input type="checkbox" id="f-verified" name="verified">
+        <span>당근 앱에서 위 지역으로 <b>동네인증을 마쳤어요</b> <span class="req" aria-hidden="true">*</span></span>
+      </label>
+      <p class="field-err" id="err-verified" hidden></p>
+    </div>
+
+    <fieldset class="field">
+      <legend>텔레그램 앱 설치 여부</legend>
+      <div class="seg">
+        <label><input type="radio" name="telegramApp" value="yes"><span>있어요</span></label>
+        <label><input type="radio" name="telegramApp" value="no"><span>아직 없어요</span></label>
+      </div>
+      <p class="hint">새 요청이 들어오면 텔레그램으로 바로 알림을 받을 수 있어요. 없어도 승인 후 링크에서 연결할 수 있어요.</p>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend>주로 응답 가능한 시간대 <span class="opt">(선택)</span></legend>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="hours" value="weekday_am"><span>평일 오전</span></label>
+        <label class="chip"><input type="checkbox" name="hours" value="weekday_pm"><span>평일 오후</span></label>
+        <label class="chip"><input type="checkbox" name="hours" value="weekday_eve"><span>평일 저녁</span></label>
+        <label class="chip"><input type="checkbox" name="hours" value="weekend"><span>주말</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label class="check" for="f-agree">
+        <input type="checkbox" id="f-agree" name="agree">
+        <span>아래 안내에 동의해요 <span class="req" aria-hidden="true">*</span></span>
+      </label>
+      <ul class="agree-list">
+        <li>신청 정보(활동명·구글 이메일·동네인증 지역)는 <b>대리인 승인과 알림 연결 목적으로만</b> 사용하고 다른 목적으로 사용하지 않아요.</li>
+        <li>결제·송금은 대리하지 않아요. 물건값은 구매자가 당근 앱에서 판매자에게 직접 결제해요.</li>
+      </ul>
+      <p class="field-err" id="err-agree" hidden></p>
+    </div>
+
+    <div class="hp-field" aria-hidden="true">
+      <label for="f-hp">웹사이트</label>
+      <input type="text" id="f-hp" name="hp_field" tabindex="-1" autocomplete="off">
+    </div>
+
+    <p class="form-error" id="form-error" role="alert" hidden></p>
+    <button type="submit" class="btn-primary" id="btn-submit">신청하기</button>
+  </form>
+
+  <section class="card done-card hidden" id="done-card" tabindex="-1" aria-labelledby="done-title" hidden>
+    <span class="done-mark" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+    </span>
+    <p class="done-title" id="done-title" role="status">신청이 접수됐어요! 관리자 승인 후 전용 보드 링크를 전달해 드립니다.</p>
+    <dl class="done-summary">
+      <div><dt>활동명</dt><dd id="done-name"></dd></div>
+      <div><dt>구글 이메일</dt><dd id="done-email"></dd></div>
+      <div><dt>동네인증 지역</dt><dd id="done-region"></dd></div>
+    </dl>
+    <p class="done-hint">승인되면 관리자가 전달한 전용 링크를 열고 <b>텔레그램 알림 연결</b> 버튼을 누르면 새 요청 알림까지 연결돼요.</p>
+  </section>
+
+  <footer class="disclaimer">
+    <p class="biz-line">본 서비스는 당근 공식 서비스가 아닙니다.</p>
+    <nav class="footer-links" aria-label="약관 링크">
+      <a href="terms.html">이용약관 · 환불 기준</a>
+      <a href="privacy.html">개인정보처리방침</a>
+    </nav>
+  </footer>
+</div>
+
+<script src="shared.js?v=20270101-45"></script>
+<script>
+(() => {
+  "use strict";
+  const form = document.getElementById("apply-form");
+  if (!form) return;
+  const $ = (id) => document.getElementById(id);
+  if (window.Dgr && typeof window.Dgr.initTheme === "function") window.Dgr.initTheme();
+
+  const cfg = (window.Dgr && window.Dgr.SYNC_CONFIG) || {};
+  const endpoint = String(cfg.endpoint || "");
+  /* 서버(Code.gs validApplyEmail_)와 같은 기본 형식 검사 */
+  const EMAIL_RE = /^[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+  const FIELDS = {
+    name: $("f-name"),
+    email: $("f-email"),
+    region: $("f-region"),
+    verified: $("f-verified"),
+    agree: $("f-agree")
+  };
+  const ERR = {
+    name: $("err-name"),
+    email: $("err-email"),
+    region: $("err-region"),
+    verified: $("err-verified"),
+    agree: $("err-agree")
+  };
+  const formError = $("form-error");
+  const submitBtn = $("btn-submit");
+  let submitting = false;
+
+  function clearErrors() {
+    Object.keys(ERR).forEach((k) => {
+      if (!ERR[k]) return;
+      ERR[k].textContent = "";
+      ERR[k].hidden = true;
+      if (FIELDS[k]) FIELDS[k].removeAttribute("aria-invalid");
+    });
+  }
+  function showError(key, msg) {
+    if (!ERR[key]) return;
+    ERR[key].textContent = msg;
+    ERR[key].hidden = false;
+    if (FIELDS[key]) FIELDS[key].setAttribute("aria-invalid", "true");
+  }
+  function showFormError(msg) {
+    formError.textContent = msg;
+    formError.hidden = false;
+  }
+  function hideFormError() {
+    formError.textContent = "";
+    formError.hidden = true;
+  }
+  function setSubmitting(on) {
+    submitting = !!on;
+    submitBtn.disabled = !!on;
+    submitBtn.textContent = on ? "신청 중…" : "신청하기";
+    form.setAttribute("aria-busy", on ? "true" : "false");
+  }
+
+  function showDone(v) {
+    $("done-name").textContent = v.name;
+    $("done-email").textContent = v.email;
+    $("done-region").textContent = v.region;
+    const intro = $("intro-card");
+    if (intro) intro.hidden = true;
+    form.hidden = true;
+    const done = $("done-card");
+    done.classList.remove("hidden");
+    done.hidden = false;
+    try { done.focus({ preventScroll: true }); } catch (e) {}
+    try { done.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { done.scrollIntoView(); }
+  }
+
+  const SERVER_MESSAGES = {
+    invalid_name: "활동명(닉네임)을 확인해 주세요.",
+    invalid_email: "구글 이메일 주소 형식을 확인해 주세요. 예) example@gmail.com",
+    invalid_region: "동네인증 지역을 시·도 / 구·군까지 정확히 적어 주세요. 예) 대구광역시 북구",
+    not_verified: "당근 앱에서 동네인증을 마쳤다면 체크해 주세요.",
+    not_agreed: "안내에 동의해 주세요.",
+    duplicate_apply: "이미 신청했거나 등록된 이메일이에요. 결과는 관리자가 전달해 드려요.",
+    rate_limited: "신청이 잠시 몰렸어요. 10분 뒤 다시 시도해 주세요.",
+    full: "신청을 받을 수 있는 자리가 가득 찼어요. 관리자에게 문의해 주세요.",
+    busy: "잠시 후 다시 시도해 주세요."
+  };
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    clearErrors();
+    hideFormError();
+    const name = String(FIELDS.name.value || "").trim();
+    const email = String(FIELDS.email.value || "").trim().toLowerCase();
+    const region = String(FIELDS.region.value || "").trim();
+    let firstBad = null;
+    if (!name) { showError("name", "활동명(닉네임)을 적어 주세요."); firstBad = firstBad || FIELDS.name; }
+    if (!EMAIL_RE.test(email)) { showError("email", "구글 이메일 주소 형식을 확인해 주세요. 예) example@gmail.com"); firstBad = firstBad || FIELDS.email; }
+    if (!region) { showError("region", "당근 동네인증 지역을 적어 주세요."); firstBad = firstBad || FIELDS.region; }
+    if (!FIELDS.verified.checked) { showError("verified", "당근 앱에서 동네인증을 마쳤다면 체크해 주세요."); firstBad = firstBad || FIELDS.verified; }
+    if (!FIELDS.agree.checked) { showError("agree", "안내에 동의해 주세요."); firstBad = firstBad || FIELDS.agree; }
+    if (firstBad) { try { firstBad.focus(); } catch (err) {} return; }
+
+    const tg = form.querySelector('input[name="telegramApp"]:checked');
+    const hours = Array.from(form.querySelectorAll('input[name="hours"]:checked')).map((el) => el.value);
+    const payload = {
+      action: "helper_apply",
+      name: name,
+      email: email,
+      region: region,
+      verified: true,
+      telegramApp: tg ? tg.value : "",
+      hours: hours,
+      agree: true,
+      hp_field: String(($("f-hp") || {}).value || "")
+    };
+    if (!endpoint) { showFormError("신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+
+    setSubmitting(true);
+    let data = null;
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload),
+        redirect: "follow",
+        credentials: "omit",
+        cache: "no-store",
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (res && res.ok) {
+        try { data = await res.json(); } catch (err) { data = null; }
+      }
+    } catch (err) {
+      data = null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    setSubmitting(false);
+    if (!data) { showFormError("신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+    if (data.ok === true) { showDone({ name: name, email: email, region: region }); return; }
+    const code = String(data.error || "");
+    showFormError(SERVER_MESSAGES[code] || "신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    if (code === "invalid_name") { try { FIELDS.name.focus(); } catch (err) {} }
+    else if (code === "invalid_email") { try { FIELDS.email.focus(); } catch (err) {} }
+    else if (code === "invalid_region") { try { FIELDS.region.focus(); } catch (err) {} }
+    else if (code === "not_verified") { try { FIELDS.verified.focus(); } catch (err) {} }
+    else if (code === "not_agreed") { try { FIELDS.agree.focus(); } catch (err) {} }
+  });
+
+  Object.keys(FIELDS).forEach((k) => {
+    const el = FIELDS[k];
+    if (!el) return;
+    const ev = el.type === "checkbox" ? "change" : "input";
+    el.addEventListener(ev, () => {
+      if (ERR[k] && !ERR[k].hidden) {
+        ERR[k].textContent = "";
+        ERR[k].hidden = true;
+        el.removeAttribute("aria-invalid");
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
