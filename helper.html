@@ -782,242 +782,6 @@
     border-radius: 999px;
   }
 
-  /* ---------- 대리인 관리 패널 (v49: 요청 목록 위 접기 <details>) ---------- */
-  .agents-panel {
-    min-width: 0;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    box-shadow: var(--shadow);
-  }
-  .agents-panel > summary {
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 48px;
-    padding: 0 12px;
-    border-radius: 16px;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--text);
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .agents-panel > summary::-webkit-details-marker { display: none; }
-  .agents-panel > summary::after {
-    content: "";
-    flex: 0 0 auto;
-    margin-left: auto;
-    width: 7px;
-    height: 7px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(45deg);
-    transition: transform .15s ease-out;
-  }
-  .agents-panel[open] > summary::after { transform: rotate(-135deg); }
-  .agents-summary-title { white-space: nowrap; }
-  .agents-count { color: var(--quiet); font-weight: 700; white-space: nowrap; }
-  .agents-body {
-    display: grid;
-    gap: 12px;
-    padding: 12px;
-    border-top: 1px solid var(--border);
-    min-width: 0;
-  }
-  .agent-form { display: grid; gap: 10px; min-width: 0; }
-  .af-field { display: grid; gap: 5px; min-width: 0; }
-  .af-label { font-size: 12.5px; font-weight: 700; color: var(--quiet); }
-  .af-label .req { font-size: 11px; font-weight: 700; color: var(--red); }
-  .af-label .opt { font-size: 11px; font-weight: 600; color: var(--quiet); }
-  .af-input, .af-select {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    border: 0;
-    border-radius: 12px;
-    background-color: var(--fill);
-    color: var(--text);
-    padding: 8px 12px;
-    font: inherit;
-    font-size: 15px;
-    line-height: 1.3;
-    outline: none;
-  }
-  .af-input::placeholder { color: var(--faint); }
-  .af-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237C828C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 9px center;
-    background-size: 13px;
-    padding: 8px 28px 8px 10px;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-  .af-select option { color: var(--text); background: var(--card); }
-  .af-select.is-placeholder { color: var(--quiet); }
-  .af-select:disabled { opacity: .5; cursor: default; }
-  .af-input:focus, .af-select:focus { box-shadow: 0 0 0 2px var(--key); }
-  .af-region-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    min-width: 0;
-  }
-  .af-region-row #ag-sido { grid-column: 1 / -1; }
-  .af-add-btn { min-height: 44px; padding: 0 13px; font-size: 13px; font-weight: 700; white-space: nowrap; }
-  .af-tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-  .af-tags:empty { display: none; }
-  .af-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 100%;
-    min-height: 32px;
-    padding: 0 2px 0 10px;
-    border-radius: 999px;
-    background: var(--rtag-seller-bg);
-    color: var(--rtag-seller-fg);
-    font-size: 12.5px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  .af-tag-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .af-tag-x {
-    appearance: none;
-    flex: 0 0 auto;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    font: inherit;
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .af-tag-x:active { background: rgb(127 127 127 / .18); }
-  .af-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--quiet); }
-  .af-hint strong { font-weight: 700; color: var(--text); }
-  .af-error {
-    margin: 0;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: var(--red-bg);
-    color: var(--red);
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-  .af-actions { display: flex; gap: 6px; min-width: 0; }
-  .af-submit {
-    appearance: none;
-    flex: 1 1 auto;
-    border: 0;
-    min-height: 46px;
-    padding: 0 14px;
-    border-radius: 12px;
-    background: var(--key);
-    color: var(--on-key);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    cursor: pointer;
-    transition: transform .12s ease-out;
-  }
-  .af-submit:active { transform: scale(.98); }
-  .af-actions .btn-soft { flex: 0 0 auto; min-height: 46px; }
-
-  .agents-list { display: grid; gap: 8px; min-width: 0; }
-  .agents-empty {
-    display: grid;
-    gap: 2px;
-    justify-items: center;
-    padding: 4px 4px 2px;
-    text-align: center;
-  }
-  .agents-empty p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--quiet); }
-  .agents-sample-link {
-    appearance: none;
-    border: 0;
-    background: none;
-    min-height: 36px;
-    padding: 0 8px;
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--blue);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
-  .agent-card {
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-    padding: 8px 8px 8px 12px;
-    border-radius: 14px;
-    background: var(--fill);
-  }
-  .agent-card.is-editing { box-shadow: inset 0 0 0 2px var(--blue); }
-  .agent-card-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px 6px;
-    min-width: 0;
-  }
-  .agent-name {
-    min-width: 0;
-    max-width: 100%;
-    font-size: 14.5px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    overflow-wrap: anywhere;
-  }
-  .agent-card-btns { margin-left: auto; display: inline-flex; gap: 4px; }
-  .agent-mini-btn {
-    appearance: none;
-    border: 0;
-    min-height: 34px;
-    padding: 0 10px;
-    border-radius: 10px;
-    background: var(--card);
-    color: var(--text);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: transform .12s ease-out;
-  }
-  .agent-mini-btn:active { transform: scale(.96); }
-  .agent-mini-btn.is-danger { color: var(--red); }
-  .agent-regions { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
-  .agent-region-tag {
-    max-width: 100%;
-    padding: 3px 8px;
-    border-radius: 8px;
-    background: var(--rtag-seller-bg);
-    color: var(--rtag-seller-fg);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.25;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .agent-card .confirm-row { margin-top: 1px; }
-
   /* Footer */
   .disclaimer {
     display: grid;
@@ -1128,43 +892,6 @@
     <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
   </div>
 
-  <!-- v49: 대리인 관리 — 요청 카드 목록 위(필터·새로고침 바로 아래). 시/도 > 시/군/구 담당 지역을 등록해 요청 카드에 자동 매칭. 관리자만 표시(applyRoleUi) -->
-  <details class="agents-panel" id="agents-panel">
-    <summary>
-      <span aria-hidden="true">👥</span>
-      <span class="agents-summary-title">대리인 관리</span>
-      <span class="agents-count" id="agents-count">(0명)</span>
-    </summary>
-    <div class="agents-body">
-      <form class="agent-form" id="agent-form" novalidate autocomplete="off">
-        <div class="af-field">
-          <label class="af-label" for="ag-name">별명 <span class="req">필수</span></label>
-          <input class="af-input" type="text" id="ag-name" maxlength="24" placeholder="예: 김민수" autocomplete="off">
-        </div>
-        <div class="af-field">
-          <span class="af-label" id="ag-region-label">담당 지역</span>
-          <div class="af-region-row" role="group" aria-labelledby="ag-region-label">
-            <select class="af-select is-placeholder" id="ag-sido" aria-label="담당 지역 시/도">
-              <option value="">시/도 선택</option>
-            </select>
-            <select class="af-select is-placeholder" id="ag-sigungu" aria-label="담당 지역 시/군/구" disabled>
-              <option value="">시/군/구 선택</option>
-            </select>
-            <button type="button" class="btn-soft af-add-btn" id="ag-add-region">추가</button>
-          </div>
-          <div class="af-tags" id="ag-region-tags" aria-live="polite"></div>
-          <p class="af-hint">시/군/구를 <strong>시/도 전체</strong>로 두고 추가하면 해당 시/도 전체 담당 · 한 사람이 여러 지역을 맡을 수 있어요.</p>
-        </div>
-        <p class="af-error hidden" id="ag-error" role="alert"></p>
-        <div class="af-actions">
-          <button type="submit" class="af-submit" id="ag-submit">대리인 등록</button>
-          <button type="button" class="btn-soft hidden" id="ag-cancel">수정 취소</button>
-        </div>
-      </form>
-      <div class="agents-list" id="agents-list"></div>
-    </div>
-  </details>
-
   <main id="request-list" class="list" aria-live="polite"></main>
 
   <footer class="disclaimer">
@@ -1217,7 +944,7 @@
   let signedEmail = "";
   /* v29: 서버(whoami)가 돌려준 권한 문맥 — 화면 표시용이며 보안 판단은 항상 서버가 한다.
      v42: radiusKm(whoami) — 대리인 화면 필터와 카드 배정 매칭에 쓰는 반경(기본 8km).
-     v42: serverAgents(list · 관리자 응답에만) — 시트 `권한` 탭 활성 helper 목록. null 이면 아직 서버 확인 전(폴백 localStorage). */
+     v42: serverAgents(list · 관리자 응답에만) — 시트 `권한` 탭 활성 helper 목록. null 이면 아직 서버 확인 전(빈 목록으로 매칭). */
   let auth = null;
   let serverAgents = null;
   const lockScreenEl = $("lock-screen");
@@ -1279,7 +1006,8 @@
     return auth.regions.join(" · ");
   }
 
-  /* v29: 역할에 따라 역할 배지·담당 지역·대리인 관리 패널을 보이거나 숨긴다. */
+  /* v29: 역할에 따라 역할 배지·담당 지역 pill을 보이거나 숨긴다.
+     v58: 대리인 관리 패널(#agents-panel)을 삭제해 패널 표시/숨김 코드도 함께 뺐다. */
   function applyRoleUi() {
     const admin = isAdminRole();
     if (roleBadgeEl) {
@@ -1301,10 +1029,6 @@
       const showRegion = !!auth && !admin;
       regionPillEl.classList.toggle("hidden", !showRegion);
       regionPillEl.textContent = showRegion ? ("담당 지역: " + (agentRegionsText() || "없음")) : "";
-    }
-    if (elAgentsPanel) {
-      elAgentsPanel.classList.toggle("hidden", !admin);
-      if (!admin) elAgentsPanel.open = false;
     }
     /* v55: ?k= 전용 링크 모드 — 서버 확인(auth)을 통과했고 딥링크 상한(64자) 안인 토큰일 때만 1탭 텔레그램 연결을 보인다.
        토큰은 주소창의 ?k= 값을 그대로 쓰며 저장소에 새로 남기지 않는다. 잠금·만료 시에는 숨긴다. */
@@ -1394,7 +1118,6 @@
   function finishUnlock(res) {
     /* v42: 관리자 list 응답의 agents(권한 탭 활성 helper)를 배정 매칭 원본으로 반영 */
     if (res && Array.isArray(res.agents)) serverAgents = res.agents.map((a, i) => serverAgentToClient(a, i)).filter(Boolean);
-    renderAgents();
     renderBoard();
     const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
     setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
@@ -1792,86 +1515,18 @@
   }
 
   /* =====================================================================
-     대리인 관리 (localStorage: dgr_agents) + 시/도 > 시/군/구 2단계 자동 매칭
-     - 저장 구조: [{ id, name, regions: [{ sido, sigungu }], createdAt }]
-     - sigungu === "" 이면 해당 sido 전체 담당. 한 사람이 여러 지역을 맡을 수 있다.
-     - 기존 dgr_item_* / dgr_del_* 키는 건드리지 않는다.
+     v42/v52: 카드 '담당: …' 배지 매칭 — 서버(list · 관리자 응답)의 활성 helper 목록을 쓴다.
+     v58: 브라우저 localStorage(dgr_agents) '대리인 관리' 패널·등록/수정/삭제 폼을 삭제했다.
+          이제 매칭 원본은 서버가 내려준 agents 목록뿐이다(이메일·토큰 없음).
      ===================================================================== */
-  const AGENTS_KEY = "dgr_agents";
   const MAX_AGENT_NAME = 24;
-  let REGIONS = null;
-  let pendingRegions = [];    // 등록 폼에 쌓인 담당 지역 [{ sido, sigungu }]
-  let editingAgentId = null;  // 수정 중인 대리인 id
-  let confirmDeleteAgentId = null;
-
-  const elAgentsPanel = $("agents-panel");
-  const elAgentsCount = $("agents-count");
-  const elAgentForm = $("agent-form");
-  const elAgName = $("ag-name");
-  const elAgSido = $("ag-sido");
-  const elAgSigungu = $("ag-sigungu");
-  const elAgTags = $("ag-region-tags");
-  const elAgError = $("ag-error");
-  const elAgSubmit = $("ag-submit");
-  const elAgCancel = $("ag-cancel");
-  const elAgentsList = $("agents-list");
 
   function normToken(s) {
     return String(s == null ? "" : s).normalize("NFC").replace(/\s+/g, " ").trim();
   }
 
-  function normalizeAgent(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const name = normToken(raw.name).slice(0, MAX_AGENT_NAME);
-    if (!name) return null;
-    const regions = [];
-    const seen = new Set();
-    if (Array.isArray(raw.regions)) {
-      for (const r of raw.regions) {
-        if (!r || typeof r !== "object") continue;
-        const sido = normToken(r.sido);
-        const sigungu = normToken(r.sigungu);
-        if (!sido) continue;
-        const key = `${normToken(Dgr.shortSido(sido))}|${sigungu}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        regions.push({ sido, sigungu });
-      }
-    }
-    return {
-      id: String(raw.id || ("ag_" + Math.random().toString(36).slice(2, 10))),
-      name,
-      regions,
-      createdAt: String(raw.createdAt || "")
-    };
-  }
-
-  function loadAgents() {
-    try {
-      const arr = JSON.parse(Dgr.storageGet(AGENTS_KEY) || "[]");
-      if (!Array.isArray(arr)) return [];
-      return arr.map(normalizeAgent).filter(Boolean);
-    } catch {
-      return [];
-    }
-  }
-  function saveAgents(list) {
-    return Dgr.storageSet(AGENTS_KEY, JSON.stringify(list));
-  }
-
-  function regionLabel(r) {
-    const s = Dgr.shortSido(r.sido);
-    return r.sigungu ? `${s} > ${r.sigungu}` : `${s} 전체`;
-  }
-  function regionFull(r) {
-    return r.sigungu ? `${r.sido} ${r.sigungu}` : `${r.sido} 전체`;
-  }
-  function regionKey(r) {
-    return `${normToken(Dgr.shortSido(r.sido))}|${normToken(r.sigungu)}`;
-  }
-
   /* v42: 서버(list · 관리자 응답)가 내려준 활성 helper 1명 → 카드 매칭용 대리인 객체.
-     서버 모양 { name, role, regions: ["대구 북구"], radiusKm, active } → 기존 dgr_agents 와 같은 regions 모양으로 바꾼다.
+     서버 모양 { name, role, regions: ["대구 북구"], radiusKm, active } → 카드 매칭에 쓰는 regions 모양으로 바꾼다.
      - regionStrings: 원래 담당 지역 문자열(반경 거리 계산용) · radiusKm: 서버 반경(기본 8) · fromServer: true */
   function serverAgentToClient(raw, idx) {
     if (!raw || typeof raw !== "object") return null;
@@ -1901,13 +1556,12 @@
     };
   }
 
-  /* v42: 카드 배정 매칭 원본 — 서버가 준 활성 helper 목록이 최우선(있으면 그것만), 없으면(서버 확인 전) localStorage 폴백. */
+  /* v42/v58: 카드 배정 매칭 원본 — 서버가 준 활성 helper 목록만 쓴다(서버 확인 전이면 빈 목록). */
   function effectiveAgents() {
-    if (Array.isArray(serverAgents)) return serverAgents;
-    return loadAgents();
+    return Array.isArray(serverAgents) ? serverAgents : [];
   }
 
-  /* v42: 대리인 담당 지역 문자열 목록 — 서버 대리인은 regionStrings, localStorage 대리인은 regions 에서 만든다. */
+  /* v42: 대리인 담당 지역 문자열 목록 — 서버 대리인의 regionStrings 를 그대로 쓰고, 없으면 regions 에서 만든다. */
   function agentRegionStrings(agent) {
     if (agent && Array.isArray(agent.regionStrings) && agent.regionStrings.length) return agent.regionStrings;
     const out = [];
@@ -1990,7 +1644,8 @@
        없으면 관리자(기본 동네 '대구 북구' 기준 거리, 반경 안일 때) → '담당: 송정한 (5.3km)'.
        둘 다 없으면 관리자 보드와 같이 '전담 대리인 없음 (관리자)'.
      · 대리인(agent·전용 링크) 화면: 이 보드에 보이는 요청은 내 담당 지역 요청이므로 담당은 나 자신(auth.name).
-     클릭: 매칭된 대리인이면 기존처럼 전달 문구 복사(sendItemToAgent), 관리자 담당·미배정이면 대리인 관리 패널 열기. */
+     클릭: 매칭된 대리인이면 기존처럼 전달 문구 복사(sendItemToAgent).
+     v58: 대리인 관리 패널이 없어져 관리자 담당·미배정 배지는 표시만 한다(버튼 아님). */
   /* v50: 관리자 담당 거리 기준 — 미니앱(당근 관리자 보드)의 '송정한 (7.7km)' 와 같은 기준:
      관리자(regions '*')의 기본 동네는 '대구 북구' 이고, 판매 지역까지의 직선거리를
      shared.js 좌표(findRegionCoord + haversineKm)로 잰다. */
@@ -2048,10 +1703,11 @@
         if (inRange) {
           const name = adminDisplayName();
           const text = dist > 0.05 ? `담당: ${name} (${dist.toFixed(1)}km)` : `담당: ${name}`;
-          return { text: text, kind: "helper", title: `${text} · 누르면 대리인 관리 패널이 열려요`, onClick: () => openAgentsPanelForItem(item) };
+          /* v58: 관리자 담당 배지 — 대리인 관리 패널 삭제로 누를 동작이 없어 표시만 한다. */
+          return { text: text, kind: "helper", title: text, onClick: null };
         }
       }
-      return { text: "전담 대리인 없음 (관리자)", kind: "none", title: "누르면 대리인 관리 패널이 열려요", onClick: () => openAgentsPanelForItem(item) };
+      return { text: "전담 대리인 없음 (관리자)", kind: "none", title: "전담 대리인 없음 (관리자)", onClick: null };
     }
     const name = (auth && auth.name) || "대리인";
     let dist = null;
@@ -2065,359 +1721,6 @@
     const text = dist !== null ? `담당: ${name} (${Number(dist).toFixed(1)}km)` : `담당: ${name}`;
     return { text: text, kind: "helper", title: text, onClick: null };
   }
-
-    /* ---------- 대리인 관리 폼 ---------- */
-  function syncSelectPlaceholder(sel) {
-    sel.classList.toggle("is-placeholder", !sel.value);
-  }
-  function showAgentError(msg) {
-    elAgError.textContent = msg || "";
-    elAgError.classList.toggle("hidden", !msg);
-  }
-  function fillSidoOptions() {
-    if (!REGIONS) return;
-    const cur = elAgSido.value;
-    elAgSido.innerHTML = "";
-    elAgSido.append(new Option("시/도 선택", ""));
-    for (const name of Object.keys(REGIONS)) elAgSido.append(new Option(name, name));
-    elAgSido.value = cur && REGIONS[cur] ? cur : "";
-    syncSelectPlaceholder(elAgSido);
-  }
-  function fillSigunguOptions(sido, selected) {
-    const table = REGIONS && sido ? REGIONS[sido] : null;
-    elAgSigungu.innerHTML = "";
-    if (table) {
-      elAgSigungu.append(new Option("시/도 전체", ""));
-      for (const name of Object.keys(table)) elAgSigungu.append(new Option(name, name));
-      elAgSigungu.disabled = false;
-    } else {
-      elAgSigungu.append(new Option("시/군/구 선택", ""));
-      elAgSigungu.disabled = true;
-    }
-    elAgSigungu.value = selected && table && Object.prototype.hasOwnProperty.call(table, selected) ? selected : "";
-    syncSelectPlaceholder(elAgSigungu);
-  }
-  function renderPendingRegions() {
-    elAgTags.innerHTML = "";
-    pendingRegions.forEach((r, idx) => {
-      const tag = document.createElement("span");
-      tag.className = "af-tag";
-      tag.dataset.region = regionFull(r);
-      const lbl = document.createElement("span");
-      lbl.className = "af-tag-label";
-      lbl.textContent = regionLabel(r);
-      lbl.title = regionFull(r);
-      const x = document.createElement("button");
-      x.type = "button";
-      x.className = "af-tag-x";
-      x.setAttribute("aria-label", `${regionLabel(r)} 삭제`);
-      x.textContent = "×";
-      x.addEventListener("click", () => {
-        pendingRegions.splice(idx, 1);
-        renderPendingRegions();
-        showAgentError("");
-      });
-      tag.append(lbl, x);
-      elAgTags.appendChild(tag);
-    });
-  }
-  function addPendingRegionFromSelects() {
-    if (!REGIONS) {
-      showAgentError("지역 목록을 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
-      return;
-    }
-    const sido = elAgSido.value;
-    if (!sido) {
-      showAgentError("시/도를 먼저 선택해 주세요.");
-      elAgSido.focus();
-      return;
-    }
-    const sigungu = elAgSigungu.disabled ? "" : elAgSigungu.value;
-    const next = { sido, sigungu };
-    if (pendingRegions.some(r => regionKey(r) === regionKey(next))) {
-      showAgentError("이미 추가한 지역이에요.");
-      return;
-    }
-    pendingRegions.push(next);
-    renderPendingRegions();
-    showAgentError("");
-  }
-  function resetAgentForm() {
-    editingAgentId = null;
-    pendingRegions = [];
-    elAgName.value = "";
-    elAgSido.value = "";
-    syncSelectPlaceholder(elAgSido);
-    fillSigunguOptions("", "");
-    elAgSubmit.textContent = "대리인 등록";
-    elAgCancel.classList.add("hidden");
-    showAgentError("");
-    renderPendingRegions();
-  }
-
-  elAgentForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = normToken(elAgName.value);
-    if (!name) {
-      showAgentError("별명을 입력해 주세요.");
-      elAgName.focus();
-      return;
-    }
-    if (!pendingRegions.length) {
-      showAgentError("담당 지역을 하나 이상 추가해 주세요.");
-      elAgSido.focus();
-      return;
-    }
-    const agents = loadAgents();
-    const regionCopy = pendingRegions.map(r => ({ sido: r.sido, sigungu: r.sigungu }));
-    if (editingAgentId) {
-      const idx = agents.findIndex(a => a.id === editingAgentId);
-      if (idx >= 0) {
-        agents[idx] = {
-          ...agents[idx],
-          name: name.slice(0, MAX_AGENT_NAME),
-          regions: regionCopy,
-          updatedAt: new Date().toISOString()
-        };
-        saveAgents(agents);
-        resetAgentForm();
-        renderAgents();
-        renderBoard();
-        Dgr.showToast("대리인이 수정되었어요");
-        return;
-      }
-      // 수정하던 대리인이 사라졌으면 아래에서 새 대리인으로 등록한다
-    }
-    agents.push({
-      id: "ag_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
-      name: name.slice(0, MAX_AGENT_NAME),
-      regions: regionCopy,
-      createdAt: new Date().toISOString()
-    });
-    saveAgents(agents);
-    resetAgentForm();
-    renderAgents();
-    renderBoard();
-    Dgr.showToast("대리인이 등록되었어요");
-  });
-
-  elAgSido.addEventListener("change", () => {
-    syncSelectPlaceholder(elAgSido);
-    fillSigunguOptions(elAgSido.value, "");
-    showAgentError("");
-  });
-  elAgSigungu.addEventListener("change", () => {
-    syncSelectPlaceholder(elAgSigungu);
-    showAgentError("");
-  });
-  $("ag-add-region").addEventListener("click", addPendingRegionFromSelects);
-  elAgCancel.addEventListener("click", () => {
-    resetAgentForm();
-    renderAgents();
-  });
-
-  /* ---------- 대리인 목록 ---------- */
-  const SAMPLE_AGENTS = [
-    { name: "김민수", regions: [{ sido: "대구광역시", sigungu: "서구" }] },
-    { name: "이영희", regions: [{ sido: "대구광역시", sigungu: "" }] }
-  ];
-
-  function fillSampleAgents() {
-    const agents = loadAgents();
-    const now = Date.now();
-    let added = 0;
-    SAMPLE_AGENTS.forEach((s, i) => {
-      const dup = agents.some(a => a.name === s.name && a.regions.some(r => regionKey(r) === regionKey(s.regions[0])));
-      if (dup) return;
-      agents.push({
-        id: "ag_sample_" + now.toString(36) + "_" + i,
-        name: s.name,
-        regions: s.regions.map(r => ({ ...r })),
-        createdAt: new Date(now + i).toISOString()
-      });
-      added++;
-    });
-    saveAgents(agents);
-    renderAgents();
-    renderBoard();
-    Dgr.showToast(added ? `예시 대리인 ${added}명을 채웠어요` : "예시 대리인은 이미 등록되어 있어요");
-  }
-
-  function startEditAgent(agentId) {
-    const agent = loadAgents().find(a => a.id === agentId);
-    if (!agent) return;
-    editingAgentId = agent.id;
-    confirmDeleteAgentId = null;
-    pendingRegions = agent.regions.map(r => ({ sido: r.sido, sigungu: r.sigungu }));
-    elAgName.value = agent.name;
-    const first = pendingRegions[0];
-    if (first && REGIONS && REGIONS[first.sido]) {
-      elAgSido.value = first.sido;
-      syncSelectPlaceholder(elAgSido);
-      fillSigunguOptions(first.sido, first.sigungu);
-    } else {
-      elAgSido.value = "";
-      syncSelectPlaceholder(elAgSido);
-      fillSigunguOptions("", "");
-    }
-    elAgSubmit.textContent = "수정 저장";
-    elAgCancel.classList.remove("hidden");
-    showAgentError("");
-    renderPendingRegions();
-    renderAgents();
-    elAgentsPanel.open = true;
-    elAgentForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    try { elAgName.focus({ preventScroll: true }); } catch { elAgName.focus(); }
-  }
-
-  function deleteAgent(agentId) {
-    const agents = loadAgents().filter(a => a.id !== agentId);
-    saveAgents(agents);
-    confirmDeleteAgentId = null;
-    if (editingAgentId === agentId) resetAgentForm();
-    renderAgents();
-    renderBoard();
-    Dgr.showToast("대리인을 삭제했어요");
-  }
-
-  /* 매칭 없는 카드의 '미배정 · 등록' · v50 '관리자 담당' 배지 — v49: 상단 대리인 관리 패널을 열고 판매 지역을 미리 세팅한다. */
-  function openAgentsPanelForItem(item) {
-    elAgentsPanel.open = true;
-    const parts = Dgr.parseRegionParts(item && item.toRegion).parts;
-    const wantSido = normToken(parts[0] || "");
-    const wantSgg = normToken(parts[1] || "");
-    if (REGIONS && wantSido) {
-      const sidoKey = Object.keys(REGIONS).find(k => normToken(Dgr.shortSido(k)) === wantSido);
-      if (sidoKey) {
-        elAgSido.value = sidoKey;
-        syncSelectPlaceholder(elAgSido);
-        fillSigunguOptions(sidoKey, wantSgg);
-      }
-    }
-    showAgentError("");
-    elAgentsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function renderAgents() {
-    /* v29: 대리인 관리 패널은 관리자 화면 전용 — 대리인에게는 다른 대리인의 관리 UI 를 보이지 않는다. */
-    if (!isAdminRole()) { if (elAgentsList) elAgentsList.innerHTML = ""; return; }
-    const agents = loadAgents();
-    if (confirmDeleteAgentId && !agents.some(a => a.id === confirmDeleteAgentId)) confirmDeleteAgentId = null;
-    if (editingAgentId && !agents.some(a => a.id === editingAgentId)) resetAgentForm();
-
-    elAgentsCount.textContent = `(${agents.length}명)`;
-    elAgentsList.innerHTML = "";
-
-    if (!agents.length) {
-      const empty = document.createElement("div");
-      empty.className = "agents-empty";
-      const p = document.createElement("p");
-      p.textContent = "아직 등록된 대리인이 없어요. 위에서 별명과 담당 지역을 넣어 등록해 보세요.";
-      const sampleLink = document.createElement("button");
-      sampleLink.type = "button";
-      sampleLink.className = "agents-sample-link";
-      sampleLink.textContent = "예시 2명 채우기";
-      sampleLink.addEventListener("click", fillSampleAgents);
-      empty.append(p, sampleLink);
-      elAgentsList.appendChild(empty);
-      return;
-    }
-
-    for (const agent of agents) {
-      const card = document.createElement("div");
-      card.className = "agent-card" + (editingAgentId === agent.id ? " is-editing" : "");
-      card.dataset.agentId = agent.id;
-
-      const top = document.createElement("div");
-      top.className = "agent-card-top";
-
-      const name = document.createElement("span");
-      name.className = "agent-name";
-      name.textContent = agent.name;
-
-      const btns = document.createElement("span");
-      btns.className = "agent-card-btns";
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "agent-mini-btn";
-      editBtn.dataset.act = "edit";
-      editBtn.textContent = editingAgentId === agent.id ? "수정 중" : "수정";
-      editBtn.addEventListener("click", () => startEditAgent(agent.id));
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "agent-mini-btn is-danger";
-      delBtn.dataset.act = "delete";
-      delBtn.textContent = "삭제";
-      delBtn.addEventListener("click", () => {
-        confirmDeleteAgentId = confirmDeleteAgentId === agent.id ? null : agent.id;
-        renderAgents();
-      });
-
-      btns.append(editBtn, delBtn);
-      top.append(name, btns);
-      card.appendChild(top);
-
-      const regionsEl = document.createElement("div");
-      regionsEl.className = "agent-regions";
-      if (agent.regions.length) {
-        for (const r of agent.regions) {
-          const t = document.createElement("span");
-          t.className = "agent-region-tag";
-          t.textContent = regionLabel(r);
-          t.title = regionFull(r);
-          regionsEl.appendChild(t);
-        }
-      } else {
-        const none = document.createElement("span");
-        none.className = "agent-region-tag";
-        none.textContent = "담당 지역 없음";
-        regionsEl.appendChild(none);
-      }
-      card.appendChild(regionsEl);
-
-      if (confirmDeleteAgentId === agent.id) {
-        const crow = document.createElement("div");
-        crow.className = "confirm-row";
-        const msg = document.createElement("span");
-        msg.textContent = "이 대리인을 삭제할까요?";
-        const cbtns = document.createElement("div");
-        cbtns.className = "confirm-btns";
-        const no = document.createElement("button");
-        no.type = "button";
-        no.className = "btn-soft";
-        no.textContent = "취소";
-        no.addEventListener("click", () => { confirmDeleteAgentId = null; renderAgents(); });
-        const yes = document.createElement("button");
-        yes.type = "button";
-        yes.className = "btn-soft btn-danger";
-        yes.textContent = "삭제";
-        yes.addEventListener("click", () => deleteAgent(agent.id));
-        cbtns.append(no, yes);
-        crow.append(msg, cbtns);
-        card.appendChild(crow);
-      }
-
-      elAgentsList.appendChild(card);
-    }
-  }
-
-  /* 지역 목록(regions.json) 로드 — 시/도 → 시/군/구 드롭다운 */
-  fetch("regions.json")
-    .then((res) => {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json();
-    })
-    .then((data) => {
-      REGIONS = data;
-      fillSidoOptions();
-      fillSigunguOptions(elAgSido.value, "");
-      return data;
-    })
-    .catch(() => {
-      showAgentError("지역 목록을 불러오지 못했어요. 페이지를 새로고침해 주세요.");
-    });
 
   /* 필터 칩 건수 — 상단 통계 4칸을 없애고 칩에 숫자만 붙인다. 상태 변경·삭제·시트 동기화 때마다 renderBoard가 다시 센다. */
   const CHIP_COUNT = {
@@ -2580,7 +1883,7 @@
       /* v42: whoami 로 받은 radiusKm 을 그대로 넘긴다(시트 G열 radiusKm 10·12km 도 반영 · 없으면 8km). */
       items = items.filter(x => Dgr.matchesRegions(x && x.toRegion, allowedRegions, allowedRadiusKm()));
     }
-    /* v42: 관리자 화면 배정 매칭은 서버 list 의 agents(권한 탭 활성 helper)가 원본, 없으면 localStorage 폴백 */
+    /* v42/v58: 관리자 화면 배정 매칭은 서버 list 의 agents(권한 탭 활성 helper)만 쓴다(서버 확인 전이면 빈 목록) */
     const agents = isAdminRole() ? effectiveAgents() : [];
     renderChipCounts(items);
     const list = $("request-list");
@@ -3155,17 +2458,13 @@
     });
   });
 
-  /* 다른 탭에서 구매자 페이지에 요청을 올리거나 대리인 목록이 바뀌면 바로 반영 (잠금 중에는 비표시) */
+  /* 다른 탭에서 구매자 페이지에 요청을 올리면 바로 반영 (잠금 중에는 비표시) */
   window.addEventListener("storage", (e) => {
     if (!unlocked) return;
     if (!e.key || e.key.startsWith("dgr_")) {
-      renderAgents();
       renderBoard();
     }
   });
-
-  resetAgentForm();
-  renderAgents();
 
   /* ---------- 잠금/해제 wiring (v28: Google 로그인) ---------- */
   if (googleSwitchEl) {
