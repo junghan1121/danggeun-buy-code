@@ -1495,7 +1495,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite">복사됨</div>
 
-<script src="shared.js?v=20261231-44"></script>
+<script src="shared.js?v=20270101-45"></script>
 <script>
 (() => {
   const Dgr = window.Dgr;
@@ -2395,6 +2395,24 @@
   let lastLookupPollAt = 0;
   let myPollInFlight = false;
   let lastMyPollAt = 0;
+  /* v58: Worker 빠른 접수(queued) 직후에는 시트 행이 쓰이기 전이라 status_one 이 잠깐 not_found 를 줄 수 있다.
+     이 브라우저에 저장된 같은 토큰 요청이 방금 접수됐으면(queuedAt 30초 이내) 삭제로 단정하지 않고 곧 다시 확인한다. */
+  const QUEUED_LOOKUP_GRACE_MS = 30000;
+  let lookupGraceRetryTimer = null;
+  function lookupRecentlyQueued() {
+    if (!lookupToken) return false;
+    try {
+      const hit = Dgr.loadAllItems().find(x => x && x.viewToken === lookupToken);
+      return !!(hit && hit.queuedAt && Date.now() - Number(hit.queuedAt) < QUEUED_LOOKUP_GRACE_MS);
+    } catch { return false; }
+  }
+  function scheduleLookupGraceRetry() {
+    if (lookupGraceRetryTimer) return;
+    lookupGraceRetryTimer = setTimeout(() => {
+      lookupGraceRetryTimer = null;
+      if (document.visibilityState === "visible") pollLookupOnce();
+    }, 3200);
+  }
 
   function two(n) { return String(n).padStart(2, "0"); }
   function clockText(d) {
@@ -2464,7 +2482,7 @@
     }
   }
 
-  function renderLookupMissing(message) {
+  function renderLookupMissing(message, badgeLabel) {
     const card = $("lookup-card");
     currentLookupData = null;
     card.classList.remove("hidden");
@@ -2473,7 +2491,7 @@
     $("lookup-main").classList.add("hidden");
     const badge = $("lookup-status");
     badge.className = "req-status st-checking";
-    badge.textContent = "조회 불가";
+    badge.textContent = badgeLabel || "조회 불가";
     const miss = $("lookup-missing");
     miss.textContent = message || LOOKUP_MSG_MISSING;
     miss.classList.remove("hidden");
@@ -2499,7 +2517,13 @@
         }
       } else if (data && (data.error === "invalid_token" || data.error === "not_found")) {
         currentLookupStatus = "";
-        renderLookupMissing(LOOKUP_MSG_MISSING);
+        if (lookupRecentlyQueued()) {
+          /* v58: 방금 접수된 요청 — 시트에 행이 쓰이기 전의 일시적인 not_found 이므로 삭제 안내 대신 잠시 뒤 다시 확인 */
+          renderLookupMissing(LOOKUP_MSG_RETRY, "확인 중");
+          scheduleLookupGraceRetry();
+        } else {
+          renderLookupMissing(LOOKUP_MSG_MISSING);
+        }
       } else if (currentLookupStatus) {
         $("lookup-checked").textContent = `${clockText()} 확인 실패`;
       } else {

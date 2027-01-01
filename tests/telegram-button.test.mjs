@@ -213,7 +213,7 @@ test("buildTelegramMessage_: 브리지 URL 이 1000자를 넘으면 당근 상�
 });
 
 test("open.html: shared.js 재사용 · strictDaangnUrl 검증 · 버튼 문구", () => {
-  assert.ok(openHtml.includes('src="shared.js?v=20261231-44"'));
+  assert.ok(openHtml.includes('src="shared.js?v=20270101-45"'));
   assert.ok(openHtml.includes("Dgr.strictDaangnUrl"));
   assert.ok(openHtml.includes("Dgr.buildMent"));
   assert.ok(openHtml.includes("멘트 복사 · 당근 상품 열기"));
