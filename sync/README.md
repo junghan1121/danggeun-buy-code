@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v51 · 배포 버전 27 (다음 배포 = 28))
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v52 · 배포 버전 31 (다음 배포 = 32))
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -174,11 +174,27 @@
 
 **관리자 텔레그램 알림** — 신청이 저장되면 스크립트 속성 `TELEGRAM_ADMIN_CHAT_ID`(비면 `TELEGRAM_CHAT_ID`)의 **관리자 개인 chat** 으로만 `[새 대리인 신청]` 메시지(최소 항목: `활동명` · `이메일` · `지역: 대구 북구, 대구 중구` · `상태: ⏳ 검토 대기`)를 보내고 인라인 버튼 **`✅ 승인`**(`callback_data` `h_ok:<appId>`) · **`❌ 거절`**(`h_no:<appId>`)을 붙입니다. 봇 토큰·관리자 chat 이 없으면 조용히 스킵합니다.
 
-- **승인(`h_ok:<appId>`)** — 웹훅 시크릿(`?tg_secret=`)과 관리자 개인 chat_id(`from.id`·`message.chat.id`) 검증을 통과한 콜백만 처리합니다. 같은 이메일의 `권한` 행(활성 helper > pending > 그 밖)을 `role=helper` · `active=TRUE` · `updatedAt` 로 바꾸고 40자 hex `helperToken` 을 발급(이미 유효한 토큰이 있으면 재사용)합니다. 알림 메시지는 `상태: ✅ 승인 완료` 로 다시 그리고 버튼을 지우며, 이어서 관리자 chat 으로 **전달용 메시지 1통**(`✅ {활동명}님 대리인 승인이 완료됐어요!` + `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` + `[텔레그램 알림 연결]` 안내)을 보냅니다. 관리자는 그 메시지를 대리인에게 그대로 전달하기만 하면 됩니다. 토큰은 관리자 텔레그램 메시지에만 나오고 공개 응답·`apply.html`·로그에는 남지 않습니다.
+- **승인(`h_ok:<appId>`)** — 웹훅 시크릿(`?tg_secret=`)과 관리자 개인 chat_id(`from.id`·`message.chat.id`) 검증을 통과한 콜백만 처리합니다. 같은 이메일의 `권한` 행(활성 helper > pending > 그 밖)을 `role=helper` · `active=TRUE` · `updatedAt` 로 바꾸고 40자 hex `helperToken` 을 발급(이미 유효한 토큰이 있으면 재사용)합니다. 알림 메시지는 `상태: ✅ 승인 완료` 로 다시 그리고 버튼을 지우며, 이어서 관리자 chat 으로 **전달용 메시지 1통**(`✅ {활동명}님 대리인 승인이 완료됐어요!` + `1) 전용 대리인 보드` `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` + `2) 텔레그램 알림 바로 연결` `https://t.me/daangnbaro_bot?start=<helperToken>` + `브라우저 알림 켜기` 안내)을 보냅니다. 관리자는 그 메시지를 대리인에게 그대로 전달하기만 하면 됩니다. 토큰은 관리자 텔레그램 메시지에만 나오고 공개 응답·`apply.html`·로그에는 남지 않습니다.
 - **멱등성** — 같은 `h_ok` 를 다시 눌러도 `권한` 행 추가·토큰 재발급·전달용 메시지 재발송이 없습니다(토스트 `이미 승인된 신청이에요` · 메시지만 다시 그림). 거절된 신청을 승인하거나 거절을 다시 눌러도 마찬가지입니다.
 - **거절(`h_no:<appId>`)** — `대리인신청` 상태를 `rejected`, 같은 이메일의 대기 행을 `role=rejected` · `active=FALSE` 로 바꾸고 메시지를 `상태: ❌ 거절됨` 으로 다시 그립니다(이미 승인된 신청은 거절되지 않음 · `already_approved`).
 - **남용 방지** — 보이지 않는 허니팟 칸 `hp_field`(채워지면 저장·알림 없이 `{ok:true}`), 10분당 신청 `HELPER_APP_RATE_MAX`(10)건 제한, 전체 1,000행 상한, 같은 이메일의 대기/등록 중복 거절(`duplicate_apply`), `LockService` 직렬화.
 - **배포** — Apps Script 소스를 붙여넣고 **새 버전 배포(다음 배포 버전 28)** 1회 + GitHub Pages(`apply.html` 포함, `main` 병합 뒤 자동 빌드). `callback_query` 는 이미 웹훅 `allowed_updates` 에 있어 v46/v48 이후 `setTelegramWebhook_()` 를 실행한 상태라면 **다시 실행할 필요 없습니다**(실행 적이 없으면 1회 실행). 새 스크립트 속성·Worker 재배포는 없습니다(`대리인신청` 탭은 첫 신청 때 자동 생성).
+- **v52 승인 전달용 메시지 — 텔레그램 1탭 알림 연결 딥링크 추가** — `buildHelperForwardMessage_` 가 전용 보드 링크(`helper.html?k=<helperToken>`)와 함께 `2) 텔레그램 알림 바로 연결 (링크를 누르고 시작(Start) 한 번)` 줄에 `https://t.me/daangnbaro_bot?start=<helperToken>` 을 넣습니다. 봇 이름 상수 `TELEGRAM_BOT_USERNAME`·start 페이로드 상한 `TELEGRAM_START_TOKEN_RE`(24~64자)는 `helper.html` v55 의 `TG_BOT_USERNAME`·`TG_START_TOKEN_RE` 와 같은 값이고, 토큰이 64자를 넘으면 딥링크를 빼고 보드 링크만 보냅니다. 텔레그램을 안 쓰는 대리인용 `보드 상단 [브라우저 알림 켜기]` 안내 한 줄도 함께 보냅니다. 토큰은 관리자 텔레그램 메시지에만 나오고 응답·로그에는 남지 않습니다. **배포: Apps Script 새 버전 배포(버전 32) 1회만** 필요합니다(GitHub Pages·Worker·웹훅 재실행·새 스크립트 속성 없음).
+
+**v52 승인 전달 메시지 예시** (토큰은 가짜 placeholder):
+```
+✅ 해운대토끼님 대리인 승인이 완료됐어요!
+
+아래 전용 링크를 그대로 복사해서 해운대토끼님에게 보내 주세요.
+
+1) 전용 대리인 보드
+https://junghan1121.github.io/danggeun-buy-code/helper.html?k=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+2) 텔레그램 알림 바로 연결 (링크를 누르고 시작(Start) 한 번)
+https://t.me/daangnbaro_bot?start=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+텔레그램을 안 쓰면 보드 상단 [브라우저 알림 켜기]를 누르면 돼요.
+```
 
 ## 인증 — Google 로그인 + 서버 RBAC (v28·v29)
 
