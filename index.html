@@ -1300,6 +1300,67 @@
     outline-offset: 2px;
   }
 
+  /* v61: 타지역 매물 먼저 찾기 — 접힌 채로 시작하는 당근 공식 검색 딥링크 도우미.
+     카드(.card) 안에 details 하나만 두고, 접힌 상태에서는 한 줄 요약만 보인다. */
+  .search-card { display: block; padding: 0; min-width: 0; }
+  .search-card > summary {
+    list-style: none;
+    min-height: 52px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    cursor: pointer;
+    border-radius: var(--r-card);
+  }
+  .search-card > summary::-webkit-details-marker { display: none; }
+  .search-card > summary::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-right: 2px solid var(--quiet);
+    border-bottom: 2px solid var(--quiet);
+    transform: rotate(45deg);
+    transition: transform .15s ease-out;
+  }
+  .search-card[open] > summary::after { transform: rotate(-135deg); }
+  .search-card[open] > summary { border-bottom: 1px solid var(--border); }
+  .search-body {
+    padding: 14px 16px 16px;
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .search-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .search-pill {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 32px;
+    padding: 0 11px;
+    border: 1px solid var(--ment-line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform .12s ease-out, background-color .12s ease-out, border-color .12s ease-out;
+  }
+  .search-pill:active { transform: scale(.97); }
+  .search-pill[aria-pressed="true"] { background: var(--key); border-color: var(--key); color: var(--on-key); }
+  .search-open { width: 100%; }
+  .search-open.is-off { opacity: .45; }
+
   @media (max-width: 480px) {
     h1 { font-size: 20px; }
   }
@@ -1459,6 +1520,32 @@
       <button type="button" class="issued-new-btn" id="btn-issued-new">+ 다른 상품 요청하기</button>
     </div>
   </section>
+
+  <!-- v61: 타지역 매물 먼저 찾기 — 당근 공식 검색 페이지를 새 탭으로 여는 딥링크 도우미.
+       기본은 접힘(<details>)이라 첫 화면은 한 줄 요약만 보이고, 이 페이지는 당근을 조회하지 않는다. -->
+  <details class="card search-card" id="search-card">
+    <summary><span>🔍 타지역 매물 먼저 찾기</span></summary>
+    <div class="search-body">
+      <div class="field">
+        <label for="f-search-kw">검색어</label>
+        <input id="f-search-kw" type="search" inputmode="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="예: 아이폰 15, 자전거">
+      </div>
+      <div class="field">
+        <label for="f-search-region">동네 (선택)</label>
+        <input id="f-search-region" type="text" list="search-region-list" autocomplete="off" placeholder="예: 범어동, 합정동">
+        <datalist id="search-region-list"></datalist>
+        <div class="search-pills" role="group" aria-label="빠른 동네 선택">
+          <button type="button" class="search-pill" data-search-region="대구 수성구 범어동" aria-pressed="false">대구 범어동</button>
+          <button type="button" class="search-pill" data-search-region="대구 북구 침산동" aria-pressed="false">대구 침산동</button>
+          <button type="button" class="search-pill" data-search-region="서울 마포구 합정동" aria-pressed="false">서울 합정동</button>
+          <button type="button" class="search-pill" data-search-region="부산 해운대구 우동" aria-pressed="false">부산 우동</button>
+        </div>
+        <p id="search-region-note" class="item-hint hidden" aria-live="polite"></p>
+      </div>
+      <a class="btn-primary search-open is-off" id="btn-search-open" aria-disabled="true" target="_blank" rel="noopener noreferrer">당근에서 열기 ↗</a>
+      <p id="search-hint" class="item-hint">마음에 드는 상품 링크를 복사해서 위 입력창에 붙여넣어 주세요.</p>
+    </div>
+  </details>
 
   <!-- 내 요청 상태 (아이디어 3) -->
   <section class="card my-requests hidden" id="my-requests" aria-labelledby="my-req-title">
@@ -3157,7 +3244,161 @@
   }
   if (issuedPushBtn) issuedPushBtn.addEventListener("click", handleIssuedPushNudgeClick);
 
+  /* ---------- v61: 타지역 매물 먼저 찾기 — 당근 공식 검색 딥링크 도우미 ----------
+     이 페이지는 당근을 조회하지 않는다(스크래핑·당근 API 호출 0). 새 탭으로 당근 검색 URL만 연다.
+     - 2027-01-01 라이브 확인: https://www.daangn.com/kr/buy-sell/?search=<검색어>&only_on_sale=true 는
+       https://www.daangn.com/kr/search/buy-sell/?q=<검색어>&only_on_sale=true 로 이동해 검색 결과를 보여 준다.
+     - 같은 URL 에 &in=<동네ID> 를 붙이면 그 동네 근처 매물만 보여 준다(in 값의 이름 부분은 표시용, 숫자 ID 로 지역을 찾는다).
+     - 당근 regions/keyword API 는 Access-Control-Allow-Origin 을 주지 않아 브라우저에서 부를 수 없다(CORS 차단).
+       그래서 동네 목록에는 2027-01-01 API 로 직접 확인한 동네 ID 만 넣는다 — 추측한 ID 는 넣지 않는다. */
+  const SEARCH_BASE_URL = "https://www.daangn.com/kr/buy-sell/";
+  const SEARCH_REGIONS = [
+    // 대구
+    [5663, "대구 수성구 범어동"], [5660, "대구 수성구 만촌동"], [782, "대구 수성구 두산동"],
+    [5676, "대구 수성구 지산동"], [5672, "대구 수성구 신매동"], [5643, "대구 북구 침산동"],
+    [5637, "대구 북구 산격동"], [5648, "대구 서구 비산동"], [5654, "대구 서구 중리동"],
+    [5572, "대구 달서구 월성동"], [5569, "대구 달서구 상인동"], [5563, "대구 남구 대명동"],
+    // 경북
+    [3147, "경북 경주시 황성동"], [3146, "경북 경주시 용강동"], [3121, "경북 포항시 북구 죽도동"],
+    [3208, "경북 구미시 송정동"],
+    // 서울
+    [231, "서울 마포구 합정동"], [6035, "서울 강남구 역삼동"], [6128, "서울 서초구 서초동"],
+    [6188, "서울 송파구 잠실동"], [6140, "서울 성동구 성수동1가"], [6032, "서울 강남구 대치동"],
+    [6216, "서울 영등포구 여의도동"], [210, "서울 서대문구 신촌동"],
+    // 부산
+    [6026, "부산 해운대구 우동"], [6029, "부산 해운대구 중동"], [5918, "부산 부산진구 부전동"],
+    [5956, "부산 수영구 광안동"], [5898, "부산 남구 대연동"], [5910, "부산 동래구 온천동"],
+    // 인천
+    [6496, "인천 남동구 구월동"], [6543, "인천 연수구 송도동"], [6519, "인천 부평구 부평동"],
+    // 대전
+    [4238, "대전 유성구 봉명동"], [5793, "대전 서구 둔산동"],
+    // 울산
+    [1201, "울산 남구 삼산동"], [6466, "울산 중구 성남동"],
+    // 광주
+    [1015, "광주 서구 치평동"], [1051, "광주 북구 용봉동"],
+    // 경기
+    [4537, "경기 수원시 영통구 영통동"], [1291, "경기 수원시 팔달구 인계동"], [1339, "경기 성남시 분당구 정자동"],
+    [4505, "경기 성남시 분당구 야탑동"], [4720, "경기 용인시 수지구 풍덕천동"], [4424, "경기 고양시 일산동구 풍동"],
+    [1420, "경기 부천시 원미구 중동"],
+    // 강원
+    [1925, "강원 원주시 무실동"], [4253, "강원 강릉시 교동"],
+    // 충북
+    [7190, "충북 청주시 청원구 율량동"],
+    // 충남
+    [2292, "충남 천안시 서북구 불당동"],
+    // 경남
+    [5063, "경남 창원시 의창구 팔용동"], [3610, "경남 김해시 내외동"],
+    // 제주
+    [3834, "제주 제주시 연동"], [3835, "제주 제주시 노형동"],
+  ];
+
+  /* 검색어(필수) + 동네 ID(선택)로 당근 공식 검색 URL을 만든다. 검색어가 비면 빈 문자열. */
+  function buildDaangnSearchUrl(keyword, regionId) {
+    const q = String(keyword == null ? "" : keyword).replace(/\s+/g, " ").trim();
+    if (!q) return "";
+    let url = SEARCH_BASE_URL + "?";
+    if (regionId) url += "in=" + encodeURIComponent(String(regionId)) + "&";
+    url += "search=" + encodeURIComponent(q) + "&only_on_sale=true";
+    return url;
+  }
+
+  function normalizeSearchRegionName(text) {
+    return String(text == null ? "" : text).replace(/\s+/g, "").trim();
+  }
+
+  /* 입력한 동네 이름을 목록(SEARCH_REGIONS)의 동네 하나로 찾아 준다.
+     - 전체 이름("대구 수성구 범어동") 또는 붙여 쓴 이름("대구수성구범어동")은 그대로 일치
+     - 동 이름만("범어동")이나 앞을 줄인 이름("대구 범어동")은 목록에 같은 곳이 하나뿐일 때만 일치
+     - "중동"처럼 여러 곳에 있는 이름은 ambiguous, 목록에 없으면 unknown */
+  function findSearchRegion(text) {
+    const raw = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+    if (!raw) return { region: null, reason: "empty" };
+    const key = normalizeSearchRegionName(raw);
+    const exact = SEARCH_REGIONS.filter((r) => normalizeSearchRegionName(r[1]) === key);
+    if (exact.length === 1) return { region: { id: exact[0][0], label: exact[0][1] }, reason: "ok" };
+    const parts = raw.split(" ");
+    const last = parts.pop();
+    let hits = SEARCH_REGIONS.filter((r) => r[1].split(" ").pop() === last);
+    if (parts.length) {
+      const prefix = normalizeSearchRegionName(parts.join(" "));
+      hits = hits.filter((r) => normalizeSearchRegionName(r[1]).includes(prefix));
+    }
+    if (hits.length === 1) return { region: { id: hits[0][0], label: hits[0][1] }, reason: "ok" };
+    return { region: null, reason: hits.length > 1 ? "ambiguous" : "unknown" };
+  }
+
+  function initSearchHelper() {
+    const kw = $("f-search-kw");
+    const regionInput = $("f-search-region");
+    const open = $("btn-search-open");
+    if (!kw || !regionInput || !open) return;
+    const list = $("search-region-list");
+    const note = $("search-region-note");
+    const pills = Array.from(document.querySelectorAll(".search-pill[data-search-region]"));
+    if (list) {
+      for (const r of SEARCH_REGIONS) {
+        const opt = document.createElement("option");
+        opt.value = r[1];
+        list.appendChild(opt);
+      }
+    }
+    function sync() {
+      const res = findSearchRegion(regionInput.value);
+      const url = buildDaangnSearchUrl(kw.value, res.region ? res.region.id : null);
+      const on = Boolean(url);
+      if (on) {
+        open.setAttribute("href", url);
+        open.removeAttribute("aria-disabled");
+      } else {
+        open.removeAttribute("href");
+        open.setAttribute("aria-disabled", "true");
+      }
+      open.classList.toggle("is-off", !on);
+      if (note) {
+        if (res.reason === "unknown") {
+          note.textContent = "목록에 없는 동네예요 · 지금은 동네 없이 검색어로만 열립니다.";
+        } else if (res.reason === "ambiguous") {
+          note.textContent = "같은 이름의 동네가 여러 곳이에요 · 시·구까지 적어 주세요. (지금은 동네 없이 검색)";
+        } else {
+          note.textContent = "";
+        }
+        note.classList.toggle("hidden", !note.textContent);
+      }
+      for (const p of pills) {
+        const hit = findSearchRegion(p.getAttribute("data-search-region") || "").region;
+        p.setAttribute("aria-pressed", res.region && hit && hit.id === res.region.id ? "true" : "false");
+      }
+    }
+    kw.addEventListener("input", sync);
+    regionInput.addEventListener("input", sync);
+    regionInput.addEventListener("change", sync);
+    for (const p of pills) {
+      p.addEventListener("click", () => {
+        const label = p.getAttribute("data-search-region") || "";
+        const hit = findSearchRegion(label).region;
+        const current = findSearchRegion(regionInput.value).region;
+        regionInput.value = current && hit && current.id === hit.id ? "" : label;
+        sync();
+      });
+    }
+    const onEnter = (e) => {
+      if (e.key !== "Enter" || !open.getAttribute("href")) return;
+      e.preventDefault();
+      open.click();
+    };
+    kw.addEventListener("keydown", onEnter);
+    regionInput.addEventListener("keydown", onEnter);
+    open.addEventListener("click", (e) => {
+      if (!open.getAttribute("href")) {
+        e.preventDefault();
+        kw.focus();
+      }
+    });
+    sync();
+  }
+
   /* ---------- init ---------- */
+  initSearchHelper();
   updateLiveMent();
   renderSummary();
   renderMyRequests();
