@@ -53,6 +53,11 @@
     --rtag-buyer-fg: #2B4A6F;
     --rtag-seller-bg: #FFF1E6;
     --rtag-seller-fg: #A34000;
+    /* v60: 텔레그램 알림 켜기(추천 pill) 틸 강조색 */
+    --teal: #0F766E;
+    --teal-bg: #E6F4F1;
+    --teal-bg-strong: #D3EDE8;
+    --teal-border: rgb(15 118 110 / .26);
     --border: rgb(17 18 20 / .07);
     --r-card: 20px;
     --r-part: 12px;
@@ -86,6 +91,10 @@
       --rtag-buyer-fg: #C9DBF1;
       --rtag-seller-bg: #3B2A1C;
       --rtag-seller-fg: #FFB279;
+      --teal: #5EEAD4;
+      --teal-bg: rgb(45 212 191 / .14);
+      --teal-bg-strong: rgb(45 212 191 / .22);
+      --teal-border: rgb(45 212 191 / .32);
       --border: rgb(255 255 255 / .06);
       --shadow: none;
     }
@@ -117,6 +126,10 @@
     --rtag-buyer-fg: #C9DBF1;
     --rtag-seller-bg: #3B2A1C;
     --rtag-seller-fg: #FFB279;
+    --teal: #5EEAD4;
+    --teal-bg: rgb(45 212 191 / .14);
+    --teal-bg-strong: rgb(45 212 191 / .22);
+    --teal-border: rgb(45 212 191 / .32);
     --border: rgb(255 255 255 / .06);
     --shadow: none;
   }
@@ -221,12 +234,12 @@
   }
   .account-btn:hover { color: var(--text); }
   .account-btn:active { transform: scale(.97); }
-  /* v59: 브라우저 알림 — 요청 목록 아래 슬림 보조 줄에 조용히 두는 2차 알림 버튼 (텔레그램 알림 연결이 1차) */
+  /* v60: 알림 두 개를 요청 목록 아래 슬림 보조 줄(.push-row)에 나란히 — 텔레그램 알림 켜기(추천 · 틸 강조) + 브라우저 알림(조용한 2차) */
   .push-row {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 8px;
+    align-items: center;
     min-width: 0;
     padding: 8px 4px 0;
     border-top: 1px solid var(--border);
@@ -251,27 +264,27 @@
   .push-btn:active { transform: scale(.97); }
   .push-btn:disabled { opacity: .55; cursor: default; }
   .push-btn[aria-pressed="true"] { background: var(--green-bg); color: var(--green); border-color: transparent; }
-  /* v55: 텔레그램 알림 연결(?k= 전용 링크 모드) — 1탭으로 봇과 개인 채팅을 연결하는 슬림 링크 */
+  /* v60: 텔레그램 알림 켜기(?k= 전용 링크 모드) — 브라우저 알림 옆에 나란히 서는 30px 추천 pill.
+     v55: 1탭으로 봇과 개인 채팅을 연결하는 딥링크(t.me/daangnbaro_bot?start=<helperToken>). */
   .tg-link-btn {
     display: inline-flex;
     align-items: center;
+    flex: 0 0 auto;
     text-decoration: none;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--quiet);
-    font-size: 12px;
-    font-weight: 700;
-    min-height: 34px;
-    padding: 0 12px;
+    border: 1px solid var(--teal-border);
+    background: var(--teal-bg);
+    color: var(--teal);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    min-height: 30px;
+    padding: 0 10px;
     border-radius: 999px;
-    box-shadow: var(--shadow);
     white-space: nowrap;
-    transition: transform .12s ease-out, color .15s ease-out;
+    transition: transform .12s ease-out, background .15s ease-out;
   }
-  .tg-link-btn:hover { color: var(--text); }
+  .tg-link-btn:hover { background: var(--teal-bg-strong); }
   .tg-link-btn:active { transform: scale(.97); }
-  .identity-row .tg-link-btn { margin-left: auto; }
-  .identity-row .tg-link-btn:not(.hidden) ~ .account-btn { margin-left: 0; }
   .push-hint { flex: 1 1 100%; margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--quiet); }
   /* v29: 역할 배지(관리자/대리인) + 담당 지역 pill + 로그아웃 — 보드 상단 한 줄 */
   .identity-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -878,8 +891,7 @@
   <div class="identity-row" id="identity-row">
     <span class="role-badge hidden" id="role-badge"></span>
     <span class="region-pill hidden" id="region-pill"></span>
-    <!-- v55: ?k= 전용 링크로 서버 확인을 마친 대리인에게만 보이는 텔레그램 알림 1탭 연결(주소창의 토큰 재사용) -->
-    <a class="tg-link-btn hidden" id="btn-tg-link" target="_blank" rel="noopener noreferrer">텔레그램 알림 연결</a>
+    <!-- v60: 텔레그램 알림 켜기(#btn-tg-link)는 요청 목록 아래 .push-row 로 옮겨 브라우저 알림과 나란히 둔다 -->
     <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
   </div>
   <div class="filter-row" role="group" aria-label="상태 필터">
@@ -892,14 +904,18 @@
 
   <div class="sync-row">
     <button type="button" class="btn-soft sync-btn" id="btn-sync">새로고침</button>
-    <span class="sync-status" id="sync-status" role="status">요청 불러오는 중…</span>
+    <!-- v60: 동기화 상태 문구는 평소 숨긴다 — 오류처럼 확인이 필요할 때만 setSyncStatus 로 보여 주고, 성공하면 다시 비운다. -->
+    <span class="sync-status hidden" id="sync-status" role="status"></span>
   </div>
 
   <main id="request-list" class="list" aria-live="polite"></main>
 
-  <!-- v59: 브라우저 웹 푸시 알림 — 텔레그램 알림 연결을 1차로 두고, 작고 조용한 2차 버튼을 목록 아래 보조 줄에 둔다.
-       권한 거부·iOS·미지원 안내는 초기 로드에 띄우지 않고, 사용자가 이 버튼을 누를 때만 보여 준다. -->
+  <!-- v60: 알림 버튼 두 개를 목록 아래 한 줄에 나란히 둔다.
+       텔레그램 알림 켜기(#btn-tg-link)는 ?k= 전용 링크로 서버 확인을 마친 대리인에게만 보이는 추천 pill(주소창 토큰 재사용),
+       브라우저 알림(#btn-push)은 그 옆에 붙는 조용한 2차 버튼이다. 권한 거부·iOS·미지원 안내는 초기 로드에 띄우지 않고,
+       사용자가 브라우저 알림 버튼을 누를 때만 보여 준다. -->
   <div class="push-row" id="push-row">
+    <a class="tg-link-btn hidden" id="btn-tg-link" target="_blank" rel="noopener noreferrer">텔레그램 알림 켜기</a>
     <button type="button" class="push-btn hidden" id="btn-push" aria-pressed="false" data-state="off">브라우저 알림 켜기</button>
     <p class="push-hint hidden" id="push-hint" role="status"></p>
   </div>
@@ -1040,7 +1056,8 @@
       regionPillEl.classList.toggle("hidden", !showRegion);
       regionPillEl.textContent = showRegion ? ("담당 지역: " + (agentRegionsText() || "없음")) : "";
     }
-    /* v55: ?k= 전용 링크 모드 — 서버 확인(auth)을 통과했고 딥링크 상한(64자) 안인 토큰일 때만 1탭 텔레그램 연결을 보인다.
+    /* v55/v60: ?k= 전용 링크 모드 — 서버 확인(auth)을 통과했고 딥링크 상한(64자) 안인 토큰일 때만 1탭 텔레그램 연결을 보인다.
+       v60: 버튼은 요청 목록 아래 .push-row 에서 브라우저 알림 옆에 나란히 서고, 표시 조건·href 계산은 그대로다.
        토큰은 주소창의 ?k= 값을 그대로 쓰며 저장소에 새로 남기지 않는다. 잠금·만료 시에는 숨긴다. */
     if (tgLinkEl) {
       const canLink = LINK_MODE && !!auth && TG_START_TOKEN_RE.test(LINK_TOKEN);
@@ -1102,7 +1119,7 @@
     document.querySelectorAll(".filter-row .chip-n").forEach(n => { n.textContent = "0"; });
     confirmDeleteId = null;
     reasonOpenId = null;
-    setSyncStatus("요청 불러오는 중…");
+    setSyncStatus(""); /* v60: 잠금 시 상태 문구를 비운다 */
     signedEmail = "";
     auth = null;
     serverAgents = null;
@@ -1129,8 +1146,8 @@
     /* v42: 관리자 list 응답의 agents(권한 탭 활성 helper)를 배정 매칭 원본으로 반영 */
     if (res && Array.isArray(res.agents)) serverAgents = res.agents.map((a, i) => serverAgentToClient(a, i)).filter(Boolean);
     renderBoard();
-    const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
-    setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
+    /* v60: 정상 로드에서는 '마지막 동기화 · 시트 N건'을 띄우지 않고 상태 줄을 비워 둔다(오류 때만 표시). */
+    setSyncStatus("");
     lastPullAt = Date.now();
     // 밀려 있던 변경(대리인 보드에서 만든 상태·삭제)이 있으면 이어서 보낸다.
     Dgr.flushPending().catch(() => {});
@@ -1405,13 +1422,13 @@
       runSync(false, { silent: true });
     }, AUTO_REFRESH_MS);
   }
+  /* v60: 동기화 상태 문구는 평소 숨긴다 — 오류처럼 확인이 필요할 때만 보여 주고, 빈 문구를 주면 다시 숨긴다. */
   function setSyncStatus(text) {
     const el = $("sync-status");
-    if (el) el.textContent = text;
-  }
-  function timeLabel() {
-    const d = new Date();
-    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    if (!el) return;
+    const msg = text || "";
+    el.textContent = msg;
+    el.classList.toggle("hidden", !msg);
   }
   async function runSync(manual, opts) {
     if (!unlocked) return;
@@ -1445,11 +1462,14 @@
         renderBoard();
       }
       if (res && res.ok) {
-        const extra = res.added ? ` · 새 요청 ${res.added}건` : "";
-        setSyncStatus(`마지막 동기화 ${timeLabel()} · 시트 ${res.total}건${extra}`);
+        /* v60: 정상 동기화(첫 로드·수동·20초 자동)에서는 상태 문구를 비워 둔다 — 오류 때만 보여 준다. */
+        setSyncStatus("");
       } else {
         setSyncStatus("시트에 연결하지 못했어요 · 이 기기 저장만 보여요");
       }
+    } catch (_) {
+      /* v60: 네트워크 오류 등으로 동기화가 실패해도 상태 줄에 알리고, 다음 성공 때 비운다. */
+      setSyncStatus("시트에 연결하지 못했어요 · 이 기기 저장만 보여요");
     } finally {
       syncBusy = false;
       if (btn) btn.disabled = false;

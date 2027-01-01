@@ -1073,6 +1073,23 @@ test("v54 helper.html: 백그라운드 갱신은 조용히 돌고, 바뀐 게 �
   assert.ok(helperHtml.includes("el.focus({ preventScroll: true });"));
 });
 
+test("v60 helper.html: 동기화 상태 문구는 정상 로드·성공 때 숨기고 오류일 때만 보여 준다", () => {
+  /* 기본 마크업은 빈 span + hidden — '마지막 동기화 HH:MM · 시트 N건' 문구는 없다 */
+  assert.ok(helperHtml.includes('<span class="sync-status hidden" id="sync-status" role="status"></span>'));
+  assert.ok(!helperHtml.includes('role="status">요청 불러오는 중…</span>'));
+  assert.ok(!helperHtml.includes("마지막 동기화 ${timeLabel()}"));
+  assert.ok(!helperHtml.includes("function timeLabel()"));
+  /* setSyncStatus: 빈 문구를 주면 hidden, 문구가 있으면 표시 */
+  assert.ok(helperHtml.includes('el.classList.toggle("hidden", !msg);'));
+  /* 정상 로드(finishUnlock)·성공(runSync)은 비우고, 실패 분기·catch 는 기존 오류 문구를 보여 준다 */
+  assert.ok(helperHtml.includes('setSyncStatus(""); /* v60: 잠금 시 상태 문구를 비운다 */'));
+  assert.ok(helperHtml.includes('/* v60: 정상 로드에서는 \'마지막 동기화 · 시트 N건\'을 띄우지 않고 상태 줄을 비워 둔다(오류 때만 표시). */\n    setSyncStatus("");'));
+  assert.ok(helperHtml.includes('/* v60: 정상 동기화(첫 로드·수동·20초 자동)에서는 상태 문구를 비워 둔다 — 오류 때만 보여 준다. */\n        setSyncStatus("");'));
+  assert.ok((helperHtml.match(/setSyncStatus\("시트에 연결하지 못했어요 · 이 기기 저장만 보여요"\);/g) || []).length >= 2, "status error branch + catch keep the existing failure text");
+  /* 20초 자동 갱신·syncBusy 잠금 로직은 그대로 */
+  assert.ok(helperHtml.includes("const AUTO_REFRESH_MS = 20000;"));
+});
+
 /* =====================================================================
    v49: 텔레그램 /start <helperToken> 딥링크 자동 연결 — 대리인 개인 chat_id 를 `권한` telegramChatId 열에 기록
    v55: helper.html ?k= 전용 링크 모드의 `텔레그램 알림 연결` 버튼(t.me/daangnbaro_bot?start=<토큰>)
@@ -1285,9 +1302,12 @@ test("v49 doPost message: 대리인 chat_id 가 관리자 TELEGRAM_CHAT_ID 와 �
   assert.equal(sends[0].payload.chat_id, ADMIN_CHAT);
 });
 
-test("v55 helper.html: ?k= 전용 링크 모드에서만 텔레그램 알림 연결 딥링크(t.me/daangnbaro_bot?start=)를 보여 준다", () => {
+test("v55/v60 helper.html: ?k= 전용 링크 모드에서만 텔레그램 알림 켜기 딥링크(t.me/daangnbaro_bot?start=)를 목록 아래 .push-row 에 보여 준다", () => {
   assert.ok(helperHtml.includes('class="tg-link-btn hidden" id="btn-tg-link"'));
-  assert.ok(helperHtml.includes("텔레그램 알림 연결"));
+  assert.ok(helperHtml.includes(">텔레그램 알림 켜기</a>"));
+  const rowIdx = helperHtml.indexOf('<div class="push-row" id="push-row">');
+  const tgIdx = helperHtml.indexOf('id="btn-tg-link"');
+  assert.ok(rowIdx > helperHtml.indexOf('id="request-list"') && tgIdx > rowIdx, "텔레그램 알림 켜기 must live inside .push-row below the list (v60)");
   assert.ok(helperHtml.includes('target="_blank" rel="noopener noreferrer"'));
   assert.ok(helperHtml.includes("const TG_BOT_USERNAME = \"daangnbaro_bot\";"));
   assert.ok(helperHtml.includes("const TG_START_TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;"));

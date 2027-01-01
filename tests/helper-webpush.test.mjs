@@ -243,15 +243,30 @@ test("vm.Script 문법 검사: Code.gs · shared.js · sw.js · helper.html inli
 /* =====================================================================
    1. helper.html 정적 검사 — 버튼·상태·안내·보안
    ===================================================================== */
-test("helper.html: 브라우저 알림은 목록 아래 보조 줄의 조용한 2차 버튼이고 권한 거부 안내는 누를 때만 보여 준다 (v59)", () => {
-  /* v59: 상단 신원 줄(역할 배지·텔레그램 알림 연결)과 경쟁하지 않도록 요청 목록 아래 보조 줄에 둔다. */
+test("helper.html: 알림 두 버튼(텔레그램 알림 켜기·브라우저 알림)이 목록 아래 한 줄에 나란히 서고 권한 거부 안내는 누를 때만 보여 준다 (v60)", () => {
+  /* v60: 텔레그램 알림 켜기(#btn-tg-link)를 상단 신원 줄에서 요청 목록 아래 .push-row 로 옮겨 브라우저 알림 옆에 나란히 둔다. */
+  const identityStart = helperHtml.indexOf('<div class="identity-row" id="identity-row">');
+  const identityEnd = helperHtml.indexOf("</div>", identityStart);
+  const identityRow = helperHtml.slice(identityStart, identityEnd);
+  assert.ok(identityStart > 0 && !identityRow.includes('id="btn-tg-link"'), "btn-tg-link must not sit in the identity row any more");
+  const listIdx = helperHtml.indexOf('id="request-list"');
+  const rowIdx = helperHtml.indexOf('<div class="push-row" id="push-row">');
+  const rowEnd = helperHtml.indexOf("</div>", rowIdx);
+  const pushRow = helperHtml.slice(rowIdx, rowEnd);
   const tgIdx = helperHtml.indexOf('id="btn-tg-link"');
   const pushIdx = helperHtml.indexOf('id="btn-push"');
-  const identityEnd = helperHtml.indexOf('<button type="button" class="account-btn hidden"', tgIdx);
-  const listIdx = helperHtml.indexOf('id="request-list"');
-  assert.ok(tgIdx > 0 && pushIdx > listIdx && pushIdx > identityEnd, "btn-push must sit below the request list, outside the identity row");
-  assert.ok(helperHtml.includes('<div class="push-row" id="push-row">'));
+  assert.ok(rowIdx > listIdx && tgIdx > rowIdx && pushIdx > tgIdx, "btn-tg-link and btn-push must sit side by side inside .push-row below the request list");
+  assert.ok(pushRow.includes('id="btn-tg-link"') && pushRow.includes('id="btn-push"') && pushRow.includes('id="push-hint"'), "both alert controls and the hint belong to .push-row");
+  assert.ok(helperHtml.includes('<a class="tg-link-btn hidden" id="btn-tg-link" target="_blank" rel="noopener noreferrer">텔레그램 알림 켜기</a>'));
+  assert.ok(!helperHtml.includes('>텔레그램 알림 연결</a>'), "the old label must be renamed to 텔레그램 알림 켜기");
   assert.ok(helperHtml.includes('id="btn-push" aria-pressed="false" data-state="off">브라우저 알림 켜기</button>'));
+  /* v60: 한 줄 나란히 배치(flex-wrap · gap 8px) + 텔레그램 pill 은 30px · 11.5px/600 틸 강조 테두리 */
+  assert.ok(helperHtml.includes(".push-row {\n    display: flex;\n    flex-wrap: wrap;\n    gap: 8px;\n    align-items: center;"));
+  const tgCssStart = helperHtml.indexOf(".tg-link-btn {");
+  const tgCss = helperHtml.slice(tgCssStart, helperHtml.indexOf("}", tgCssStart));
+  for (const needle of ["border: 1px solid var(--teal-border);", "font-size: 11.5px;", "font-weight: 600;", "min-height: 30px;"]) {
+    assert.ok(tgCss.includes(needle), ".tg-link-btn missing: " + needle);
+  }
   for (const needle of [
     "브라우저 알림 켜짐", "브라우저 알림 꺼짐",
     "브라우저 설정에서 알림을 허용해 주세요. (텔레그램 알림을 쓰셔도 돼요)",
