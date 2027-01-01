@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v50 · 배포 버전 27 (다음 배포 = 28))
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v51 · 배포 버전 27 (다음 배포 = 28))
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -58,13 +58,15 @@
 
 ## 웹 푸시 구독 탭 (`푸시구독`) — 대리인 알림 (v38)
 
-새 요청이 등록되면 담당 대리인·관리자의 폰으로 **웹 푸시**를 보냅니다(앱 설치·텔레그램 없이 `helper.html`에서 `🔔 알림 켜기` 한 번). 구독 정보는 같은 스프레드시트의 **`푸시구독`** 탭에 저장되고, 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensurePushSheet`).
+새 요청이 등록되면 담당 대리인·관리자의 폰으로 **웹 푸시**를 보냅니다(앱 설치·텔레그램 없이 `helper.html`에서 `브라우저 알림 켜기` 한 번). 구독 정보는 같은 스프레드시트의 **`푸시구독`** 탭에 저장되고, 탭이 없으면 스크립트가 헤더와 함께 자동으로 만듭니다(수동 헬퍼 `ensurePushSheet`).
+
+- **v51 대리인 전용 구독 액션**: `helper_push_subscribe` / `helper_push_unsubscribe` — `helper.html` v56 이 쓰는 경로다. 인증은 `getAuthContextAny_` 로 `?k=` 전용 링크의 `helperToken`(활성 `role=helper` 행만 · 상수 시간 비교) 또는 Google ID 토큰(활성 대리인·관리자)만 허용하고 adminKey 는 거부한다. 구독은 이 `푸시구독` 탭(이메일 기준)에만 저장하고(구매자 `구매자푸시` 탭과 분리), 해제는 인증된 본인 email + endpoint 행만 삭제한다. 응답·로그에 토큰·endpoint·키를 돌려주지 않는다. 기존 `push_subscribe` / `push_unsubscribe` 는 이전 페이지 호환을 위해 그대로 둔다.
 
 | A | B | C | D | E |
 | --- | --- | --- | --- | --- |
 | email | endpoint | p256dh | auth | updatedAt |
 
-- `email` — 구독한 Google 계정(소문자). 서버가 ID 토큰에서 읽은 값만 쓴다.
+- `email` — 구독한 대리인·관리자 계정(소문자). 서버가 Google ID 토큰 또는 `helperToken` 의 활성 `권한` 행에서 읽은 값만 쓴다(토큰 자체는 저장하지 않는다).
 - `endpoint` — 브라우저 푸시 서비스 주소. **https + 허용 호스트**(`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `wns.windows.com`, `*.push.apple.com`, `*.notify.windows.com`)만 저장·송신한다.
 - `p256dh` · `auth` — 브라우저가 만든 구독 공개키·인증 비밀(base64url).
 - `updatedAt` — 마지막 구독 갱신 시각(ms). 같은 `email + endpoint`는 새 행을 만들지 않고 키·시각만 덮어쓴다(upsert). 한 계정당 최대 10대 기기, 전체 2,000행 상한.
@@ -92,11 +94,11 @@
 
 **전용 링크** — 대리인에게 `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` 를 1:1로 보내면 Google 로그인 없이 바로 보드가 열립니다(1초 즉시 진입).
 
-- 허용 액션: `whoami` · `list`(본인 담당 `regions` + `radiusKm` 반경 내 요청만) · `status`(담당 요청만) · `push_subscribe`/`push_unsubscribe`. **`delete`·`helper_token` 등 관리자 전용 액션은 무조건 `forbidden_role`**입니다.
+- 허용 액션: `whoami` · `list`(본인 담당 `regions` + `radiusKm` 반경 내 요청만) · `status`(담당 요청만) · `push_subscribe`/`push_unsubscribe` · `helper_push_subscribe`/`helper_push_unsubscribe`(v51). **`delete`·`helper_token` 등 관리자 전용 액션은 무조건 `forbidden_role`**입니다.
 - 인증 문맥은 항상 `role:'agent'` + `via:'helperToken'`이며 이메일·이름·지역·반경만 돌려줍니다(토큰 값 없음). 무효·만료·비활성 토큰은 `unauthorized`이고 `helper.html`은 `접근 권한이 없거나 만료된 전용 링크입니다.`를 보여 줍니다.
 - 발급: 관리자 보드(`대리인 · 지역` 탭)의 **`전용 링크 발급`** 버튼 → `POST api/helper_link` → Apps Script `{action:"helper_token", adminKey}`. 또는 Apps Script 편집기에서 `generateHelperToken('이메일')` (재발급은 두 번째 인자 `true`) · 폐기는 `revokeHelperToken('이메일')` · 현황은 `helperTokenStatus()`.
 - API: `{ action:"helper_token", id_token|adminKey, email, rotate? }` → `{ ok:true, email, token, rotated, link }` (관리자 전용) · `{ action:"helper_token_revoke", id_token|adminKey, email }` → `{ ok:true, revoked:true }`.
-- `helper.html`은 URL에 `?k=`가 없으면 기존 Google 로그인 화면 그대로이고, `?k=`가 있으면 Google 로그인 UI 없이 토큰 모드로 동작합니다(상단 배지 `대리인 전용 링크 · 이름`, 로그아웃 버튼 숨김, `알림 켜기`도 `helperToken`으로 구독). 토큰은 페이지 메모리에만 두고 저장소에 남기지 않습니다.
+- `helper.html`은 URL에 `?k=`가 없으면 기존 Google 로그인 화면 그대로이고, `?k=`가 있으면 Google 로그인 UI 없이 토큰 모드로 동작합니다(상단 배지 `대리인 전용 링크 · 이름`, 로그아웃 버튼 숨김, `브라우저 알림 켜기`도 `helperToken`으로 구독). 토큰은 페이지 메모리에만 두고 저장소에 남기지 않습니다.
 
 **텔레그램 봇 알림** — `add` 완료 시 스크립트 속성 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`가 **모두 있을 때만** Telegram Bot API `sendMessage`를 호출합니다. 하나라도 비어 있으면 조용히 스킵(no-op)입니다.
 
@@ -222,6 +224,11 @@
 { "action": "status", "id_token": "<Google ID token>", "id": "req_…", "status": "closed", "reason": "무응답" }
    (admin 은 아무 요청 · agent 는 담당 지역과 일치하는 요청만 · 아니면 forbidden_region)
 { "action": "delete", "id_token": "<Google ID token>", "id": "req_…" }
+
+{ "action": "helper_push_subscribe", "helperToken": "<helperToken> | id_token", "subscription": { "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } } }
+→ { "ok": true, "subscribed": true }                 (v51 · helper.html 전용 · helperToken 은 활성 role=helper 행만 상수 시간 비교 · adminKey 불가 · 푸시구독 탭 email 기준 upsert · 응답에 토큰·키 없음)
+{ "action": "helper_push_unsubscribe", "helperToken": "<helperToken> | id_token", "endpoint": "https://…" }
+→ { "ok": true, "unsubscribed": true }               (v51 · 인증된 본인 email + endpoint 행만 삭제)
    (admin 전용 · agent 는 forbidden_role)
 
 { "action": "push_config" }
@@ -255,7 +262,7 @@
 
 **GET** `?action=mark_asking&id=<id>&sig=<hex32>` (v48 · 공개 · 서명 검증 후 waiting → asking — POST 와 같은 동작)
 
-**v39 추가** — `helperToken`을 `id_token` 자리에 넣어 `whoami`·`list`·`status`·`push_subscribe`·`push_unsubscribe`를 부를 수 있습니다(GET `list`는 `?action=list&helperToken=…`). `DELETE`·`helper_token`은 `forbidden_role`. 예: `{ "action":"whoami", "helperToken":"<24자 이상>" }` → `{ ok:true, email, role:"agent", name, regions, radiusKm, via:"helperToken" }`
+**v39 추가** — `helperToken`을 `id_token` 자리에 넣어 `whoami`·`list`·`status`·`push_subscribe`·`push_unsubscribe`·`helper_push_subscribe`·`helper_push_unsubscribe`를 부를 수 있습니다(GET `list`는 `?action=list&helperToken=…`). `DELETE`·`helper_token`은 `forbidden_role`. 예: `{ "action":"whoami", "helperToken":"<24자 이상>" }` → `{ ok:true, email, role:"agent", name, regions, radiusKm, via:"helperToken" }`
 
 - `callback=함수명`을 붙이면 JSONP(`fn({...});`)로도 응답합니다. (CORS가 막히는 환경용 예비 경로)
 - 응답 헤더에 `Access-Control-Allow-Origin: *` 가 붙어 GitHub Pages에서 바로 `fetch` 가능합니다.
@@ -286,7 +293,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 - **v23 중복 코드 자동 재발급**: `add`가 `duplicate_code`를 돌려받으면 기존·실패 코드를 뺀 다른 4자리 코드(`1000~9999`)로 **최대 3회** 자동 재발급·재전송하고, 성공하면 발급 배너(코드·1/2/3단계)·멘트·`localStorage` 항목을 새 코드로 갱신하며 `코드 중복으로 새 코드로 발급되었어요` 토스트를 띄웁니다. 3회 재발급까지 모두 겹치면 `pendingSync=false`로 멈추고 `코드가 계속 겹쳐 시트에 등록하지 못했어요. 잠시 후 다시 요청해 주세요.` 안내를 표시합니다(영구 재시도 없음).
 - 대리인(v28·v29): Google Identity Services(`https://accounts.google.com/gsi/client`)의 `Google 계정으로 로그인` 버튼으로 로그인하고, 받은 ID 토큰을 `whoami` → `list`로 서버 확인한 뒤에만 보드를 엽니다. 확인 전에는 요청 카드·시트 데이터를 그리지 않습니다. ID 토큰은 `sessionStorage`(`dgr_google_id_token`)에만 보관하며(탭을 닫으면 사라짐) 만료되면 `로그인이 만료됐어요. 다시 로그인해 주세요.` 안내와 함께 잠금 화면으로 돌아갑니다. `forbidden_email`이면 `접근 권한이 없는 계정입니다. 관리자에게 이메일 등록을 요청해 주세요.` + `다른 계정으로 로그인` 버튼, 헤더의 계정 버튼(`로컬파트 · 로그아웃`)으로 로그아웃합니다.
   - **v39 전용 링크 모드**: URL에 `?k=<helperToken>`이 있으면 Google 로그인 없이 `helperWhoami` → `syncPull`로 바로 엽니다. 상단 배지 는 `대리인 전용 링크 · 이름`, 로그아웃 버튼은 숨기고, 무효 토큰이면 `접근 권한이 없거나 만료된 전용 링크입니다.` + `Google 로그인으로 열기` 링크를 보여 줍니다. `shared.js`의 `setHelperToken`으로 모드를 켜면 `syncPull`·`pushStatus`·`flushPending`이 `id_token` 대신 `helperToken`을 보내고 `pushDelete`는 `forbidden_role`로 막습니다.
-  - **v17 웹 푸시**: 로그인 후 상단에 작은 **`🔔 알림 켜기` / `🔔 알림 켜짐`** 버튼이 보입니다. 누르면 `manifest.json`·`sw.js` 서비스 워커를 등록하고 `push_config`의 공개키로 `pushManager.subscribe()` → `push_subscribe`로 구독을 저장합니다. 끌 때는 `push_unsubscribe` + `subscription.unsubscribe()`입니다. 아이폰 사파리 탭처럼 홈 화면 추가 전에는 `아이폰은 공유 → 홈 화면에 추가 후 켜 주세요.` 1줄 안내만 보여 줍니다. `sw.js`는 `push` 이벤트의 JSON(`title`·`body`·`url`·`tag`)으로 알림을 띄우고, 누르면 `helper.html` 탭을 포커스/열기만 합니다(캐시·오프라인 fetch 없음).
+  - **v17·v56 웹 푸시**: 로그인 후 상단 신원 줄에서 `텔레그램 알림 연결` 바로 옆에 **`브라우저 알림 켜기` / `브라우저 알림 켜짐`** 버튼이 보입니다(상태 `data-state`: `off`·`on`·`denied`·`unsupported`·`ios`). 권한이 거부되면 비활성 **`브라우저 알림 꺼짐`** + `알림 권한이 거부돼 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.`, 지원하지 않는 브라우저는 `이 브라우저에서는 브라우저 알림을 지원하지 않아요.` 안내만 보입니다. 누르면 `manifest.json`·`sw.js` 서비스 워커를 등록하고 `push_config`의 공개키로 `pushManager.subscribe()` → **`helper_push_subscribe`**(v51 · 구버전 Script 면 `unknown_action` → `push_subscribe` 폴백)로 구독을 저장합니다. 끌 때는 `helper_push_unsubscribe` + `subscription.unsubscribe()`입니다. 아이폰 사파리 탭처럼 홈 화면 추가 전에는 `아이폰은 공유 → 홈 화면에 추가 후 켜실 수 있어요.` 1줄 안내만 보여 줍니다. `sw.js`는 `push` 이벤트의 JSON(`title`·`body`·`url`·`tag`)으로 알림을 띄우고, 누르면 `helper.html` 탭을 포커스/열기만 합니다(캐시·오프라인 fetch 없음).
   - **v29 화면**: `whoami` 응답의 `{ email, role, name, regions }`을 메모리에만 두고 화면을 가릅니다. `admin`은 `관리자` 배지 + 전체 보드(삭제·`👥 대리인 관리`·`배정 가능` 칩·카톡 전달·상태/사유·구매자 안내). `agent`는 `대리인` 배지 + `담당 지역: …` pill + 보드에서 **`이 요청 삭제`·`👥 대리인 관리` 패널·`배정 가능` 칩을 숨기고**, 담당 지역과 일치하는 요청만 표시합니다(`Dgr.matchesRegions` — 서버 규칙의 화면용 사본). 담당 지역에 요청이 없으면 `아직 …에 들어온 요청이 없어요.` 빈 화면을 보여 줍니다. `forbidden_role`·`forbidden_region` 응답은 안내 문구를 띄우고 기기 값을 서버 값으로 되돌립니다.
   - 다른 기기에서 온 항목은 `fromSync: true`로 저장되어 카드에 **`다른 기기`** 배지가 붙습니다.
   - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 `id_token`과 함께 시트에도 반영합니다.
@@ -300,7 +307,7 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
 3. `shared.js`의 `dgr_sync_config.endpoint`를 바꾸면 새 배포 URL로 바로 전환됩니다.
 4. 프런트(`shared.js`·`index.html`·`helper.html`)를 고치면 두 HTML의 `shared.js?v=…` 캐시버스터도 함께 올립니다.
 5. v38 웹 푸시를 새로 붙일 때: 같은 Cloudflare Worker(`danggeun-meta-proxy`)에 Worker Secret `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:…`)를 넣고 Apps Script 스크립트 속성에 `PUSH_SHARED_SECRET`·`VAPID_PUBLIC_KEY`를 같은 값으로 넣습니다. 비밀값은 저장소·문서·로그에 적지 않습니다.
-6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성). v48 `open.html` 자동 문의 중 전환은 **Apps Script 새 버전 배포(버전 28) 1회 + GitHub Pages(`open.html`) 반영**이 **모두** 필요합니다(Worker 재배포 불필요 · 새 시트 없음 · `TELEGRAM_OPEN_SIGN_SECRET` 는 자동 생성). 병합 후 GitHub Pages 배포가 끝나야 버튼의 `open.html?…&id=&sig=` 주소가 새 버전으로 열립니다. v50 대리인 자동 신청은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + GitHub Pages(`apply.html`) 반영**이 필요합니다(새 스크립트 속성·Worker 재배포 없음 · `대리인신청` 탭 자동 생성 · `callback_query` 는 이미 등록돼 있어 `setTelegramWebhook_()` 재실행 불필요). v49 텔레그램 `/start <helperToken>` 자동 연결은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 재실행**(`allowed_updates` 에 `message` 추가) + GitHub Pages(`helper.html` v55) 반영이 필요합니다(Worker 재배포 불필요 · 새 스크립트 속성 없음 · `권한` J열 `telegramChatId` 머리글은 첫 연결 때 자동 생성).
+6. v43 구매자 푸시: **Apps Script 새 버전 배포(버전 22) 1회만** 하면 됩니다. Worker 재배포·새 스크립트 속성·새 시트 수동 생성은 필요 없습니다(`구매자푸시` 탭은 첫 구독 때 자동 생성). v44 텔레그램 멘트·브리지 버튼도 같은 앱스 스크립트 소스 변경이므로 **새 버전 배포 1회로 함께 반영**됩니다. v44는 추가로 GitHub Pages 에 `open.html`·`shared.js`(v44) 가 올라가야 브리지 버튼이 동작합니다(`main` 병합 뒤 자동 배포 · Worker 재배포 불필요). v45 텔레그램 본문 멘트 블록 제거도 같은 Apps Script 소스 변경이므로 **새 버전 배포(버전 24) 1회**로 반영됩니다(Worker·GitHub Pages 재배포 불필요). v46 텔레그램 상태변경 버튼은 **Apps Script 새 버전 배포(버전 25) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 실행**이 필요합니다(Worker·GitHub Pages 재배포 불필요 · 새 시트 없음 · 시크릿은 자동 생성). v48 `open.html` 자동 문의 중 전환은 **Apps Script 새 버전 배포(버전 28) 1회 + GitHub Pages(`open.html`) 반영**이 **모두** 필요합니다(Worker 재배포 불필요 · 새 시트 없음 · `TELEGRAM_OPEN_SIGN_SECRET` 는 자동 생성). 병합 후 GitHub Pages 배포가 끝나야 버튼의 `open.html?…&id=&sig=` 주소가 새 버전으로 열립니다. v50 대리인 자동 신청은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + GitHub Pages(`apply.html`) 반영**이 필요합니다(새 스크립트 속성·Worker 재배포 없음 · `대리인신청` 탭 자동 생성 · `callback_query` 는 이미 등록돼 있어 `setTelegramWebhook_()` 재실행 불필요). v49 텔레그램 `/start <helperToken>` 자동 연결은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회 + 편집기에서 `setTelegramWebhook_()` 1회 재실행**(`allowed_updates` 에 `message` 추가) + GitHub Pages(`helper.html` v55) 반영이 필요합니다(Worker 재배포 불필요 · 새 스크립트 속성 없음 · `권한` J열 `telegramChatId` 머리글은 첫 연결 때 자동 생성). v51 대리인 전용 웹 푸시 구독 액션(`helper_push_subscribe`·`helper_push_unsubscribe`)은 **Apps Script 새 버전 배포(다음 배포 버전 28) 1회**로 v50 과 함께 반영되고 GitHub Pages(`helper.html` v56) 반영이 필요합니다(새 스크립트 속성·새 시트·Worker 재배포 없음 · 구버전 Script 에서는 `unknown_action` → 기존 `push_subscribe` 로 자동 폴백).
 
 ## 한계 / 주의
 

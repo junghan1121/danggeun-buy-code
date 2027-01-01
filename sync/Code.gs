@@ -150,6 +150,15 @@
  *          두 번 눌러도 중복 행·토큰 재발급·전달용 메시지 재발송 없음(idempotent).
  *        · 거절: 권한 행 role=rejected · active=FALSE, 신청 상태 rejected, 메시지에 `❌ 거절됨` 표시(승인된 신청은 거절하지 않음).
  *      - 응답·apply.html 에 helperToken·관리자 비밀값을 절대 넣지 않는다(전용 링크는 관리자 텔레그램 메시지에만).
+ * v51: 대리인 보드(helper.html v56) 전용 웹 푸시 구독 액션 — helper_push_subscribe / helper_push_unsubscribe
+ *      - helper.html 의 `브라우저 알림 켜기` 가 쓰는 대리인 전용 구독 경로다. 인증은 getAuthContextAny_ 로
+ *        ?k= 전용 링크의 helperToken(활성 role=helper 행만 · 상수 시간 비교) 또는 Google ID 토큰(활성 대리인·관리자)만 허용하고
+ *        adminKey 는 거부한다. 토큰·endpoint·키는 응답·로그에 돌려주지 않는다.
+ *      - 구독은 대리인 전용 `푸시구독` 탭(email 기준 · 구매자 `구매자푸시` 탭과 분리)에만 저장하고,
+ *        해제는 인증된 대리인 자신의 email + endpoint 행만 삭제한다(다른 대리인 구독은 건드리지 않음).
+ *      - 기존 push_subscribe / push_unsubscribe 는 이전 페이지 호환을 위해 그대로 둔다.
+ *      - 새 요청 add 완료 시 notifyPush_(담당 active 대리인·관리자 · matchesRegions_ 반경 8km)가 텔레그램(notifyTelegram_)과
+ *        각자 try/catch 로 발송되어 한 채널 실패가 다른 채널·add 응답을 막지 않는다. Worker 404/410 만료 구독은 자동 정리한다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -2986,8 +2995,24 @@ function doPost(e) {
         buyerPushLock.releaseLock();
       }
     }
+    /* v51: 대리인 보드 전용 웹 푸시 구독 저장·해제 — helper_push_subscribe / helper_push_unsubscribe.
+       helperToken(?k= 전용 링크 · 활성 role=helper 행만 · 상수 시간 비교) 또는 Google ID 토큰(활성 대리인·관리자)만 허용하고
+       adminKey 는 거부한다. 저장·해제는 기존 pushSubscribe_/pushUnsubscribe_ 를 그대로 쓰며(대리인 전용 `푸시구독` 탭),
+       응답에는 토큰·endpoint·키가 담기지 않는다. */
+    if (action === 'helper_push_subscribe' || action === 'helper_push_unsubscribe') {
+      var authHelperPush = getAuthContextAny_(body.id_token, '', helperToken);
+      if (!authHelperPush.ok) return json_(authHelperPush);
+      var helperPushLock = LockService.getScriptLock();
+      if (!helperPushLock.tryLock(8000)) return json_({ ok: false, error: 'busy' });
+      try {
+        if (action === 'helper_push_subscribe') return pushSubscribe_(authHelperPush, body.subscription || body);
+        return pushUnsubscribe_(authHelperPush, body);
+      } finally {
+        helperPushLock.releaseLock();
+      }
+    }
     /* v38: 웹 푸시 구독 저장·해제 — Google ID 토큰 또는 v39 helperToken 인증 + 허용 명단(권한 active 또는 ADMIN/ALLOWED_EMAILS)만 허용.
-       adminKey 는 이 경로에서 허용하지 않는다(기존 그대로). */
+       adminKey 는 이 경로에서 허용하지 않는다(기존 그대로). v51 의 helper_push_* 가 생긴 뒤로는 이전 페이지 호환용이다. */
     if (action === 'push_subscribe' || action === 'push_unsubscribe') {
       var authPush = getAuthContextAny_(body.id_token, '', helperToken);
       if (!authPush.ok) return json_(authPush);
