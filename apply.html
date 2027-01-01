@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <title>대리인 신청 · 당근 바로구매</title>
-<meta name="description" content="당근 바로구매 요청 보드 대리인 활동 신청서. 활동명·구글 이메일·당근 동네인증 지역을 남기면 관리자 승인 후 전용 보드 링크를 받습니다.">
+<meta name="description" content="당근 바로구매 요청 보드 대리인 활동 신청서. 활동명·구글 이메일·당근 동네를 남기면 관리자 승인 후 전용 보드 링크를 받습니다.">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="assets/bunny-carrot-box.png">
 <link rel="apple-touch-icon" href="assets/bunny-carrot-box.png">
@@ -224,16 +224,6 @@
     line-height: 21px;
     text-align: center;
   }
-  .notice-line {
-    margin: 0;
-    padding: 10px 12px;
-    border-radius: var(--r-part);
-    background: var(--fill);
-    color: var(--quiet);
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.55;
-  }
 
   /* Form */
   .form-card { gap: 16px; }
@@ -242,19 +232,12 @@
     gap: 7px;
     min-width: 0;
   }
-  fieldset.field {
-    border: 0;
-    margin: 0;
-    padding: 0;
-    min-width: 0;
-  }
-  label, legend {
+  label {
     font-size: 13px;
     font-weight: 700;
     color: var(--text);
     padding: 0;
   }
-  legend { margin-bottom: 7px; }
   .req { color: var(--orange); font-weight: 800; }
   .opt { color: var(--quiet); font-weight: 600; font-size: 12px; }
   input[type="text"] {
@@ -276,6 +259,48 @@
   input[type="text"]::placeholder { color: var(--faint); }
   input[type="text"]:focus { box-shadow: 0 0 0 2px var(--ink); }
   input[type="text"][aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--red); }
+
+  /* 동네 드롭다운 */
+  .region-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .select-wrap { position: relative; min-width: 0; }
+  .select-wrap select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--r-part);
+    background: var(--fill);
+    color: var(--text);
+    padding: 10px 30px 10px 11px;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 600;
+    outline: none;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .select-wrap select.is-empty { color: var(--faint); }
+  .select-wrap select:disabled { color: var(--faint); cursor: default; opacity: .8; }
+  .select-wrap select:focus { box-shadow: 0 0 0 2px var(--ink); }
+  .select-wrap select[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--red); }
+  .select-wrap .caret {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: var(--quiet);
+    pointer-events: none;
+  }
+
   .hint {
     margin: 0;
     font-size: 12px;
@@ -289,119 +314,6 @@
     color: var(--red);
     line-height: 1.45;
   }
-
-  /* Checkbox row */
-  .check {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    min-height: 46px;
-    padding: 11px 12px;
-    border-radius: var(--r-part);
-    background: var(--fill);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.45;
-    color: var(--text);
-    cursor: pointer;
-  }
-  .check input[type="checkbox"] {
-    flex: none;
-    width: 20px;
-    height: 20px;
-    margin: 1px 0 0;
-    accent-color: var(--ink);
-    cursor: pointer;
-  }
-  .check b { font-weight: 800; }
-
-  /* Segmented radio */
-  .seg {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .seg label {
-    position: relative;
-    display: block;
-    cursor: pointer;
-  }
-  .seg input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-  }
-  .seg span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 46px;
-    padding: 0 10px;
-    border-radius: var(--r-part);
-    background: var(--fill);
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 700;
-    text-align: center;
-    transition: background-color .12s ease-out, color .12s ease-out;
-  }
-  .seg input:checked + span {
-    background: var(--ink-bg);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1.5px currentColor;
-  }
-  .seg input:focus-visible + span { box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2px var(--ink); }
-
-  /* Hours chips */
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .chip {
-    position: relative;
-    display: inline-flex;
-    cursor: pointer;
-  }
-  .chip input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-  }
-  .chip span {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: var(--fill);
-    color: var(--text);
-    font-size: 13.5px;
-    font-weight: 700;
-    white-space: nowrap;
-    transition: background-color .12s ease-out, color .12s ease-out;
-  }
-  .chip input:checked + span {
-    background: var(--ink-bg);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1.5px currentColor;
-  }
-  .chip input:focus-visible + span { box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2px var(--ink); }
-
-  .agree-list {
-    margin: 0;
-    padding: 0 0 0 18px;
-    display: grid;
-    gap: 4px;
-    font-size: 12.5px;
-    line-height: 1.55;
-    color: var(--quiet);
-  }
-  .agree-list b { font-weight: 700; color: var(--text); }
 
   /* Honeypot — 화면·키보드·보조기기에서 숨김 */
   .hp-field {
@@ -448,6 +360,13 @@
   .btn-primary:hover { background: var(--ink-hover); }
   .btn-primary:active { transform: scale(.98); background: var(--ink-active); }
   .btn-primary:disabled { opacity: .6; cursor: default; transform: none; }
+  .note {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--quiet);
+    text-align: center;
+  }
 
   /* Done */
   .done-card {
@@ -569,6 +488,8 @@
   @media (max-width: 420px) {
     h1 { font-size: 20px; }
     .done-summary dt { flex-basis: 72px; }
+    .select-wrap select { font-size: 14px; padding-right: 26px; }
+    .select-wrap .caret { right: 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition-duration: 0.01ms !important; }
@@ -593,13 +514,12 @@
 
   <section class="card" id="intro-card" aria-labelledby="intro-title">
     <h2 class="card-title" id="intro-title">당근 바로구매 대리인으로 함께해요</h2>
-    <p class="lead">내 동네 근처에 올라온 당근 매물을 찾아, 판매자에게 바로구매를 열어 달라고 요청하는 일을 함께해요. 아래 정보를 남기면 관리자가 확인한 뒤 승인해 드려요.</p>
+    <p class="lead">내 동네 근처에 올라온 당근 매물을 찾아, 판매자에게 바로구매를 열어 달라고 요청하는 일을 함께해요. 아래 세 가지만 남기면 관리자가 확인한 뒤 승인해 드려요.</p>
     <ol class="steps">
-      <li><span class="step-num" aria-hidden="true">1</span><span>아래 정보를 적고 <b>신청하기</b></span></li>
+      <li><span class="step-num" aria-hidden="true">1</span><span>활동명·이메일·당근 동네를 고르고 <b>신청하기</b></span></li>
       <li><span class="step-num" aria-hidden="true">2</span><span>관리자 승인 후 <b>전용 보드 링크</b> 받기</span></li>
       <li><span class="step-num" aria-hidden="true">3</span><span>링크를 열고 <b>텔레그램 알림 연결</b> 누르기</span></li>
     </ol>
-    <p class="notice-line">물건값은 구매자가 당근 앱에서 판매자에게 직접 결제해요. 대리인은 결제·송금을 대리하지 않아요.</p>
   </section>
 
   <form id="apply-form" class="card form-card" novalidate>
@@ -617,49 +537,34 @@
     </div>
 
     <div class="field">
-      <label for="f-region">당근 동네인증 지역 <span class="req" aria-hidden="true">*</span></label>
-      <input type="text" id="f-region" name="region" maxlength="40" autocomplete="off" placeholder="예) 대구광역시 북구 산격동" required aria-describedby="hint-region err-region">
-      <p class="hint" id="hint-region">당근 앱에서 동네인증한 지역을 시·도 / 구·군 / 동까지 적어 주세요. 이 지역 기준 반경 8km 안의 요청을 받아요.</p>
-      <p class="field-err" id="err-region" hidden></p>
+      <label for="f-r1-sido">당근 동네 1 <span class="req" aria-hidden="true">*</span></label>
+      <div class="region-row">
+        <div class="select-wrap">
+          <select id="f-r1-sido" name="region1_sido" required aria-label="당근 동네 1 시·도" aria-describedby="hint-region err-region1"></select>
+          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="select-wrap">
+          <select id="f-r1-sgg" name="region1_sgg" aria-label="당근 동네 1 시·군·구" disabled></select>
+          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+      </div>
+      <p class="hint" id="hint-region">당근 앱에서 동네인증한 지역을 골라 주세요. 이 지역 기준 반경 8km 안의 요청을 받아요.</p>
+      <p class="field-err" id="err-region1" hidden></p>
     </div>
 
     <div class="field">
-      <label class="check" for="f-verified">
-        <input type="checkbox" id="f-verified" name="verified">
-        <span>당근 앱에서 위 지역으로 <b>동네인증을 마쳤어요</b> <span class="req" aria-hidden="true">*</span></span>
-      </label>
-      <p class="field-err" id="err-verified" hidden></p>
-    </div>
-
-    <fieldset class="field">
-      <legend>텔레그램 앱 설치 여부</legend>
-      <div class="seg">
-        <label><input type="radio" name="telegramApp" value="yes"><span>있어요</span></label>
-        <label><input type="radio" name="telegramApp" value="no"><span>아직 없어요</span></label>
+      <label for="f-r2-sido">당근 동네 2 <span class="opt">(선택)</span></label>
+      <div class="region-row">
+        <div class="select-wrap">
+          <select id="f-r2-sido" name="region2_sido" aria-label="당근 동네 2 시·도" aria-describedby="err-region2"></select>
+          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="select-wrap">
+          <select id="f-r2-sgg" name="region2_sgg" aria-label="당근 동네 2 시·군·구" disabled></select>
+          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
       </div>
-      <p class="hint">새 요청이 들어오면 텔레그램으로 바로 알림을 받을 수 있어요. 없어도 승인 후 링크에서 연결할 수 있어요.</p>
-    </fieldset>
-
-    <fieldset class="field">
-      <legend>주로 응답 가능한 시간대 <span class="opt">(선택)</span></legend>
-      <div class="chips">
-        <label class="chip"><input type="checkbox" name="hours" value="weekday_am"><span>평일 오전</span></label>
-        <label class="chip"><input type="checkbox" name="hours" value="weekday_pm"><span>평일 오후</span></label>
-        <label class="chip"><input type="checkbox" name="hours" value="weekday_eve"><span>평일 저녁</span></label>
-        <label class="chip"><input type="checkbox" name="hours" value="weekend"><span>주말</span></label>
-      </div>
-    </fieldset>
-
-    <div class="field">
-      <label class="check" for="f-agree">
-        <input type="checkbox" id="f-agree" name="agree">
-        <span>아래 안내에 동의해요 <span class="req" aria-hidden="true">*</span></span>
-      </label>
-      <ul class="agree-list">
-        <li>신청 정보(활동명·구글 이메일·동네인증 지역)는 <b>대리인 승인과 알림 연결 목적으로만</b> 사용하고 다른 목적으로 사용하지 않아요.</li>
-        <li>결제·송금은 대리하지 않아요. 물건값은 구매자가 당근 앱에서 판매자에게 직접 결제해요.</li>
-      </ul>
-      <p class="field-err" id="err-agree" hidden></p>
+      <p class="field-err" id="err-region2" hidden></p>
     </div>
 
     <div class="hp-field" aria-hidden="true">
@@ -669,6 +574,7 @@
 
     <p class="form-error" id="form-error" role="alert" hidden></p>
     <button type="submit" class="btn-primary" id="btn-submit">신청하기</button>
+    <p class="note">결제·송금은 구매자가 직접 하며, 대리인은 안내 멘트 전달만 진행해요.</p>
   </form>
 
   <section class="card done-card hidden" id="done-card" tabindex="-1" aria-labelledby="done-title" hidden>
@@ -679,7 +585,7 @@
     <dl class="done-summary">
       <div><dt>활동명</dt><dd id="done-name"></dd></div>
       <div><dt>구글 이메일</dt><dd id="done-email"></dd></div>
-      <div><dt>동네인증 지역</dt><dd id="done-region"></dd></div>
+      <div><dt>당근 동네</dt><dd id="done-region"></dd></div>
     </dl>
     <p class="done-hint">승인되면 관리자가 전달한 전용 링크를 열고 <b>텔레그램 알림 연결</b> 버튼을 누르면 새 요청 알림까지 연결돼요.</p>
   </section>
@@ -706,37 +612,108 @@
   const endpoint = String(cfg.endpoint || "");
   /* 서버(Code.gs validApplyEmail_)와 같은 기본 형식 검사 */
   const EMAIL_RE = /^[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
-  const FIELDS = {
-    name: $("f-name"),
-    email: $("f-email"),
-    region: $("f-region"),
-    verified: $("f-verified"),
-    agree: $("f-agree")
-  };
-  const ERR = {
-    name: $("err-name"),
-    email: $("err-email"),
-    region: $("err-region"),
-    verified: $("err-verified"),
-    agree: $("err-agree")
-  };
+
+  /* REGION_TREE_START — regions.json 의 시·도 → 시·군·구 사본(드롭다운용).
+     [표시 이름(시·도 정식 명칭), 약칭(서버 normalizeApplyRegion_ · 권한 탭 regions 표기), [시·군·구…]]
+     tests/helper-apply.test.mjs 가 regions.json 과 100% 같은지 검사한다. */
+  const REGION_TREE = [
+    ["서울특별시", "서울", ["종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구", "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"]],
+    ["부산광역시", "부산", ["중구", "서구", "동구", "영도구", "부산진구", "동래구", "남구", "북구", "해운대구", "사하구", "금정구", "강서구", "연제구", "수영구", "사상구", "기장군"]],
+    ["대구광역시", "대구", ["중구", "동구", "서구", "남구", "북구", "수성구", "달서구", "달성군", "군위군"]],
+    ["인천광역시", "인천", ["제물포구", "영종구", "미추홀구", "연수구", "남동구", "부평구", "계양구", "서해구", "검단구", "강화군", "옹진군"]],
+    ["대전광역시", "대전", ["동구", "중구", "서구", "유성구", "대덕구"]],
+    ["울산광역시", "울산", ["중구", "남구", "동구", "북구", "울주군"]],
+    ["세종특별자치시", "세종", ["세종시"]],
+    ["경기도", "경기", ["수원시 장안구", "수원시 권선구", "수원시 팔달구", "수원시 영통구", "성남시 수정구", "성남시 중원구", "성남시 분당구", "의정부시", "안양시 만안구", "안양시 동안구", "부천시 원미구", "부천시 소사구", "부천시 오정구", "광명시", "평택시", "동두천시", "안산시 상록구", "안산시 단원구", "고양시 덕양구", "고양시 일산동구", "고양시 일산서구", "과천시", "구리시", "남양주시", "오산시", "시흥시", "군포시", "의왕시", "하남시", "용인시 처인구", "용인시 기흥구", "용인시 수지구", "파주시", "이천시", "안성시", "김포시", "화성시 만세구", "화성시 효행구", "화성시 병점구", "화성시 동탄구", "광주시", "양주시", "포천시", "여주시", "연천군", "가평군", "양평군"]],
+    ["강원특별자치도", "강원", ["춘천시", "원주시", "강릉시", "동해시", "태백시", "속초시", "삼척시", "홍천군", "횡성군", "영월군", "평창군", "정선군", "철원군", "화천군", "양구군", "인제군", "고성군", "양양군"]],
+    ["충청북도", "충북", ["청주시 상당구", "청주시 서원구", "청주시 흥덕구", "청주시 청원구", "충주시", "제천시", "보은군", "옥천군", "영동군", "진천군", "괴산군", "음성군", "단양군"]],
+    ["충청남도", "충남", ["천안시 동남구", "천안시 서북구", "공주시", "보령시", "아산시", "서산시", "논산시", "계룡시", "당진시", "금산군", "부여군", "서천군", "청양군", "홍성군", "예산군", "태안군"]],
+    ["전북특별자치도", "전북", ["전주시 완산구", "전주시 덕진구", "군산시", "익산시", "정읍시", "남원시", "김제시", "완주군", "진안군", "무주군", "장수군", "임실군", "순창군", "고창군", "부안군"]],
+    ["전남광주통합특별시", "전남광주", ["목포시", "여수시", "순천시", "나주시", "광양시", "동구", "서구", "남구", "북구", "광산구", "담양군", "곡성군", "구례군", "고흥군", "보성군", "화순군", "장흥군", "강진군", "해남군", "영암군", "무안군", "함평군", "영광군", "장성군", "완도군", "진도군", "신안군"]],
+    ["경상북도", "경북", ["포항시 남구", "포항시 북구", "경주시", "김천시", "안동시", "구미시", "영주시", "영천시", "상주시", "문경시", "경산시", "의성군", "청송군", "영양군", "영덕군", "청도군", "고령군", "성주군", "칠곡군", "예천군", "봉화군", "울진군", "울릉군"]],
+    ["경상남도", "경남", ["창원시 의창구", "창원시 성산구", "창원시 마산합포구", "창원시 마산회원구", "창원시 진해구", "진주시", "통영시", "사천시", "김해시", "밀양시", "거제시", "양산시", "의령군", "함안군", "창녕군", "고성군", "남해군", "하동군", "산청군", "함양군", "거창군", "합천군"]],
+    ["제주특별자치도", "제주", ["제주시", "서귀포시"]]
+  ];
+  /* REGION_TREE_END */
+
+  function sggListFor(sidoShort) {
+    for (let i = 0; i < REGION_TREE.length; i++) {
+      if (REGION_TREE[i][1] === sidoShort) return REGION_TREE[i][2];
+    }
+    return [];
+  }
+
+  const r1Sido = $("f-r1-sido"), r1Sgg = $("f-r1-sgg");
+  const r2Sido = $("f-r2-sido"), r2Sgg = $("f-r2-sgg");
+  const FIELDS = { name: $("f-name"), email: $("f-email") };
+  const ERR = { name: $("err-name"), email: $("err-email"), region1: $("err-region1"), region2: $("err-region2") };
   const formError = $("form-error");
   const submitBtn = $("btn-submit");
   let submitting = false;
 
-  function clearErrors() {
-    Object.keys(ERR).forEach((k) => {
-      if (!ERR[k]) return;
-      ERR[k].textContent = "";
-      ERR[k].hidden = true;
-      if (FIELDS[k]) FIELDS[k].removeAttribute("aria-invalid");
-    });
+  function placeholderOption(text) {
+    const o = document.createElement("option");
+    o.value = "";
+    o.textContent = text;
+    return o;
   }
-  function showError(key, msg) {
+  function syncEmpty(sel) {
+    sel.classList.toggle("is-empty", !sel.value);
+  }
+  function fillSido(sel, placeholder) {
+    sel.textContent = "";
+    sel.appendChild(placeholderOption(placeholder));
+    REGION_TREE.forEach(([full, short]) => {
+      const o = document.createElement("option");
+      o.value = short;
+      o.textContent = full;
+      sel.appendChild(o);
+    });
+    sel.value = "";
+    syncEmpty(sel);
+  }
+  /* 시·도 선택에 맞춰 시·군·구 목록을 다시 그린다.
+     otherSido·otherSgg(다른 동네)가 같은 지역이면 그 항목을 고를 수 없게 막는다. */
+  function fillSgg(sidoSel, sggSel, otherSido, otherSgg) {
+    const sido = sidoSel.value;
+    const prev = sggSel.value;
+    const blocked = (otherSido && otherSgg && otherSido.value === sido) ? otherSgg.value : "";
+    sggSel.textContent = "";
+    sggSel.appendChild(placeholderOption("시·군·구"));
+    if (!sido) {
+      sggSel.disabled = true;
+      sggSel.value = "";
+      syncEmpty(sggSel);
+      return;
+    }
+    const list = sggListFor(sido);
+    list.forEach((sgg) => {
+      const o = document.createElement("option");
+      o.value = sgg;
+      o.textContent = sgg;
+      if (sgg === blocked) o.disabled = true;
+      sggSel.appendChild(o);
+    });
+    sggSel.disabled = false;
+    sggSel.value = (prev && list.indexOf(prev) >= 0 && prev !== blocked) ? prev : "";
+    syncEmpty(sggSel);
+  }
+  function refreshR2() {
+    fillSgg(r2Sido, r2Sgg, r1Sido, r1Sgg);
+  }
+
+  function clearError(key) {
+    const el = ERR[key];
+    if (!el || el.hidden) return;
+    el.textContent = "";
+    el.hidden = true;
+    [r1Sido, r1Sgg, r2Sido, r2Sgg].forEach((s) => s.removeAttribute("aria-invalid"));
+  }
+  function showError(key, msg, focusEl) {
     if (!ERR[key]) return;
     ERR[key].textContent = msg;
     ERR[key].hidden = false;
-    if (FIELDS[key]) FIELDS[key].setAttribute("aria-invalid", "true");
+    if (focusEl) focusEl.setAttribute("aria-invalid", "true");
   }
   function showFormError(msg) {
     formError.textContent = msg;
@@ -751,6 +728,11 @@
     submitBtn.disabled = !!on;
     submitBtn.textContent = on ? "신청 중…" : "신청하기";
     form.setAttribute("aria-busy", on ? "true" : "false");
+  }
+  function regionFrom(sidoSel, sggSel) {
+    if (!sidoSel.value || !sggSel.value) return "";
+    if (sidoSel.value === "세종") return "세종";
+    return sidoSel.value + " " + sggSel.value;
   }
 
   function showDone(v) {
@@ -770,42 +752,86 @@
   const SERVER_MESSAGES = {
     invalid_name: "활동명(닉네임)을 확인해 주세요.",
     invalid_email: "구글 이메일 주소 형식을 확인해 주세요. 예) example@gmail.com",
-    invalid_region: "동네인증 지역을 시·도 / 구·군까지 정확히 적어 주세요. 예) 대구광역시 북구",
-    not_verified: "당근 앱에서 동네인증을 마쳤다면 체크해 주세요.",
-    not_agreed: "안내에 동의해 주세요.",
+    invalid_region: "당근 동네를 시·도 / 시·군·구에서 다시 골라 주세요.",
     duplicate_apply: "이미 신청했거나 등록된 이메일이에요. 결과는 관리자가 전달해 드려요.",
     rate_limited: "신청이 잠시 몰렸어요. 10분 뒤 다시 시도해 주세요.",
     full: "신청을 받을 수 있는 자리가 가득 찼어요. 관리자에게 문의해 주세요.",
     busy: "잠시 후 다시 시도해 주세요."
   };
 
+  fillSido(r1Sido, "시·도");
+  fillSido(r2Sido, "선택 없음");
+  fillSgg(r1Sido, r1Sgg, null, null);
+  fillSgg(r2Sido, r2Sgg, r1Sido, r1Sgg);
+
+  r1Sido.addEventListener("change", () => {
+    syncEmpty(r1Sido);
+    fillSgg(r1Sido, r1Sgg, null, null);
+    refreshR2();
+    clearError("region1");
+  });
+  r1Sgg.addEventListener("change", () => {
+    syncEmpty(r1Sgg);
+    refreshR2();
+    clearError("region1");
+  });
+  r2Sido.addEventListener("change", () => {
+    syncEmpty(r2Sido);
+    fillSgg(r2Sido, r2Sgg, r1Sido, r1Sgg);
+    clearError("region2");
+  });
+  r2Sgg.addEventListener("change", () => {
+    syncEmpty(r2Sgg);
+    clearError("region2");
+  });
+
+  [FIELDS.name, FIELDS.email].forEach((el) => {
+    el.addEventListener("input", () => {
+      const key = el === FIELDS.name ? "name" : "email";
+      const err = ERR[key];
+      if (err && !err.hidden) {
+        err.textContent = "";
+        err.hidden = true;
+        el.removeAttribute("aria-invalid");
+      }
+    });
+  });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (submitting) return;
-    clearErrors();
+    clearError("name"); clearError("email"); clearError("region1"); clearError("region2");
     hideFormError();
     const name = String(FIELDS.name.value || "").trim();
     const email = String(FIELDS.email.value || "").trim().toLowerCase();
-    const region = String(FIELDS.region.value || "").trim();
     let firstBad = null;
-    if (!name) { showError("name", "활동명(닉네임)을 적어 주세요."); firstBad = firstBad || FIELDS.name; }
-    if (!EMAIL_RE.test(email)) { showError("email", "구글 이메일 주소 형식을 확인해 주세요. 예) example@gmail.com"); firstBad = firstBad || FIELDS.email; }
-    if (!region) { showError("region", "당근 동네인증 지역을 적어 주세요."); firstBad = firstBad || FIELDS.region; }
-    if (!FIELDS.verified.checked) { showError("verified", "당근 앱에서 동네인증을 마쳤다면 체크해 주세요."); firstBad = firstBad || FIELDS.verified; }
-    if (!FIELDS.agree.checked) { showError("agree", "안내에 동의해 주세요."); firstBad = firstBad || FIELDS.agree; }
+    if (!name) { showError("name", "활동명(닉네임)을 적어 주세요.", FIELDS.name); firstBad = firstBad || FIELDS.name; }
+    if (!EMAIL_RE.test(email)) { showError("email", "구글 이메일 주소 형식을 확인해 주세요. 예) example@gmail.com", FIELDS.email); firstBad = firstBad || FIELDS.email; }
+
+    const r1 = regionFrom(r1Sido, r1Sgg);
+    if (!r1Sido.value) { showError("region1", "동네 1의 시·도를 선택해 주세요.", r1Sido); firstBad = firstBad || r1Sido; }
+    else if (!r1Sgg.value) { showError("region1", "동네 1의 시·군·구를 선택해 주세요.", r1Sgg); firstBad = firstBad || r1Sgg; }
+
+    let r2 = "";
+    if (r2Sido.value || r2Sgg.value) {
+      if (!r2Sido.value) { showError("region2", "동네 2의 시·도를 선택해 주세요.", r2Sido); firstBad = firstBad || r2Sido; }
+      else if (!r2Sgg.value) { showError("region2", "동네 2의 시·군·구를 선택해 주세요.", r2Sgg); firstBad = firstBad || r2Sgg; }
+      else {
+        r2 = regionFrom(r2Sido, r2Sgg);
+        if (r1 && r2 === r1) {
+          showError("region2", "동네 1과 같은 지역이에요. 다른 지역을 고르거나 비워 주세요.", r2Sido);
+          firstBad = firstBad || r2Sido;
+        }
+      }
+    }
     if (firstBad) { try { firstBad.focus(); } catch (err) {} return; }
 
-    const tg = form.querySelector('input[name="telegramApp"]:checked');
-    const hours = Array.from(form.querySelectorAll('input[name="hours"]:checked')).map((el) => el.value);
     const payload = {
       action: "helper_apply",
       name: name,
       email: email,
-      region: region,
-      verified: true,
-      telegramApp: tg ? tg.value : "",
-      hours: hours,
-      agree: true,
+      region1: r1,
+      region2: r2,
       hp_field: String(($("f-hp") || {}).value || "")
     };
     if (!endpoint) { showFormError("신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
@@ -834,27 +860,12 @@
     }
     setSubmitting(false);
     if (!data) { showFormError("신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
-    if (data.ok === true) { showDone({ name: name, email: email, region: region }); return; }
+    if (data.ok === true) { showDone({ name: name, email: email, region: r2 ? (r1 + ", " + r2) : r1 }); return; }
     const code = String(data.error || "");
     showFormError(SERVER_MESSAGES[code] || "신청을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.");
     if (code === "invalid_name") { try { FIELDS.name.focus(); } catch (err) {} }
     else if (code === "invalid_email") { try { FIELDS.email.focus(); } catch (err) {} }
-    else if (code === "invalid_region") { try { FIELDS.region.focus(); } catch (err) {} }
-    else if (code === "not_verified") { try { FIELDS.verified.focus(); } catch (err) {} }
-    else if (code === "not_agreed") { try { FIELDS.agree.focus(); } catch (err) {} }
-  });
-
-  Object.keys(FIELDS).forEach((k) => {
-    const el = FIELDS[k];
-    if (!el) return;
-    const ev = el.type === "checkbox" ? "change" : "input";
-    el.addEventListener(ev, () => {
-      if (ERR[k] && !ERR[k].hidden) {
-        ERR[k].textContent = "";
-        ERR[k].hidden = true;
-        el.removeAttribute("aria-invalid");
-      }
-    });
+    else if (code === "invalid_region") { try { r1Sido.focus(); } catch (err) {} }
   });
 })();
 </script>

@@ -156,23 +156,21 @@
 
 ## 대리인 자동 신청 (`apply.html` → `helper_apply`, v50)
 
-`https://junghan1121.github.io/danggeun-buy-code/apply.html` 에서 손으로 적은 신청서를 공개 POST `{ action:"helper_apply" }` 로 받아, 시트 기록 → 관리자 텔레그램 알림 → 버튼 한 번 승인 → 전용 링크 전달까지 이어 갑니다.
+`https://junghan1121.github.io/danggeun-buy-code/apply.html` 에서 활동명·구글 이메일·당근 동네 1~2(시·도 → 시·군·구 드롭다운 · `regions.json` 과 같은 16개 시·도 · 255개 시·군·구)만 적어 공개 POST `{ action:"helper_apply", name, email, region1, region2, hp_field }` 로 받아, 시트 기록 → 관리자 텔레그램 알림 → 버튼 한 번 승인 → 전용 링크 전달까지 이어 갑니다. 체크박스·라디오·시간대·동의 항목은 없습니다(버튼 아래 한 줄 안내만).
 
 **새 시트 탭 `대리인신청`** (없으면 첫 신청 때 헤더와 함께 자동 생성 · 수동 헬퍼 `ensureHelperApplySheet()` · 요청 시트(`시트1`) 선택에서는 제외)
 
-| A | B | C | D | E | F | G | H | I | J | K |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| appId | email | name | regions | verified | telegramApp | hours | agree | status | createdAt | updatedAt |
+| A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- |
+| appId | email | name | regions | status | createdAt | updatedAt |
 
 - `appId` — `app_<hex8>` (짧고 추측 불가 아닌 내부 식별자 · 공개 응답에는 담지 않음).
-- `email` · `name` · `regions` — 소문자 이메일, 활동명(닉네임, 1~20자), 정규화한 지역(예: `대구 북구 산격동` · 시/도 약칭 + 시·군·구, 구분자 `>` `/` `|` `·` `,` 정리 · 시/도만 있고 시·군·구가 없으면 거절 · 세종은 예외).
-- `verified` · `agree` — 동네인증 완료 체크 · 안내 동의 체크(둘 다 필수, `1`).
-- `telegramApp` — `yes`(있어요) / `no`(아직 없어요) / 빈 값(미응답). `hours` — `weekday_am,weekday_pm,weekday_eve,weekend` 중 고른 것(쉼표 구분).
+- `email` · `name` · `regions` — 소문자 이메일, 활동명(닉네임, 1~20자), 정규화한 지역. 필수는 `region1` 한 곳이고 `region2` 는 선택이며 같은 지역이면 하나로 합칩니다. 형식은 시/도 약칭 + 시·군·구(예: `대구 북구`, 두 곳이면 `대구 북구, 대구 중구` · 구분자 `>` `/` `|` `·` `,` 정리 · 시/도만 있고 시·군·구가 없으면 거절 · 세종은 `세종`). 두 지역은 쉼표 구분 문자열 그대로 `권한` 탭 `regions` 와 기존 `matchesAgentRegions_`(문자열 일치 + 반경 8km)에 들어가 두 곳 모두 배정됩니다.
 - `status` — `pending`(검토 대기) → `approved`(승인) / `rejected`(거절). 거절된 이메일은 다시 신청할 수 있습니다.
 
 **`권한` 탭 대기 행** — 신청이 들어오면 같은 이메일로 `role=pending` · `active=FALSE` · `helperToken` 없음 행을 A~F열(`email | role | name | regions | active | updatedAt`)에 추가합니다. `active=FALSE` 이고 `permissionRowToAuth_` 가 `pending`/`rejected` 행을 `active` 값과 무관하게 비활성으로 보므로, 대기 행은 Google 로그인(`forbidden_email`) · 전용 링크 · 담당 배정(`findAssignedHelper_`) · 푸시 수신자 · 텔레그램 대상 · 관리자 `agents` 목록 어디에도 잡히지 않습니다.
 
-**관리자 텔레그램 알림** — 신청이 저장되면 스크립트 속성 `TELEGRAM_ADMIN_CHAT_ID`(비면 `TELEGRAM_CHAT_ID`)의 **관리자 개인 chat** 으로만 `[새 대리인 신청] {활동명}` (지역·이메일·동네인증·텔레그램 앱·가능 시간·`상태: ⏳ 검토 대기`) 메시지를 보내고 인라인 버튼 **`✅ 승인`**(`callback_data` `h_ok:<appId>`) · **`❌ 거절`**(`h_no:<appId>`)을 붙입니다. 봇 토큰·관리자 chat 이 없으면 조용히 스킵합니다.
+**관리자 텔레그램 알림** — 신청이 저장되면 스크립트 속성 `TELEGRAM_ADMIN_CHAT_ID`(비면 `TELEGRAM_CHAT_ID`)의 **관리자 개인 chat** 으로만 `[새 대리인 신청]` 메시지(최소 항목: `활동명` · `이메일` · `지역: 대구 북구, 대구 중구` · `상태: ⏳ 검토 대기`)를 보내고 인라인 버튼 **`✅ 승인`**(`callback_data` `h_ok:<appId>`) · **`❌ 거절`**(`h_no:<appId>`)을 붙입니다. 봇 토큰·관리자 chat 이 없으면 조용히 스킵합니다.
 
 - **승인(`h_ok:<appId>`)** — 웹훅 시크릿(`?tg_secret=`)과 관리자 개인 chat_id(`from.id`·`message.chat.id`) 검증을 통과한 콜백만 처리합니다. 같은 이메일의 `권한` 행(활성 helper > pending > 그 밖)을 `role=helper` · `active=TRUE` · `updatedAt` 로 바꾸고 40자 hex `helperToken` 을 발급(이미 유효한 토큰이 있으면 재사용)합니다. 알림 메시지는 `상태: ✅ 승인 완료` 로 다시 그리고 버튼을 지우며, 이어서 관리자 chat 으로 **전달용 메시지 1통**(`✅ {활동명}님 대리인 승인이 완료됐어요!` + `https://junghan1121.github.io/danggeun-buy-code/helper.html?k=<helperToken>` + `[텔레그램 알림 연결]` 안내)을 보냅니다. 관리자는 그 메시지를 대리인에게 그대로 전달하기만 하면 됩니다. 토큰은 관리자 텔레그램 메시지에만 나오고 공개 응답·`apply.html`·로그에는 남지 않습니다.
 - **멱등성** — 같은 `h_ok` 를 다시 눌러도 `권한` 행 추가·토큰 재발급·전달용 메시지 재발송이 없습니다(토스트 `이미 승인된 신청이에요` · 메시지만 다시 그림). 거절된 신청을 승인하거나 거절을 다시 눌러도 마찬가지입니다.
@@ -245,9 +243,9 @@
    (v48 · 공개 · 로그인 불필요 · open.html 이 sendBeacon/keepalive fetch 로 자동 호출. 그 id 전용 HMAC 서명 필수 · waiting 일 때만 asking 으로 바꾸고 알림 메시지를 editMessageText 로 갱신. 이미 asking/opened/closed 면 { ok:true, skipped:true, status } · 서명 누락 invalid_request · 위조/다른 id forbidden_sig · 없는/삭제 요청 not_found)
 ```
 
-{ "action": "helper_apply", "name": "북구토끼", "email": "helper@example.com", "region": "대구광역시 북구 산격동", "verified": true, "telegramApp": "yes", "hours": ["weekday_am", "weekend"], "agree": true, "hp_field": "" }
+{ "action": "helper_apply", "name": "북구토끼", "email": "helper@example.com", "region1": "대구 북구", "region2": "대구 중구", "hp_field": "" }
 → { "ok": true, "received": true }
-   (v50 · 공개 · 로그인 불필요 · apply.html 이 직접 호출. 성공 시 `대리인신청` 탭 기록 + `권한` 대기 행(role=pending · active=FALSE · 토큰 없음) + 관리자 개인 텔레그램 알림(✅ 승인 h_ok:<appId> / ❌ 거절 h_no:<appId>). 실패: invalid_name · invalid_email · invalid_region · not_verified · not_agreed · duplicate_apply · rate_limited · full · busy. 허니팟 hp_field 가 채워지면 저장·알림 없이 { ok:true, received:true })
+   (v50 · 공개 · 로그인 불필요 · apply.html 이 직접 호출. 성공 시 `대리인신청` 탭 기록 + `권한` 대기 행(role=pending · active=FALSE · 토큰 없음) + 관리자 개인 텔레그램 알림(✅ 승인 h_ok:<appId> / ❌ 거절 h_no:<appId>). 실패: invalid_name · invalid_email · invalid_region(region2 가 있는데 형식이 틀려도 거절) · duplicate_apply · rate_limited · full · busy. 예전 필드 `region`(한 곳)·`regions`(목록·쉼표 문자열)도 받습니다. 허니팟 hp_field 가 채워지면 저장·알림 없이 { ok:true, received:true })
 
 **GET** `?action=list&id_token=…[&callback=fn]` (예전 호출 호환·JSONP 폴백 — `id_token` 없으면 `unauthorized`, 응답 범위는 POST `list`와 같음)
 
