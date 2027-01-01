@@ -1122,7 +1122,8 @@
     <span class="region-pill hidden" id="region-pill"></span>
     <!-- v55: ?k= 전용 링크로 서버 확인을 마친 대리인에게만 보이는 텔레그램 알림 1탭 연결(주소창의 토큰 재사용) -->
     <a class="tg-link-btn hidden" id="btn-tg-link" target="_blank" rel="noopener noreferrer">텔레그램 알림 연결</a>
-    <button type="button" class="push-btn hidden" id="btn-push" aria-pressed="false">🔔 알림 켜기</button>
+    <!-- v56: 브라우저 웹 푸시 알림 — 텔레그램을 쓰지 않아도 담당 지역 새 요청을 폰 알림으로 -->
+    <button type="button" class="push-btn hidden" id="btn-push" aria-pressed="false" data-state="off">브라우저 알림 켜기</button>
     <button type="button" class="account-btn hidden" id="btn-logout" aria-label="로그아웃"><span id="account-email"></span> · 로그아웃</button>
   </div>
   <p class="push-hint hidden" id="push-hint" role="status"></p>
@@ -1386,6 +1387,7 @@
     setAccountLabel("");
     applyRoleUi();
     pushSubscribed = false;
+    pushState = "off";
     if (pushBtnEl) pushBtnEl.classList.add("hidden");
     setPushHint("");
     showLockScreen();
@@ -2908,14 +2910,17 @@
 
   /* =====================================================================
      v17: 대리인 웹 푸시 알림 (PWA Service Worker + VAPID)
-     - [알림 켜기] 한 번 → 담당 지역 새 요청이 등록되면 폰 상단 알림.
-     - 구독 저장/해제는 Apps Script(push_subscribe / push_unsubscribe, Google ID 토큰 인증).
+     - [브라우저 알림 켜기] 한 번 → 담당 지역 새 요청이 등록되면 폰 상단 알림.
+     - 구독 저장/해제는 Apps Script(helper_push_subscribe / helper_push_unsubscribe, v51).
+       ?k= 전용 링크 모드는 helperToken, Google 로그인 모드는 id_token 으로 서버가 활성 권한을 확인한다.
      - 공개 VAPID 키는 push_config 로 받아온다.
+     v56: 상태를 꺼짐 / 켜짐 / 권한 거부 / 미지원(또는 아이폰 홈 화면 추가 전)으로 구분해 보여 준다.
      ===================================================================== */
   const pushBtnEl = $("btn-push");
   const pushHintEl = $("push-hint");
   let pushBusy = false;
   let pushSubscribed = false;
+  let pushState = "off"; /* v56: off | on | denied | unsupported | ios */
   let swRegistrationPromise = null;
   const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isStandaloneMode = (() => {
@@ -2930,10 +2935,19 @@
   }
   function renderPushButton() {
     if (!pushBtnEl) return;
-    if (!pushApiSupported) { pushBtnEl.classList.add("hidden"); return; }
+    if (pushState === "unsupported" || pushState === "ios") { pushBtnEl.classList.add("hidden"); return; }
     pushBtnEl.classList.remove("hidden");
+    pushBtnEl.dataset.state = pushState;
+    if (pushState === "denied") {
+      pushBtnEl.disabled = true;
+      pushBtnEl.setAttribute("aria-pressed", "false");
+      pushBtnEl.textContent = "브라우저 알림 꺼짐";
+      pushBtnEl.title = "브라우저 설정에서 이 사이트의 알림을 허용해 주세요";
+      return;
+    }
+    pushBtnEl.disabled = false;
     pushBtnEl.setAttribute("aria-pressed", pushSubscribed ? "true" : "false");
-    pushBtnEl.textContent = pushSubscribed ? "🔔 알림 켜짐" : "🔔 알림 켜기";
+    pushBtnEl.textContent = pushSubscribed ? "브라우저 알림 켜짐" : "브라우저 알림 켜기";
     pushBtnEl.title = pushSubscribed ? "눌러서 알림 끄기" : "새 요청이 오면 폰으로 알려드려요";
   }
   function urlBase64ToUint8Array(base64String) {
@@ -2997,18 +3011,38 @@
     return LINK_MODE ? { helperToken: Dgr.getHelperToken() } : { id_token: token };
   }
 
+  /* v56: 대리인 보드 전용 구독 액션(helper_push_*)을 먼저 쓰고, 아직 v51 이 배포되지 않은
+     Apps Script 가 unknown_action 을 돌려주면 기존 push_subscribe/push_unsubscribe 로 이어서 처리한다. */
+  async function helperPushApi(payload) {
+    const res = await pushApi(payload);
+    if (res && res.ok === false && res.error === "unknown_action") {
+      const legacyAction = payload.action === "helper_push_unsubscribe" ? "push_unsubscribe" : "push_subscribe";
+      return pushApi(Object.assign({}, payload, { action: legacyAction }));
+    }
+    return res;
+  }
+
   async function refreshPushUi() {
     if (isIOSDevice && !isStandaloneMode) {
       // iOS 사파리 탭에서는 홈 화면에 추가(standalone)해야 웹 푸시를 켤 수 있다.
       pushSubscribed = false;
-      if (pushBtnEl) pushBtnEl.classList.add("hidden");
-      setPushHint("아이폰은 공유 → 홈 화면에 추가 후 켜 주세요.");
+      pushState = "ios";
+      renderPushButton();
+      setPushHint("아이폰은 공유 → 홈 화면에 추가 후 켜실 수 있어요.");
       return;
     }
     if (!pushApiSupported) {
       pushSubscribed = false;
+      pushState = "unsupported";
       renderPushButton();
-      setPushHint("이 기기에서는 알림을 지원하지 않아요.");
+      setPushHint("이 브라우저에서는 브라우저 알림을 지원하지 않아요.");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      pushSubscribed = false;
+      pushState = "denied";
+      renderPushButton();
+      setPushHint("알림 권한이 거부돼 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
       return;
     }
     try {
@@ -3016,18 +3050,19 @@
       const sub = await reg.pushManager.getSubscription();
       if (sub && Notification.permission === "granted") {
         pushSubscribed = true;
+        pushState = "on";
         renderPushButton();
         // 로그인한 계정·기기 구독이 서버에 남아 있도록 조용히 upsert (이미 있으면 키만 갱신)
         if (LINK_MODE) {
           const k = Dgr.getHelperToken();
           if (k) {
-            const res = await pushApi({ action: "push_subscribe", helperToken: k, subscription: await subscribePayloadFrom(sub) });
+            const res = await helperPushApi({ action: "helper_push_subscribe", helperToken: k, subscription: await subscribePayloadFrom(sub) });
             if (res && res.ok) { setPushHint(""); return; }
           }
         } else {
           const token = Dgr.getIdToken();
           if (token && Dgr.isTokenFresh(token)) {
-            const res = await pushApi({ action: "push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
+            const res = await helperPushApi({ action: "helper_push_subscribe", id_token: token, subscription: await subscribePayloadFrom(sub) });
             if (res && res.ok) { setPushHint(""); return; }
           }
         }
@@ -3035,8 +3070,10 @@
         return;
       }
       pushSubscribed = false;
+      pushState = "off";
     } catch (_) {
       pushSubscribed = false;
+      pushState = "off";
     }
     renderPushButton();
   }
@@ -3045,12 +3082,13 @@
     const token = pushTokenOrLock();
     if (!token) return;
     if (Notification.permission === "denied") {
-      setPushHint("브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
+      await refreshPushUi();
       return;
     }
     const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (permission !== "granted") {
-      setPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
+      if (permission === "denied") await refreshPushUi();
+      else setPushHint("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요.");
       return;
     }
     const publicKey = await fetchPushPublicKey();
@@ -3059,9 +3097,10 @@
     if (!sub) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
     }
-    const res = await pushApi(Object.assign({ action: "push_subscribe", subscription: await subscribePayloadFrom(sub) }, pushAuthFields(token)));
+    const res = await helperPushApi(Object.assign({ action: "helper_push_subscribe", subscription: await subscribePayloadFrom(sub) }, pushAuthFields(token)));
     if (res && res.ok) {
       pushSubscribed = true;
+      pushState = "on";
       renderPushButton();
       setPushHint("");
       Dgr.showToast("새 요청이 오면 알림으로 알려드릴게요");
@@ -3080,13 +3119,14 @@
       if (sub) {
         const payload = await subscribePayloadFrom(sub);
         if (LINK_MODE) {
-          if (token) await pushApi(Object.assign({ action: "push_unsubscribe", endpoint: payload.endpoint }, pushAuthFields(token)));
+          if (token) await helperPushApi(Object.assign({ action: "helper_push_unsubscribe", endpoint: payload.endpoint }, pushAuthFields(token)));
         } else if (token && Dgr.isTokenFresh(token)) {
-          await pushApi({ action: "push_unsubscribe", id_token: token, endpoint: payload.endpoint });
+          await helperPushApi({ action: "helper_push_unsubscribe", id_token: token, endpoint: payload.endpoint });
         }
         await sub.unsubscribe();
       }
       pushSubscribed = false;
+      pushState = "off";
       renderPushButton();
       setPushHint("");
       Dgr.showToast("알림을 껐어요");
@@ -3110,7 +3150,7 @@
       else setPushHint("알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
       pushBusy = false;
-      if (pushBtnEl) pushBtnEl.disabled = false;
+      renderPushButton();
     }
   }
   if (pushBtnEl) pushBtnEl.addEventListener("click", handlePushClick);
@@ -3175,6 +3215,7 @@
       clearAutoRefreshTimer(); /* v54: 탭이 숨겨지면 20초 자동 갱신 일시정지 */
       return;
     }
+    refreshPushUi().catch(() => {}); /* v56: 브라우저 설정에서 알림 권한을 바꾸고 돌아오면 버튼 상태를 다시 읽는다 */
     if (Date.now() - lastPullAt > 10000) runSync(false, { silent: true }); /* 돌아오면 필요할 때만 한 번 조용히 갱신(그 뒤 20초 예약) */
     else scheduleAutoRefresh(); /* 최근 10초 안에 받아왔으면 바로 부르지 않고 20초 예약만 다시 건다 */
   });
