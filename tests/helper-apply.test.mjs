@@ -33,7 +33,7 @@ const WEBHOOK_SECRET = "s3cr3tWebhookValue1234567890";
 const MINIAPP_KEY = "K".repeat(32);
 const EXISTING_HELPER_TOKEN = "H".repeat(40);
 
-const gasState = { props: {}, calls: [], sheets: {}, order: [], lockBusy: false, uuidSeq: 0, msgSeq: 100 };
+const gasState = { props: {}, calls: [], sheets: {}, order: [], lockBusy: false, uuidSeq: 0, msgSeq: 100, cache: {}, cacheTtl: {}, updateSeq: 0 };
 
 function makeSheet(name, data) {
   const sh = {
@@ -88,6 +88,14 @@ gasCtx.PropertiesService = {
 };
 gasCtx.LockService = {
   getScriptLock: () => ({ tryLock: () => !gasState.lockBusy, releaseLock: () => {} })
+};
+/* v54: CacheService 모의 — update_id 중복 차단(600초) · helper_resend_tg 쿨다운(30초) */
+gasCtx.CacheService = {
+  getScriptCache: () => ({
+    get: (k) => (Object.prototype.hasOwnProperty.call(gasState.cache, k) ? gasState.cache[k] : null),
+    put: (k, v, sec) => { gasState.cache[k] = String(v); gasState.cacheTtl[k] = sec; },
+    remove: (k) => { delete gasState.cache[k]; }
+  })
 };
 gasCtx.Utilities = {
   formatDate: () => "",
@@ -152,6 +160,9 @@ function resetEnv(opts = {}) {
   gasState.lockBusy = false;
   gasState.uuidSeq = 0;
   gasState.msgSeq = 100;
+  gasState.cache = {};
+  gasState.cacheTtl = {};
+  gasState.updateSeq = 0;
   gasState.sheets = {
     "시트1": makeSheet("시트1", [gasCtx.HEADERS.slice(), requestRow()]),
     "권한": makeSheet("권한", [
@@ -187,7 +198,7 @@ function helperCbUpdate(data, over = {}) {
     message: { message_id: 77, chat: { id: Number(ADMIN_CHAT), type: "private" }, text: "신청 알림" },
     data: data
   }, over);
-  return { update_id: 5001, callback_query: cq };
+  return { update_id: 5000 + (++gasState.updateSeq), callback_query: cq };
 }
 function permRowsFor(email) {
   return gasState.sheets["권한"].data.filter((r, i) => i > 0 && String(r[0] || "").toLowerCase() === email);
@@ -412,6 +423,9 @@ test("Code.gs buildHelperForwardMessage_: 전용 보드 링크 + 텔레그램 1�
   assert.ok(msg.text.includes("https://t.me/daangnbaro_bot?start=" + token));
   assert.ok(msg.text.includes("해운대토끼님 대리인 승인이 완료됐어요!"));
   assert.ok(msg.text.includes("브라우저 알림 켜기"));
+  /* v54: helper.html v60+ 실제 위치인 '보드 하단' 으로 문구를 통일한다. */
+  assert.ok(msg.text.includes("보드 하단 [브라우저 알림 켜기]"));
+  assert.ok(!msg.text.includes("보드 상단"));
   assert.ok(!msg.text.includes("<script"));
   /* 봇 사용자명은 helper.html v55 의 TG_BOT_USERNAME 과 같아야 한다. */
   const helperHtml = fs.readFileSync(path.join(ROOT, "helper.html"), "utf8");
@@ -965,4 +979,42 @@ test("helper_resend_tg: 관리자 비밀키 없음 unauthorized · helperToken �
   assert.equal(res.ok, false);
   assert.equal(res.error, "not_configured");
   assert.equal(apiCalls("sendMessage").length, 0);
+});
+
+test("helper_resend_tg: v54 30초 쿨다운 — 발송 성공 뒤 같은 이메일 연타는 cooldown · 발송 없음 · 다른 이메일은 별개", () => {
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "1", "", "8", ONBOARDING_TOKEN, "", ONBOARDING_CHAT],
+    ["helper2@example.com", "helper", "수성토끼", "대구 수성구", "1", "", "8", "d".repeat(40), "", "2233445566"]
+  ]);
+  const first = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "helper@example.com" });
+  assert.equal(first.ok, true);
+  assert.equal(first.sent, true);
+  assert.equal(apiCalls("sendMessage").length, 1);
+  /* 성공한 이메일(소문자 정규화)에 30초 TTL 쿨다운 키가 기록된다 */
+  assert.equal(gasState.cache["dgr_tg_resend_helper@example.com"], "1");
+  assert.equal(gasState.cacheTtl["dgr_tg_resend_helper@example.com"], 30);
+
+  /* 30초 안에 다시 누르면(대소문자 다른 이메일 포함) 발송하지 않는다 */
+  const second = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "HELPER@Example.com" });
+  assert.equal(second.ok, false);
+  assert.equal(second.error, "cooldown");
+  assert.equal(second.retryAfterSec, 30);
+  assert.equal(apiCalls("sendMessage").length, 1, "쿨다운 중에는 발송하지 않는다");
+  assert.ok(!JSON.stringify(second).includes(ONBOARDING_TOKEN));
+
+  /* 다른 이메일은 자체 쿨다운 키를 쓴다(서로 막지 않는다) */
+  const other = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "helper2@example.com" });
+  assert.equal(other.ok, true);
+  assert.equal(apiCalls("sendMessage").length, 2);
+  assert.equal(gasState.cacheTtl["dgr_tg_resend_helper2@example.com"], 30);
+
+  /* 발송 실패(not_connected·not_configured)는 쿨다운을 채우지 않는다 */
+  resetEnv();
+  permissionSheetWithTelegram([
+    ["helper@example.com", "helper", "해운대토끼", "대구 북구", "1", "", "8", ONBOARDING_TOKEN, "", ""]
+  ]);
+  const nc = postAction({ action: "helper_resend_tg", adminKey: MINIAPP_KEY, email: "helper@example.com" });
+  assert.equal(nc.error, "not_connected");
+  assert.equal(gasState.cache["dgr_tg_resend_helper@example.com"], undefined);
 });

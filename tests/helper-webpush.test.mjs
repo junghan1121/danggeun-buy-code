@@ -489,6 +489,126 @@ test("발송 로그에 helperToken·PUSH_SHARED_SECRET 원문이 남지 않는�
 });
 
 /* =====================================================================
+   v54: 알림 미연결 대리인 배정 — 관리자 폴백 경고
+   ===================================================================== */
+function alertCalls() {
+  return telegramCalls().filter((c) => c.payload && String(c.payload.text || "").includes("[알림 미연결 대리인 배정]"));
+}
+
+test("v54 알림 미연결 폴백: 담당 대리인에게 텔레그램·푸시 채널이 모두 없으면 관리자에게 [알림 미연결 대리인 배정] 경고(활동명·구매코드)", () => {
+  resetEnv({ telegram: true }); /* 푸시구독 탭 없음 · helper1 대구 북구 행은 telegramChatId 없음 */
+  const res = postAction({ action: "add", item: baseItem({ id: "req_1798800000010", code: "5321" }) });
+  assert.equal(res.ok, true, "경고 발송과 무관하게 add 는 성공");
+  assert.equal(res.code, "5321");
+
+  /* 일반 새 요청 알림 1통 + 경고 1통 */
+  const alerts = alertCalls();
+  assert.equal(alerts.length, 1);
+  const p = alerts[0].payload;
+  assert.equal(p.chat_id, GROUP_CHAT);
+  assert.equal(p.parse_mode, "HTML");
+  assert.ok(p.text.includes("<b>[알림 미연결 대리인 배정]</b>"));
+  assert.ok(p.text.includes("혼다 CG125 19년식"));
+  assert.ok(p.text.includes("구매코드 5321"));
+  assert.ok(p.text.includes("지역: 대구광역시 북구"));
+  assert.ok(p.text.includes("대리인: 홍대구"), "활동명을 담는다");
+  assert.ok(p.text.includes("안내문 복사"));
+  assert.ok(p.text.includes("연결되지 않아") || p.text.includes("알림을 받지 못해요"));
+  /* 이메일·토큰·chat id 는 담지 않는다 */
+  assert.ok(!p.text.includes("helper1@example.com"));
+  assert.ok(!p.text.includes(TOKEN_1));
+  assert.ok(!JSON.stringify(alerts[0]).includes(TOKEN_1));
+
+  /* 같은 요청에 일반 새 요청 알림도 그대로 1통 간다 */
+  const plain = telegramCalls().filter((c) => String(c.payload.text || "").includes("[새 바로구매 요청]"));
+  assert.equal(plain.length, 1);
+  assert.ok(plain[0].payload.text.includes("구매코드: 5321"));
+});
+
+test("v54 알림 미연결 폴백: 푸시 구독이 있거나 텔레그램 chat id 가 있으면 경고하지 않는다", () => {
+  /* (1) 웹 푸시 구독이 있는 담당 대리인 */
+  resetEnv({ telegram: true });
+  addPushSheet([subRow("helper1@example.com", EP1)]);
+  const r1 = postAction({ action: "add", item: baseItem({ id: "req_1798800000011", code: "5322" }) });
+  assert.equal(r1.ok, true);
+  assert.equal(alertCalls().length, 0, "웹 푸시로 받을 수 있으면 경고하지 않는다");
+
+  /* (2) telegramChatId 로 이미 연결된 담당 대리인 — 일반 알림은 공용 방 + 1:1 DM 2통, 경고 0 */
+  resetEnv({ telegram: true });
+  gasState.sheets["권한"] = makeSheet("권한", [
+    ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "helperToken", "telegramChatId"],
+    ["helper1@example.com", "helper", "홍대구", "대구 북구", "1", "", "8", TOKEN_1, "8800112233"]
+  ]);
+  const r2 = postAction({ action: "add", item: baseItem({ id: "req_1798800000012", code: "5323" }) });
+  assert.equal(r2.ok, true);
+  assert.equal(alertCalls().length, 0, "텔레그램으로 받을 수 있으면 경고하지 않는다");
+  assert.equal(telegramCalls().length, 2, "공용 방 + 대리인 1:1 DM");
+});
+
+test("v54 알림 미연결 폴백: 담당 대리인이 없거나 관리자·비활성 행만 있으면 경고하지 않는다 · 여러 미연결 대리인은 한 통에 나열", () => {
+  /* (1) 대구 북구 요청 — 담당 활성 대리인은 부산에만 있으면 경고 없음 */
+  resetEnv({ telegram: true });
+  gasState.sheets["권한"] = makeSheet("권한", [
+    ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "helperToken"],
+    permRow("helper2@example.com", "helper", "김해운", "부산 해운대구", "1", TOKEN_2)
+  ]);
+  const r1 = postAction({ action: "add", item: baseItem({ id: "req_1798800000013", code: "5324" }) });
+  assert.equal(r1.ok, true);
+  assert.equal(alertCalls().length, 0);
+
+  /* (2) 관리자(admin)·비활성·대기 행은 경고 대상이 아니다 */
+  resetEnv({ telegram: true });
+  gasState.sheets["권한"] = makeSheet("권한", [
+    ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "helperToken"],
+    ["admin@example.com", "admin", "관리자", "대구 북구", "1", "", "8", ""],
+    permRow("inactive@example.com", "helper", "꺼짐", "대구 북구", "0", TOKEN_INACTIVE),
+    permRow("pending@example.com", "pending", "대기자", "대구 북구", "FALSE", TOKEN_PENDING)
+  ]);
+  const r2 = postAction({ action: "add", item: baseItem({ id: "req_1798800000014", code: "5325" }) });
+  assert.equal(r2.ok, true);
+  assert.equal(alertCalls().length, 0);
+
+  /* (3) 미연결 활성 대리인 두 명이면 한 통에 활동명을 나열한다 */
+  resetEnv({ telegram: true });
+  gasState.sheets["권한"] = makeSheet("권한", [
+    ["email", "role", "name", "regions", "active", "updatedAt", "radiusKm", "helperToken"],
+    permRow("helper1@example.com", "helper", "홍대구", "대구 북구", "1", TOKEN_1),
+    permRow("helper2@example.com", "helper", "김중구", "대구 중구", "1", TOKEN_2),
+    permRow("helper3@example.com", "helper", "박강남", "서울 강남구", "1", TOKEN_3)
+  ]);
+  const r3 = postAction({ action: "add", item: baseItem({ id: "req_1798800000015", code: "5326" }) });
+  assert.equal(r3.ok, true);
+  const alerts = alertCalls();
+  assert.equal(alerts.length, 1);
+  assert.ok(alerts[0].payload.text.includes("대리인: 홍대구, 김중구"), alerts[0].payload.text);
+  assert.ok(!alerts[0].payload.text.includes("박강남"), "반경 밖 대리인은 담지 않는다");
+});
+
+test("v54 알림 미연결 폴백: 봇 토큰이 없으면 경고를 보내지 않고, 텔레그램 장애에도 add 는 성공한다 · 경고 문구는 HTML 이스케이프", () => {
+  /* 봇 미설정 */
+  resetEnv(); /* telegram:false → TELEGRAM_BOT_TOKEN 없음 */
+  const r1 = postAction({ action: "add", item: baseItem({ id: "req_1798800000016", code: "5327" }) });
+  assert.equal(r1.ok, true);
+  assert.equal(telegramCalls().length, 0);
+
+  /* 텔레그램 장애 */
+  resetEnv({ telegram: true });
+  gasState.telegramThrow = true;
+  const r2 = postAction({ action: "add", item: baseItem({ id: "req_1798800000017", code: "5328" }) });
+  assert.equal(r2.ok, true, "경고 발송 실패가 add 응답을 막지 않는다");
+
+  /* (순수) 경고 문구 — 제목·지역·활동명의 HTML 메타문자를 이스케이프한다 */
+  const msg = gasCtx.buildUnconnectedHelperAlert_(
+    { id: "req_1", code: "5329", title: "<script>alert(1)</script> & 상품", toRegion: "<b>대구</b>" },
+    [{ name: "<i>토끼</i>" }]
+  );
+  assert.ok(msg.text.includes("&lt;script&gt;alert(1)&lt;/script&gt; &amp; 상품"));
+  assert.ok(msg.text.includes("&lt;i&gt;토끼&lt;/i&gt;"));
+  assert.ok(!msg.text.includes("<script>"));
+  assert.equal(gasCtx.buildUnconnectedHelperAlert_({ code: "1" }, []), null);
+});
+
+/* =====================================================================
    4. Cloudflare Worker POST /push/send — 만료 endpoint(410) 수집 · URL 안전
    ===================================================================== */
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dgr-helper-push-"));
