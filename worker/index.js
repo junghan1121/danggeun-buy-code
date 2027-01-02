@@ -19,6 +19,11 @@
  *   POST /submit                → 구매자 빠른 접수 — { action:"add", item:{...} } 검증 뒤 202 { ok:true, queued:true, id, code, viewToken }
  *        를 즉시 돌려주고, Apps Script /exec 로의 전달(시트 쓰기·알림)은 ctx.waitUntil 안에서 이어 간다.
  *        (선택) Worker 변수 SYNC_ENDPOINT 로 전달 주소 덮어쓰기 — 없거나 형식이 틀리면 아래 DEFAULT_SYNC_ENDPOINT 사용
+ *   POST /tg-webhook            → 텔레그램 웹훅 프록시 (v54) — X-Telegram-Bot-Api-Secret-Token 헤더(또는 ?secret=)를
+ *        Worker Secret TELEGRAM_WEBHOOK_SECRET 과 상수 시간 비교해 검증하고, 텔레그램에는 즉시 200 OK 를 돌려준 뒤
+ *        Apps Script /exec?tg_secret=<같은 값> 으로의 전달은 ctx.waitUntil 안에서 이어 간다.
+ *        (Apps Script /exec 는 항상 302 를 돌려줘 텔레그램이 실패로 보고 재시도하던 문제를 여기서 끊는다)
+ *        응답 본문·로그에 update 내용·시크릿을 남기지 않는다.
  *
  * 보안 / 제한
  *   - `?url=` 은 https://www.daangn.com 또는 https://daangn.com 의
@@ -71,6 +76,15 @@ export default {
         });
       }
       return handleSubmit(request, env, ctx, origin);
+    }
+    if (url.pathname === "/tg-webhook") {
+      if (request.method !== "POST") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, {
+          "Allow": "POST",
+          "Cache-Control": "no-store"
+        });
+      }
+      return handleTelegramWebhook(request, env, ctx, url);
     }
     const cors = corsHeaders(origin);
 
@@ -736,6 +750,128 @@ async function forwardAddToSync(endpoint, item, options) {
 }
 
 /* ------------------------------------------------------------------ */
+/* POST /tg-webhook — 텔레그램 웹훅 프록시 (v54)                         */
+/*   텔레그램에는 즉시 200 OK 를 돌려주고, Apps Script /exec 로의 전달은   */
+/*   ctx.waitUntil 안에서 이어 간다. Apps Script /exec 는 구조상 302 를    */
+/*   돌려주므로 텔레그램이 웹훅 실패로 보고 같은 update 를 재시도하던     */
+/*   문제를 이 Worker 가 먼저 200 으로 끊는다(재시도는 Code.gs 의        */
+/*   update_id 캐시가 한 번 더 막는다).                                  */
+/*   필요한 Worker Secret: TELEGRAM_WEBHOOK_SECRET                        */
+/*   (= Apps Script 스크립트 속성 TELEGRAM_WEBHOOK_SECRET 과 같은 값)     */
+/* ------------------------------------------------------------------ */
+
+const TG_WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
+const TG_WEBHOOK_FORWARD_TIMEOUT_MS = 10000;
+const TG_WEBHOOK_FORWARD_RETRY_DELAY_MS = 1500;
+
+async function handleTelegramWebhook(request, env, ctx, url) {
+  const noStore = { "Cache-Control": "no-store" };
+  const expected = String((env && env.TELEGRAM_WEBHOOK_SECRET) || "").trim();
+  if (!expected) {
+    return jsonResponse({ ok: false, error: "tg_webhook_not_configured" }, 500, noStore);
+  }
+  /* 텔레그램은 setWebhook secret_token 을 헤더 X-Telegram-Bot-Api-Secret-Token 으로 보낸다. 수동 점검용으로 ?secret= 도 받는다. */
+  const headerSecret = String(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "").trim();
+  const querySecret = String((url && url.searchParams.get("secret")) || "").trim();
+  const provided = headerSecret || querySecret;
+  if (!provided) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, noStore);
+  }
+  if (!constantTimeEqualStr(provided, expected)) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, noStore);
+  }
+
+  const declared = Number(request.headers.get("Content-Length"));
+  if (isFinite(declared) && declared > TG_WEBHOOK_MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, error: "payload_too_large" }, 413, noStore);
+  }
+  let raw = "";
+  try {
+    raw = await request.text();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "invalid_body" }, 400, noStore);
+  }
+  if (submitByteLength(raw) > TG_WEBHOOK_MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, error: "payload_too_large" }, 413, noStore);
+  }
+  let update;
+  try {
+    update = JSON.parse(raw);
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, noStore);
+  }
+  if (!update || typeof update !== "object" || Array.isArray(update)) {
+    return jsonResponse({ ok: false, error: "invalid_update" }, 400, noStore);
+  }
+
+  const endpoint = resolveSyncEndpoint(env);
+  if (!endpoint) {
+    return jsonResponse({ ok: false, error: "sync_not_configured" }, 500, noStore);
+  }
+
+  /* 즉시 200 OK — Apps Script 전달은 응답을 보낸 뒤 waitUntil 안에서 이어 간다. */
+  const task = forwardTelegramUpdate(endpoint, expected, raw).catch(() => false);
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+  return new Response("ok", {
+    status: 200,
+    headers: { "Content-Type": "text/plain; charset=utf-8", ...noStore }
+  });
+}
+
+/* 검증된 텔레그램 update 원문을 Apps Script /exec?tg_secret=<secret> 로 그대로 전달한다.
+   네트워크 오류·타임아웃·busy·server_error·5xx 는 한 번 더 시도한다(Code.gs 의 update_id 캐시가 중복을 막는다).
+   로그에는 상태 코드와 결과 요약만 남기고 update 내용·시크릿·chat id 는 남기지 않는다. */
+async function forwardTelegramUpdate(endpoint, secret, rawBody, options) {
+  const opts = options || {};
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : TG_WEBHOOK_FORWARD_TIMEOUT_MS;
+  const retryDelayMs = Number(opts.retryDelayMs) >= 0 ? Number(opts.retryDelayMs) : TG_WEBHOOK_FORWARD_RETRY_DELAY_MS;
+  const target = endpoint + (endpoint.indexOf("?") >= 0 ? "&" : "?") + "tg_secret=" + encodeURIComponent(secret);
+  let lastResult = "";
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let retryable = false;
+    try {
+      const res = await fetch(target, {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: rawBody,
+        redirect: "follow",
+        signal: controller.signal
+      });
+      let summary = "non_json";
+      try {
+        const text = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(text);
+        } catch (_) {}
+        if (data && data.ok === true) summary = data.duplicate ? "duplicate_ok" : "ok";
+        else if (data && data.error) summary = String(data.error).slice(0, 40);
+      } catch (_) {
+        summary = "read_failed";
+      }
+      lastResult = summary;
+      console.log(JSON.stringify({ event: "tg_webhook_forward", attempt, status: res.status, result: summary }));
+      if (res.ok && (summary === "ok" || summary === "duplicate_ok")) return true;
+      retryable = summary === "busy" || summary === "server_error" || res.status >= 500;
+    } catch (err) {
+      const aborted = err && (err.name === "AbortError" || err.name === "TimeoutError");
+      lastResult = aborted ? "timeout" : "fetch_failed";
+      console.log(JSON.stringify({ event: "tg_webhook_forward", attempt, status: 0, result: lastResult }));
+      retryable = true;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!retryable || attempt >= 2) break;
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  }
+  console.log(JSON.stringify({ event: "tg_webhook_forward", result: "gave_up", last: String(lastResult).slice(0, 40) }));
+  return false;
+}
+
+/* ------------------------------------------------------------------ */
 /* POST /push/send — 대리인 웹 푸시                                      */
 /*   RFC 8291 (aes128gcm) 암호화 + RFC 8292 (VAPID ES256) 서명을        */
 /*   Web Crypto API만으로 구현한다(외부 패키지 없음).                    */
@@ -1054,6 +1190,13 @@ export const __submitTest = {
   submitNewViewToken,
   forwardAddToSync,
   DEFAULT_SYNC_ENDPOINT
+};
+
+export const __tgWebhookTest = {
+  forwardTelegramUpdate,
+  TG_WEBHOOK_MAX_BODY_BYTES,
+  TG_WEBHOOK_FORWARD_TIMEOUT_MS,
+  TG_WEBHOOK_FORWARD_RETRY_DELAY_MS
 };
 
 export const __pushTest = {
