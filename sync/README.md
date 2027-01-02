@@ -5,7 +5,7 @@
 - 스프레드시트: **당근 바로구매 요청** — https://docs.google.com/spreadsheets/d/1NbRtRe3QRdwr6R8esyMnq2CxO8WgE_1QbG6Md198m3s/edit
   - 시트 소유 계정은 프로젝트 운영 계정의 Google 계정입니다(시트 화면에서만 열립니다).
 - Apps Script 프로젝트: **당근 바로구매 요청 — 시트 연동 API** — https://script.google.com/home/projects/1GcgLHEUOHIWw1e37_ZO7PzuX7oys9iij-kk7FxZVzCD9_yhCLBSn26tg/edit
-  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v52 · 배포 버전 31 (다음 배포 = 32))
+  - 소스: 이 폴더의 `Code.gs` (시트에 바인딩된 컨테이너 스크립트, 소스 v54 · 배포 버전 33 (다음 배포 = 34))
 - 웹 앱 URL(`/exec`, 공개 주소 · 비밀 값 아님):
   - https://script.google.com/macros/s/AKfycbxf-d6zKl625cx7qF9EIk_QzhiKH-dgArkryLzqgVWYhJPiCdXCXwBadMf57n3l5g8o/exec
   - 배포 설정: 유형 **웹 앱** · 실행 계정 **나** · 액세스 권한 **모든 사용자**
@@ -315,6 +315,18 @@ v35.1에서 카카오톡 '나에게 보내기' + 이메일 알림은 모두 제�
   - 상태 변경·삭제는 로컬에 먼저 반영하고 `pushStatus()`·`pushDelete()`가 `id_token`과 함께 시트에도 반영합니다.
   - 시트에 연결하지 못하면 `시트에 연결하지 못했어요 · 이 기기 저장만 보여요` 안내와 함께 로컬 데이터만으로 동작합니다.
 - 구매자 페이지의 `내 요청`은 이 기기에서 올린 요청만 보여 줍니다(다른 기기/다른 사람 요청의 코드가 새어 보이지 않게 `fromSync` 항목 제외).
+
+## v54 (배포 대기 · 다음 배포 버전 34) — 텔레그램 웹훅 멱등성 · 알림 미연결 대리인 경고 · 안내문 문구 통일
+
+2027-01-02 AI 팀 점검 Top 3 반영분입니다. Worker 재배포 + Apps Script 새 버전 배포 + `setTelegramWorkerWebhook_()` 실행을 함께 묶습니다.
+
+- **update_id 중복 차단(600초)** — `handleTelegramCallback_`·`handleTelegramMessage_` 가 웹훅 시크릿(`?tg_secret=`) 검증을 통과한 요청만 `CacheService.getScriptCache()` 에 `dgr_tg_update_<update_id>` 를 TTL 600초로 기록합니다. 같은 `update_id` 가 10분 안에 다시 오면(텔레그램 재시도 등) 시트·텔레그램을 건드리지 않고 `{ ok:true, duplicate:true }` 를 바로 돌려줍니다. `update_id` 가 없거나 CacheService 를 쓸 수 없으면 중복 차단만 건너뛰고 평소대로 처리하며, 시크릿이 틀려 거절된 요청은 캐시에 남기지 않습니다.
+- **`helper_resend_tg` 30초 쿨다운** — 같은 이메일(소문자 정규화)로 발송이 **성공**한 뒤 `dgr_tg_resend_<email>` 을 30초 TTL 로 기록합니다. 그 안에 다시 요청하면 발송하지 않고 `{ ok:false, error:'cooldown', retryAfterSec:30 }` 을 돌려줍니다. `not_connected`·`no_token`·`not_configured` 같은 실패는 쿨다운을 채우지 않습니다.
+- **[알림 미연결 대리인 배정] 폴백 경고** — `add_` 로 새 요청이 들어올 때 담당 지역·반경이 일치하는 활성 `role=helper` 중 `권한` 탭 `telegramChatId` 도 없고 `푸시구독` 탭 구독도 없는 대리인이 있으면, 관리자 개인 텔레그램(`TELEGRAM_ADMIN_CHAT_ID`, 비면 `TELEGRAM_CHAT_ID`)으로 경고 1통을 보냅니다. 문구에는 활동명·구매코드·지역만 넣고 이메일·토큰·chat id 는 넣지 않습니다. 봇 토큰·관리자 chat 이 없거나 발송이 실패해도 `add` 응답은 그대로 성공합니다.
+- **`buildHelperForwardMessage_` 문구 통일** — `보드 상단 [브라우저 알림 켜기]` → `보드 하단 [브라우저 알림 켜기]` (helper.html v60+ 실제 위치 · `buildHelperOnboardingMessage_` 와 같은 문구).
+- **`setTelegramWorkerWebhook_()`** — 텔레그램 `setWebhook` 을 Cloudflare Worker `https://danggeun-meta-proxy.faction-ami.workers.dev/tg-webhook` 으로 등록합니다. `secret_token` = 스크립트 속성 `TELEGRAM_WEBHOOK_SECRET`(16자 이상, 없으면 자동 생성) → 텔레그램이 `X-Telegram-Bot-Api-Secret-Token` 헤더로 보내고, Worker 가 같은 값(Worker Secret `TELEGRAM_WEBHOOK_SECRET`)을 검증한 뒤 `/exec?tg_secret=<같은 값>` 으로 전달합니다. `allowed_updates` 는 `['callback_query','message']`, `drop_pending_updates: true`. 기존 `setTelegramWebhook_()`(직접 `/exec` 등록)은 폴백용으로 남아 있습니다.
+
+**배포 순서(병합 뒤)**: ① Worker 에 Secret `TELEGRAM_WEBHOOK_SECRET`(스크립트 속성과 같은 값) 추가 → ② Worker 코드 재배포 → ③ Apps Script `Code.gs` 붙여넣고 새 버전 배포(버전 34) → ④ 편집기에서 `setTelegramWorkerWebhook_()` 1회 실행 → ⑤ 텔레그램에서 테스트 요청/버튼으로 확인. 두 배포는 순서가 앞뒤로 바뀌어도 문제없지만, `setTelegramWorkerWebhook_()` 는 Worker 와 Apps Script 가 모두 새 버전일 때 실행하세요.
 
 ## 수정·재배포 방법
 

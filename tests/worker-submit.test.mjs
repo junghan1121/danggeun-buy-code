@@ -20,6 +20,7 @@ fs.writeFileSync(workerCopy, fs.readFileSync(path.join(ROOT, "worker", "index.js
 const workerMod = await import(pathToFileURL(workerCopy).href);
 const worker = workerMod.default;
 const submitTest = workerMod.__submitTest;
+const tgWebhookTest = workerMod.__tgWebhookTest;
 
 const sharedJs = fs.readFileSync(path.join(ROOT, "shared.js"), "utf8");
 const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
@@ -799,4 +800,169 @@ test("index.html: 방금 queued 접수된 ?t= 조회의 일시적 not_found 는 
   assert.ok(indexHtml.includes('renderLookupMissing(LOOKUP_MSG_RETRY, "확인 중")'));
   /* 기존 삭제 안내 문구는 그대로 */
   assert.ok(indexHtml.includes("요청을 찾을 수 없어요. 삭제됐거나 주소가 잘못됐을 수 있어요."));
+});
+
+/* ================================================================== */
+/* v54: Worker POST /tg-webhook — 텔레그램 웹훅 프록시(즉시 200 OK)     */
+/* ================================================================== */
+
+const TG_WEBHOOK_URL = WORKER_BASE + "/tg-webhook";
+const TG_SECRET = "tg-webhook-secret-for-test-0123456789";
+const TG_ENV = { TELEGRAM_WEBHOOK_SECRET: TG_SECRET };
+
+function tgUpdate(over = {}) {
+  return {
+    update_id: 900001,
+    callback_query: {
+      id: "74382910",
+      from: { id: 7471144928, is_bot: false, first_name: "관리자" },
+      message: { message_id: 42, chat: { id: 7471144928, type: "private" }, text: "원본 알림" },
+      data: "st:open:req_1798105600000"
+    },
+    ...over
+  };
+}
+function tgRequest(body, opts = {}) {
+  const { method = "POST", secret = TG_SECRET, secretHeader = true, query = "" } = opts;
+  const headers = { "Content-Type": "application/json" };
+  if (secret !== null && secretHeader) headers["X-Telegram-Bot-Api-Secret-Token"] = secret;
+  const init = { method, headers };
+  if (method !== "GET" && method !== "HEAD") init.body = typeof body === "string" ? body : JSON.stringify(body);
+  return new Request(TG_WEBHOOK_URL + query, init);
+}
+
+test("Worker /tg-webhook: 시크릿 헤더 없음 401 · 틀림 403 · Secret 미설정 500 — Apps Script 전달 없음", async () => {
+  const calls = stubFetch(async () => jsonResponse({ ok: true }));
+  try {
+    const noSecret = await worker.fetch(tgRequest(tgUpdate(), { secret: null }), TG_ENV, makeCtx());
+    assert.equal(noSecret.status, 401);
+    const wrong = await worker.fetch(tgRequest(tgUpdate(), { secret: "wrong-secret-wrong-secret-000000" }), TG_ENV, makeCtx());
+    assert.equal(wrong.status, 403);
+    const notConfigured = await worker.fetch(tgRequest(tgUpdate()), {}, makeCtx());
+    assert.equal(notConfigured.status, 500);
+    assert.equal((await notConfigured.json()).error, "tg_webhook_not_configured");
+    /* 쿼리 시크릿(?secret=)은 헤더가 없을 때만 허용 · 틀린 쿼리 시크릿은 403 */
+    const wrongQuery = await worker.fetch(tgRequest(tgUpdate(), { secret: null, query: "?secret=wrong-secret-000000000000000" }), TG_ENV, makeCtx());
+    assert.equal(wrongQuery.status, 403);
+    assert.equal(calls.length, 0, "인증 실패는 Apps Script 로 전달하지 않는다");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Worker /tg-webhook: 시크릿 통과 → 즉시 200 OK · Apps Script /exec?tg_secret= 로 ctx.waitUntil 원문 그대로 전달 · 로그에 시크릿·내용 미노출", async () => {
+  let origLog = console.log;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const calls = stubFetch(async () => gate);
+  const lines = [];
+  origLog = console.log;
+  console.log = (...args) => lines.push(args.map(String).join(" "));
+  try {
+    const body = tgUpdate();
+    const ctx = makeCtx();
+    const res = await worker.fetch(tgRequest(body), TG_ENV, ctx);
+
+    /* 업스트림 응답을 아직 주지 않았는데도 200 OK 가 먼저 나와야 한다(302 재시도 차단). */
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), "ok");
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+
+    assert.equal(ctx.tasks.length, 1, "전달 작업은 ctx.waitUntil 에 맡긴다");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, submitTest.DEFAULT_SYNC_ENDPOINT + "?tg_secret=" + encodeURIComponent(TG_SECRET));
+    assert.equal(calls[0].method, "POST");
+    assert.equal(JSON.parse(calls[0].body).update_id, 900001, "update 원문을 그대로 전달한다");
+    assert.equal(JSON.parse(calls[0].body).callback_query.data, "st:open:req_1798105600000");
+
+    release(jsonResponse({ ok: true, id: "req_1798105600000", status: "opened", duplicate: false }));
+    const forwarded = await ctx.tasks[0];
+    assert.equal(forwarded, true);
+
+    /* 로그에는 시크릿·update 내용·chat id 를 남기지 않는다 */
+    const joined = lines.join("\n");
+    assert.ok(joined.includes("tg_webhook_forward"));
+    assert.ok(!joined.includes(TG_SECRET));
+    assert.ok(!joined.includes("7471144928"));
+    assert.ok(!joined.includes("req_1798105600000"));
+  } finally {
+    console.log = origLog;
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Worker /tg-webhook: ?secret= 쿼리 시크릿 허용 · GET 405 · 잘못된 JSON 400 · 64KB 초과 413", async () => {
+  const calls = stubFetch(async () => jsonResponse({ ok: true }));
+  try {
+    const ctx = makeCtx();
+    const queryOk = await worker.fetch(tgRequest(tgUpdate(), { secret: null, query: "?secret=" + encodeURIComponent(TG_SECRET) }), TG_ENV, ctx);
+    assert.equal(queryOk.status, 200);
+    assert.equal(ctx.tasks.length, 1);
+    await ctx.tasks[0];
+
+    const getRes = await worker.fetch(new Request(TG_WEBHOOK_URL, { method: "GET" }), TG_ENV, makeCtx());
+    assert.equal(getRes.status, 405);
+
+    const badJson = await worker.fetch(tgRequest("{not json"), TG_ENV, makeCtx());
+    assert.equal(badJson.status, 400);
+    assert.equal((await badJson.json()).error, "invalid_json");
+
+    const arr = await worker.fetch(tgRequest("[1,2,3]"), TG_ENV, makeCtx());
+    assert.equal(arr.status, 400);
+
+    const big = await worker.fetch(tgRequest(JSON.stringify({ update_id: 1, pad: "x".repeat(70 * 1024) })), TG_ENV, makeCtx());
+    assert.equal(big.status, 413);
+    assert.equal(calls.length, 1, "검증 실패 요청은 전달하지 않는다");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Worker forwardTelegramUpdate: busy·5xx·네트워크 오류는 한 번 더 시도 · unauthorized·duplicate 응답 처리", async () => {
+  const seen = [];
+  let mode = "busy_then_ok";
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), body: String(init.body || "") });
+    if (mode === "busy_then_ok") {
+      return seen.length === 1 ? jsonResponse({ ok: false, error: "busy" }) : jsonResponse({ ok: true, duplicate: true });
+    }
+    if (mode === "unauthorized") return jsonResponse({ ok: false, error: "unauthorized" });
+    if (mode === "network") throw new TypeError("network down");
+    if (mode === "500_then_ok") return seen.length === 1 ? new Response("oops", { status: 503 }) : jsonResponse({ ok: true });
+    return jsonResponse({ ok: true });
+  };
+  try {
+    const opts = { timeoutMs: 500, retryDelayMs: 0 };
+    const secret = "s3cr3t-forward-value-1234567890";
+    /* busy → 한 번 더 시도 → duplicate_ok 도 성공으로 본다 */
+    seen.length = 0;
+    mode = "busy_then_ok";
+    assert.equal(await tgWebhookTest.forwardTelegramUpdate("https://script.google.com/macros/s/AKfycbTEST/exec", secret, JSON.stringify(tgUpdate()), opts), true);
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].url, "https://script.google.com/macros/s/AKfycbTEST/exec?tg_secret=" + encodeURIComponent(secret));
+    /* unauthorized 같은 거절은 재시도하지 않는다 */
+    seen.length = 0;
+    mode = "unauthorized";
+    assert.equal(await tgWebhookTest.forwardTelegramUpdate("https://script.google.com/macros/s/AKfycbTEST/exec", secret, JSON.stringify(tgUpdate()), opts), false);
+    assert.equal(seen.length, 1);
+    /* 네트워크 오류는 두 번 시도 뒤 포기 */
+    seen.length = 0;
+    mode = "network";
+    assert.equal(await tgWebhookTest.forwardTelegramUpdate("https://script.google.com/macros/s/AKfycbTEST/exec", secret, JSON.stringify(tgUpdate()), opts), false);
+    assert.equal(seen.length, 2);
+    /* 5xx → 한 번 더 시도 */
+    seen.length = 0;
+    mode = "500_then_ok";
+    assert.equal(await tgWebhookTest.forwardTelegramUpdate("https://script.google.com/macros/s/AKfycbTEST/exec", secret, JSON.stringify(tgUpdate()), opts), true);
+    assert.equal(seen.length, 2);
+    /* 이미 ? 쿼리가 있는 SYNC_ENDPOINT 에는 & 로 붙인다 */
+    seen.length = 0;
+    mode = "ok";
+    await tgWebhookTest.forwardTelegramUpdate("https://script.google.com/macros/s/AKfycbTEST/exec?x=1", secret, JSON.stringify(tgUpdate()), opts);
+    assert.ok(seen[0].url.includes("?x=1&tg_secret="));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

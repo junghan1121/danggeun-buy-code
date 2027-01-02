@@ -271,7 +271,7 @@ const ADMIN_CHAT = "7471144928";
 const BOT_TOKEN = "123456789:AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQ";
 const WEBHOOK_SECRET = "s3cr3tWebhookValue1234567890";
 const VIEW_TOKEN = "abcdefghijklmnopqrstuvwx12345678";
-const gasState = { props: {}, calls: [], sheets: {}, order: [], lockBusy: false };
+const gasState = { props: {}, calls: [], sheets: {}, order: [], lockBusy: false, cache: {}, cacheTtl: {}, updateSeq: 0 };
 
 function makeSheet(name, data) {
   const sh = {
@@ -327,6 +327,14 @@ gasCtx.PropertiesService = {
 gasCtx.LockService = {
   getScriptLock: () => ({ tryLock: () => !gasState.lockBusy, releaseLock: () => {} })
 };
+/* v54: CacheService 모의 — update_id 중복 차단(600초) · helper_resend_tg 쿨다운(30초) */
+gasCtx.CacheService = {
+  getScriptCache: () => ({
+    get: (k) => (Object.prototype.hasOwnProperty.call(gasState.cache, k) ? gasState.cache[k] : null),
+    put: (k, v, sec) => { gasState.cache[k] = String(v); gasState.cacheTtl[k] = sec; },
+    remove: (k) => { delete gasState.cache[k]; }
+  })
+};
 gasCtx.Utilities = {
   formatDate: () => "",
   getUuid: () => "11111111-2222-4333-8444-555555555555",
@@ -375,6 +383,9 @@ function resetEnv(opts = {}) {
   }, opts.props || {});
   gasState.calls = [];
   gasState.lockBusy = false;
+  gasState.cache = {};
+  gasState.cacheTtl = {};
+  gasState.updateSeq = 0;
   const requestRow = [
     REQ_ID, "5153", "12/31 16:20", 1798105600000, opts.status || "waiting", TITLE, "5,000원", "",
     LISTING, "대구광역시 북구", 0, "", "buyer", 1798105600000, opts.deleted || "", "", VIEW_TOKEN
@@ -404,7 +415,7 @@ function cbUpdate(over = {}) {
     },
     data: "st:open:" + REQ_ID
   }, over);
-  return { update_id: 1001, callback_query: cq };
+  return { update_id: 1000 + (++gasState.updateSeq), callback_query: cq };
 }
 
 function postUpdate(body, query = { tg_secret: WEBHOOK_SECRET }) {
@@ -1106,7 +1117,7 @@ function msgUpdate(text, over = {}) {
     date: 1798105600,
     text
   }, over);
-  return { update_id: 2001, message: msg };
+  return { update_id: 2000 + (++gasState.updateSeq), message: msg };
 }
 function permSnapshot() { return JSON.stringify(gasState.sheets["권한"].data); }
 
@@ -1317,4 +1328,112 @@ test("v55/v60 helper.html: ?k= 전용 링크 모드에서만 텔레그램 알림
   /* 토큰은 주소창의 ?k= 값만 쓰고 저장소·다른 곳에 새로 남기지 않는다 · 봇 사용자명 외 비밀값 없음 */
   assert.ok(!helperHtml.includes("tg_secret"));
   assert.ok(!helperHtml.includes(TG_HELPER_TOKEN));
+});
+
+/* =====================================================================
+   v54: 텔레그램 웹훅 update_id 중복 차단(600초) + Worker 웹훅 등록
+   ===================================================================== */
+
+test("v54 update_id 중복 차단: 같은 callback_query update_id 재전송은 시트·텔레그램을 건드리지 않고 { ok:true, duplicate:true }", () => {
+  resetEnv();
+  const upd = { update_id: 777001, callback_query: cbUpdate().callback_query };
+  const first = outJson(postUpdate(upd));
+  assert.equal(first.ok, true);
+  assert.equal(first.status, "opened");
+  assert.equal(sheetRow()[4], "opened");
+  const callsAfterFirst = gasState.calls.length;
+  assert.equal(gasState.cache["dgr_tg_update_777001"], "1");
+  assert.equal(gasState.cacheTtl["dgr_tg_update_777001"], 600, "TTL 600초(10분)");
+
+  /* 텔레그램 재시도로 같은 update_id 가 다시 오면 아무것도 하지 않는다 */
+  const second = outJson(postUpdate(upd));
+  assert.deepEqual(second, { ok: true, duplicate: true });
+  assert.equal(gasState.calls.length, callsAfterFirst, "answerCallbackQuery·editMessageText·푸시를 다시 호출하지 않는다");
+
+  /* update_id 가 다르면 기존처럼 처리한다(이미 opened 상태라 duplicate:true 클릭 응답) */
+  const third = outJson(postUpdate({ update_id: 777002, callback_query: upd.callback_query }));
+  assert.equal(third.ok, true);
+  assert.equal(third.duplicate, true);
+  assert.equal(apiCalls("answerCallbackQuery")[1].payload.text, "이미 바로구매 열림 상태예요");
+});
+
+test("v54 update_id 중복 차단: 같은 /start message update_id 재전송은 확인 메시지를 두 번 보내지 않는다", () => {
+  resetEnv();
+  const base = msgUpdate("/start " + TG_HELPER_TOKEN);
+  const upd = { update_id: 777101, message: base.message };
+  const first = outJson(postUpdate(upd));
+  assert.equal(first.linked, true);
+  assert.equal(apiCalls("sendMessage").length, 1);
+  assert.equal(gasState.cacheTtl["dgr_tg_update_777101"], 600);
+
+  const second = outJson(postUpdate(upd));
+  assert.deepEqual(second, { ok: true, duplicate: true });
+  assert.equal(apiCalls("sendMessage").length, 1, "확인 메시지를 두 번 보내지 않는다");
+
+  /* 다른 update_id 로 다시 시작하면 평소처럼 다시 확인 메시지를 보낸다 */
+  const third = outJson(postUpdate({ update_id: 777102, message: base.message }));
+  assert.equal(third.linked, true);
+  assert.equal(apiCalls("sendMessage").length, 2);
+});
+
+test("v54 update_id 중복 차단: 시크릿이 틀린 요청은 update_id 를 선점하지 않는다 · update_id 가 없어도 평소대로 처리", () => {
+  resetEnv();
+  const upd = { update_id: 777201, callback_query: cbUpdate().callback_query };
+  const bad = outJson(postUpdate(upd, { tg_secret: "wrong-secret-wrong-secret" }));
+  assert.equal(bad.error, "unauthorized");
+  assert.equal(gasState.cache["dgr_tg_update_777201"], undefined, "거절된 요청은 캐시에 남기지 않는다");
+  const good = outJson(postUpdate(upd, { tg_secret: WEBHOOK_SECRET }));
+  assert.equal(good.ok, true);
+  assert.equal(good.status, "opened");
+
+  /* update_id 가 빠진 update 도 기존처럼 처리한다 */
+  resetEnv();
+  const noId = { callback_query: cbUpdate({ data: "st:ask:" + REQ_ID }).callback_query };
+  const res = outJson(postUpdate(noId));
+  assert.equal(res.ok, true);
+  assert.equal(res.status, "asking");
+});
+
+test("v54 update_id 중복 차단: CacheService 를 쓸 수 없어도(속성 없음·오류) 평소대로 처리한다", () => {
+  resetEnv();
+  const saved = gasCtx.CacheService;
+  try {
+    gasCtx.CacheService = undefined;
+    const upd = { update_id: 777301, callback_query: cbUpdate({ data: "st:ask:" + REQ_ID }).callback_query };
+    const res = outJson(postUpdate(upd));
+    assert.equal(res.ok, true);
+    assert.equal(res.status, "asking");
+    assert.equal(sheetRow()[4], "asking");
+  } finally {
+    gasCtx.CacheService = saved;
+  }
+});
+
+test("v54 setTelegramWorkerWebhook_: Worker /tg-webhook + secret_token 헤더 시크릿 + callback_query·message 로 setWebhook", () => {
+  resetEnv({ props: { TELEGRAM_WEBHOOK_SECRET: "" } });
+  const out = gasCtx.setTelegramWorkerWebhook_();
+  assert.equal(out, "telegram_webhook_set");
+  const secret = gasState.props.TELEGRAM_WEBHOOK_SECRET;
+  assert.ok(secret.length >= 16, "secret generated");
+  const hooks = apiCalls("setWebhook");
+  assert.equal(hooks.length, 1);
+  const p = hooks[0].payload;
+  assert.equal(p.url, "https://danggeun-meta-proxy.faction-ami.workers.dev/tg-webhook");
+  assert.equal(p.secret_token, secret, "텔레그램이 X-Telegram-Bot-Api-Secret-Token 헤더로 보내는 값");
+  assert.ok(!p.url.includes(secret), "url 에 시크릿을 넣지 않는다");
+  assert.deepEqual(p.allowed_updates, ["callback_query", "message"]);
+  assert.equal(p.drop_pending_updates, true);
+  assert.ok(!out.includes(secret), "secret must not be returned");
+
+  /* 이미 있는 시크릿은 그대로 쓴다 */
+  resetEnv();
+  assert.equal(gasCtx.setTelegramWorkerWebhook_(), "telegram_webhook_set");
+  assert.equal(apiCalls("setWebhook")[0].payload.secret_token, WEBHOOK_SECRET);
+
+  /* /tg-webhook 아닌 주소·봇 토큰 없음은 등록하지 않는다 */
+  resetEnv();
+  assert.equal(gasCtx.setTelegramWorkerWebhook_("https://evil.example/hook"), "webhook_not_configured");
+  assert.equal(apiCalls("setWebhook").length, 0);
+  resetEnv({ props: { TELEGRAM_BOT_TOKEN: "" } });
+  assert.equal(gasCtx.setTelegramWorkerWebhook_(), "telegram_not_configured");
 });

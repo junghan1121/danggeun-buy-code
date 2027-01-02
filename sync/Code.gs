@@ -164,7 +164,7 @@
  *        `https://t.me/daangnbaro_bot?start=<helperToken>` (helper.html v55 의 TG_BOT_USERNAME·TG_START_TOKEN_RE 와 같은 값)을
  *        넣어, 대리인이 링크를 눌러 시작(Start) 한 번이면 텔레그램 알림이 연결되게 한다.
  *      - 토큰이 텔레그램 start 페이로드 상한(24~64자)을 넘으면 딥링크는 넣지 않고 보드 링크만 보낸다.
- *      - 텔레그램을 안 쓰는 대리인을 위해 보드 상단 `브라우저 알림 켜기` 안내 한 줄을 함께 남긴다.
+ *      - 텔레그램을 안 쓰는 대리인을 위해 보드 하단 `브라우저 알림 켜기` 안내 한 줄을 함께 남긴다. (v54: v60 보드 배치에 맞춰 '보드 하단' 으로 통일)
  *      - 토큰은 여전히 관리자 텔레그램 메시지에만 나오고 응답·로그·공개 화면에는 남지 않는다.
  * v53: 관리자 보드(당근 관리자 보드 미니앱) `텔레그램 발송` — 대리인 개인 텔레그램으로 안내문 재발송
  *      - 관리자 전용 액션 helper_resend_tg { email } — adminKey(또는 관리자 Google ID 토큰)만 허용, helperToken 인증·일반 대리인은 forbidden_role.
@@ -172,6 +172,20 @@
  *        미니앱 `안내문 복사` 와 같은 문구(buildHelperOnboardingMessage_ — 보드 하단 [브라우저 알림 켜기])를 @daangnbaro_bot 개인 채팅으로 보낸다.
  *      - telegramChatId 가 없으면 not_connected, helperToken 이 없으면 no_token, 봇 토큰이 없으면 not_configured — 발송하지 않는다.
  *      - 응답·로그·화면에 helperToken·telegramChatId·봇 토큰을 담지 않는다.
+ * v54 (배포 예정 v34): 텔레그램 웹훅 302 재시도 멱등성 + 알림 미연결 대리인 폴백 경고 + 안내문 문구 통일
+ *      - 웹훅 update_id 중복 차단: handleTelegramCallback_ · handleTelegramMessage_ 가 웹훅 시크릿 검증 뒤
+ *        CacheService.getScriptCache() 에 `dgr_tg_update_<update_id>` 를 600초 TTL 로 기록한다. 같은 update_id 가 10분 안에
+ *        다시 오면 시트·텔레그램을 건드리지 않고 { ok:true, duplicate:true } 로 바로 돌려준다(재시도로 인한 중복 확인 메시지·상태 덮어쓰기 방지).
+ *        CacheService 를 쓸 수 없으면 중복 차단만 건너뛰고 평소대로 처리한다.
+ *      - helper_resend_tg 30초 쿨다운: 같은 이메일로 발송이 성공하면 `dgr_tg_resend_<email>` 을 30초 TTL 로 기록하고,
+ *        그 안에 다시 요청하면 발송하지 않고 { ok:false, error:'cooldown', retryAfterSec:30 } 을 돌려준다.
+ *      - [알림 미연결 대리인 배정] 폴백 경고: add_ 로 새 요청이 들어왔을 때 담당 지역·반경이 일치하는 활성 role=helper 중
+ *        telegramChatId 도 없고 `푸시구독` 탭 구독도 없는 대리인이 있으면, 관리자 개인 텔레그램(TELEGRAM_ADMIN_CHAT_ID, 비면 TELEGRAM_CHAT_ID)으로
+ *        활동명·구매코드가 담긴 경고 1통을 보낸다(이메일·토큰·chat id 는 담지 않음 · 실패해도 add 응답은 그대로 성공).
+ *      - buildHelperForwardMessage_ 안내문 `보드 상단 [브라우저 알림 켜기]` → `보드 하단 [브라우저 알림 켜기]` (helper.html v60+ 실제 위치).
+ *      - setTelegramWorkerWebhook_(): 텔레그램 setWebhook 을 Cloudflare Worker `/tg-webhook` 으로 바꾼다
+ *        (url = TELEGRAM_WORKER_WEBHOOK_URL · secret_token = TELEGRAM_WEBHOOK_SECRET · allowed_updates = callback_query, message).
+ *        Worker Secret TELEGRAM_WEBHOOK_SECRET 에도 같은 값을 넣어야 Worker 가 /exec?tg_secret=<값> 으로 전달한다.
  * 안전장치: 필드 길이·형식 검증, 중복 id/코드는 덮어쓰지 않음, https URL만 저장,
  *           시트 수식 주입 방지(앞에 '), 행 수 상한(2000), 10분당 신규 80건 제한, LockService 직렬화.
  * 개인정보(전화번호·카톡 ID·실명)는 받지 않는다.
@@ -251,6 +265,11 @@ var TG_NOTICE_PROP_PREFIX = 'TG_NOTICE_';    /* 요청 id → 발송한 알림 �
 var TG_NOTICE_INDEX_PROP = 'TG_NOTICE_INDEX'; /* TG_NOTICE_* 키 목록(최근 TG_NOTICE_MAX_IDS 개만 보관) */
 var TG_NOTICE_MAX_IDS = 200;
 var TG_NOTICE_MAX_ENTRIES = 6;
+var TG_UPDATE_CACHE_PREFIX = 'dgr_tg_update_';  /* v54: 텔레그램 웹훅 update_id 중복 차단 캐시 키 접두사 */
+var TG_UPDATE_DEDUPE_TTL_SEC = 600;             /* v54: 같은 update_id 를 10분 동안 한 번만 처리 */
+var HELPER_RESEND_CACHE_PREFIX = 'dgr_tg_resend_'; /* v54: helper_resend_tg 30초 쿨다운 캐시 키 접두사 */
+var HELPER_RESEND_COOLDOWN_SEC = 30;            /* v54: helper_resend_tg 연타 방지 쿨다운(초) */
+var TELEGRAM_WORKER_WEBHOOK_URL = 'https://danggeun-meta-proxy.faction-ami.workers.dev/tg-webhook'; /* v54: 텔레그램 웹훅을 받는 Cloudflare Worker 라우트 */
 /* v50: 대리인 자동 신청(apply.html) — `대리인신청` 탭 · `권한` 대기 행 · 텔레그램 승인/거절 콜백 */
 var HELPER_APP_SHEET_NAME = '대리인신청';
 var HELPER_APP_HEADERS = ['appId', 'email', 'name', 'regions', 'status', 'createdAt', 'updatedAt'];
@@ -1863,6 +1882,39 @@ function editTelegramMessage_(chatId, messageId, msg) {
   });
 }
 
+/* v54: Apps Script CacheService 짧은 TTL 캐시 — 쓸 수 없으면 null(해당 기능만 조용히 건너뜀). */
+function scriptCache_() {
+  try {
+    return CacheService.getScriptCache();
+  } catch (e) {
+    return null;
+  }
+}
+
+/* v54: 텔레그램 웹훅 update_id 중복 차단.
+   - 같은 update_id 가 TG_UPDATE_DEDUPE_TTL_SEC(600초) 안에 두 번 오면 true(이미 처리한 update → 재처리하면 안 됨).
+   - 처음 보는 update_id 는 캐시에 기록하고 false.
+   - update_id 가 없거나 형식이 틀리면 중복 판단을 하지 않고 false(기존처럼 처리).
+   - 저장소 오류·캐시 없음이면 false(중복 차단만 건너뛰고 처리는 계속). */
+function markTelegramUpdateSeen_(update) {
+  try {
+    if (!update || typeof update !== 'object') return false;
+    var raw = update.update_id;
+    if (raw === null || raw === undefined || raw === '') return false;
+    var id = String(raw).trim();
+    if (!/^\d{1,20}$/.test(id)) return false;
+    var cache = scriptCache_();
+    if (!cache) return false;
+    var key = TG_UPDATE_CACHE_PREFIX + id;
+    var seen = cache.get(key);
+    if (seen !== null && seen !== undefined) return true;
+    cache.put(key, '1', TG_UPDATE_DEDUPE_TTL_SEC);
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
 /* v46: 텔레그램 웹훅 콜백(callback_query) 처리 — 텔레그램 안에서 상태를 바꾼다.
    - 순서: ① 웹훅 쿼리 시크릿(tg_secret) ② 관리자 개인 chat_id(from·chat 둘 다) ③ callback_data 형식.
      셋 중 하나라도 실패하면 시트·Telegram API 를 건드리지 않고 거절한다(공용방·타인 클릭 차단).
@@ -1873,6 +1925,8 @@ function editTelegramMessage_(chatId, messageId, msg) {
 function handleTelegramCallback_(e, update) {
   var secretIn = (e && e.parameter && (e.parameter.tg_secret || e.parameter.secret)) || '';
   if (!validTelegramWebhookSecret_(secretIn)) return json_({ ok: false, error: 'unauthorized' });
+  /* v54: 같은 update_id 재전송(텔레그램 재시도)은 시트·텔레그램을 건드리지 않고 바로 돌려준다. */
+  if (markTelegramUpdateSeen_(update)) return json_({ ok: true, duplicate: true });
   var cq = (update && update.callback_query) || {};
   var msg = cq.message || {};
   var chatId = String((msg.chat && msg.chat.id) != null ? msg.chat.id : '').trim();
@@ -1962,6 +2016,8 @@ function buildTelegramStartConfirmText_(name, regions) {
 function handleTelegramMessage_(e, update) {
   var secretIn = (e && e.parameter && (e.parameter.tg_secret || e.parameter.secret)) || '';
   if (!validTelegramWebhookSecret_(secretIn)) return json_({ ok: false, error: 'unauthorized' });
+  /* v54: 같은 update_id 재전송(텔레그램 재시도)은 확인 메시지를 또 보내지 않고 바로 돌려준다. */
+  if (markTelegramUpdateSeen_(update)) return json_({ ok: true, duplicate: true });
   var msg = (update && update.message) || {};
   var chat = msg.chat || {};
   if (String(chat.type == null ? '' : chat.type) !== 'private') return json_({ ok: true, ignored: true });
@@ -2170,7 +2226,7 @@ function buildHelperForwardMessage_(name, token) {
     lines.push('https://t.me/' + TELEGRAM_BOT_USERNAME + '?start=' + encodeURIComponent(tk));
   }
   lines.push('');
-  lines.push('텔레그램을 안 쓰면 보드 상단 [브라우저 알림 켜기]를 누르면 돼요.');
+  lines.push('텔레그램을 안 쓰면 보드 하단 [브라우저 알림 켜기]를 누르면 돼요.');
   return { text: lines.join('\n') };
 }
 
@@ -2223,8 +2279,20 @@ function helperResendTelegram_(email) {
     if (!/^\d{5,20}$/.test(chatId)) return { ok: false, error: 'not_connected' };
     var msg = buildHelperOnboardingMessage_(plain_(row[2]), tk);
     if (!msg) return { ok: false, error: 'no_token' };
+    /* v54: 같은 이메일로 발송 성공 뒤 30초 동안은 다시 보내지 않는다(연타 쿨다운). */
+    var cooldownKey = HELPER_RESEND_CACHE_PREFIX + target;
+    var cache = scriptCache_();
+    if (cache) {
+      try {
+        var cooling = cache.get(cooldownKey);
+        if (cooling !== null && cooling !== undefined) return { ok: false, error: 'cooldown', retryAfterSec: HELPER_RESEND_COOLDOWN_SEC };
+      } catch (eCool) {}
+    }
     var sent = sendTelegramMessage_(chatId, { text: msg.text });
     if (!sent || !sent.ok) return { ok: false, error: (sent && sent.error) || 'send_failed' };
+    if (cache) {
+      try { cache.put(cooldownKey, '1', HELPER_RESEND_COOLDOWN_SEC); } catch (ePut) {}
+    }
     return { ok: true, email: target, sent: true };
   }
   return { ok: false, error: 'not_found' };
@@ -2666,6 +2734,36 @@ function setTelegramWebhook_(execUrlOverride) {
   return ok ? 'telegram_webhook_set' : 'telegram_setwebhook_failed';
 }
 
+/* v54: 텔레그램 웹훅을 Cloudflare Worker(/tg-webhook)로 돌린다 — Worker 가 즉시 200 OK 를 돌려주고 Apps Script 로 비동기 전달한다.
+   - setWebhook url = Worker 라우트(TELEGRAM_WORKER_WEBHOOK_URL) · secret_token = 스크립트 속성 TELEGRAM_WEBHOOK_SECRET(16자 이상, 없으면 새로 생성)
+   - 텔레그램은 secret_token 을 X-Telegram-Bot-Api-Secret-Token 헤더로 보내고, Worker 는 같은 값(TELEGRAM_WEBHOOK_SECRET Worker Secret)의
+     header 를 검증한 뒤 Apps Script /exec?tg_secret=<같은 값> 으로 전달한다. 따라서 Worker Secret 에 같은 값을 넣어야 한다.
+   - 반환: 'telegram_webhook_set' | 'telegram_not_configured' | 'webhook_not_configured' | 'telegram_setwebhook_http_...' | 'telegram_setwebhook_failed'
+     (시크릿 값은 반환·로그에 남기지 않는다.) */
+function setTelegramWorkerWebhook_(workerUrlOverride) {
+  var botToken = telegramBotToken_();
+  if (!botToken) return 'telegram_not_configured';
+  var secret = scriptProp_(TELEGRAM_WEBHOOK_SECRET_PROP);
+  if (secret.length < TELEGRAM_WEBHOOK_SECRET_MIN_LEN) {
+    secret = newTelegramWebhookSecret_();
+    PropertiesService.getScriptProperties().setProperty(TELEGRAM_WEBHOOK_SECRET_PROP, secret);
+  }
+  var hookUrl = String(workerUrlOverride == null ? '' : workerUrlOverride).trim();
+  if (!hookUrl) hookUrl = TELEGRAM_WORKER_WEBHOOK_URL;
+  if (!/^https:\/\/[A-Za-z0-9.-]+\/tg-webhook$/.test(hookUrl)) return 'webhook_not_configured';
+  var resp = UrlFetchApp.fetch(TELEGRAM_API_BASE + botToken + '/setWebhook', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ url: hookUrl, secret_token: secret, allowed_updates: ['callback_query', 'message'], drop_pending_updates: true }),
+    muteHttpExceptions: true
+  });
+  var rc = resp ? resp.getResponseCode() : 0;
+  if (rc < 200 || rc >= 300) return 'telegram_setwebhook_http_' + rc;
+  var ok = false;
+  try { ok = JSON.parse(resp.getContentText()).ok === true; } catch (e1) { ok = false; }
+  return ok ? 'telegram_webhook_set' : 'telegram_setwebhook_failed';
+}
+
 /* v46: 수동 해제용 — deleteWebhook(콜백 버튼을 잠시 멈출 때). */
 function deleteTelegramWebhook_() {
   var botToken = telegramBotToken_();
@@ -2714,6 +2812,81 @@ function notifyTelegram_(item) {
     }
   } catch (e) {
     try { console.error('telegram_notify_failed: ' + String((e && e.message) || e)); } catch (e3) {}
+  }
+}
+
+/* v54: 담당 지역·반경이 일치하는 활성 role=helper 중 알림 채널(telegramChatId + 웹 푸시 구독)이 모두 0건인 대리인 목록.
+   - telegramChatId 는 `권한` 탭 telegramChatId 열(머리글로 탐색 · readPermissionRows_ index 8)을 telegramTargets_ 와 같은 규칙으로 본다.
+   - 푸시 구독은 `푸시구독` 탭에 같은 이메일 행이 1개 이상 있으면 연결로 본다(탭이 없으면 구독 0건 · 탭은 만들지 않는다).
+   - 활동명만 돌려준다(이메일·토큰·chat id 는 담지 않음). */
+function findUnconnectedHelpers_(toRegion) {
+  var out = [];
+  var rows = readPermissionRows_();
+  var pushCount = {};
+  if (pushSheet_(false)) {
+    var subs = readPushSubscriptions_();
+    for (var s = 0; s < subs.length; s++) {
+      var se = normEmail_(subs[s] && subs[s].email);
+      if (se) pushCount[se] = (pushCount[se] || 0) + 1;
+    }
+  }
+  for (var i = 0; i < rows.length; i++) {
+    var em = normEmail_(rows[i][0]);
+    if (!em || !isActiveFlag_(rows[i][4])) continue;
+    var role = String(rows[i][1] == null ? '' : rows[i][1]).trim().toLowerCase();
+    if (role !== 'helper') continue;
+    var a = permissionRowToAuth_(em, rows[i]);
+    if (!a || !matchesRegions_(toRegion, a.regions, a.radiusKm)) continue;
+    var telegramConnected = validTelegramChatId_(rows[i][8]) !== '';
+    var pushConnected = (pushCount[em] || 0) > 0;
+    if (!telegramConnected && !pushConnected) out.push({ name: a.name || '대리인' });
+  }
+  return out;
+}
+
+/* v54: (순수) [알림 미연결 대리인 배정] 관리자 경고 메시지 — 활동명·구매코드·지역만 HTML 이스케이프해 담는다. */
+function buildUnconnectedHelperAlert_(item, helpers) {
+  var src = item || {};
+  var names = [];
+  var list = helpers || [];
+  for (var i = 0; i < list.length; i++) {
+    var nm = text_(list[i] && list[i].name, 40) || '대리인';
+    if (names.indexOf(nm) < 0) names.push(nm);
+  }
+  if (!names.length) return null;
+  var code = String(src.code == null ? '' : src.code);
+  var region = text_(src.toRegion, 60) || '지역 미정';
+  var title = text_(src.title, 80) || '당근 상품 바로구매 요청';
+  var lines = [];
+  lines.push('<b>[알림 미연결 대리인 배정]</b>');
+  lines.push('요청: ' + escapeTelegramHtml_(title) + ' (구매코드 ' + escapeTelegramHtml_(code) + ')');
+  lines.push('지역: ' + escapeTelegramHtml_(region));
+  lines.push('대리인: ' + escapeTelegramHtml_(names.join(', ')));
+  lines.push('이 대리인은 텔레그램·브라우저 알림이 연결되지 않아 새 요청 알림을 받지 못해요.');
+  lines.push("관리자 보드에서 '안내문 복사'로 텔레그램 알림 연결을 안내해 주세요.");
+  return { text: lines.join('\n') };
+}
+
+/* v54: 새 요청 add 완료 뒤 알림 미연결 대리인 폴백 경고 — 관리자 개인 텔레그램(TELEGRAM_ADMIN_CHAT_ID, 비면 TELEGRAM_CHAT_ID)으로만 보낸다.
+   - 봇 토큰·관리자 chat 이 없거나 미연결 대리인이 없으면 조용히 스킵. 실패해도 add 응답에 영향을 주지 않는다. */
+function notifyUnconnectedHelperAlert_(item) {
+  try {
+    if (!telegramBotToken_()) return;
+    var src = item || {};
+    var helpers = findUnconnectedHelpers_(src.toRegion || '');
+    if (!helpers.length) return;
+    var msg = buildUnconnectedHelperAlert_(src, helpers);
+    if (!msg) return;
+    var admins = telegramAdminChatIds_(scriptProp_(TELEGRAM_ADMIN_CHAT_ID_PROP), scriptProp_(TELEGRAM_CHAT_ID_PROP));
+    for (var i = 0; i < admins.length; i++) {
+      try {
+        sendTelegramMessage_(admins[i], msg);
+      } catch (e1) {
+        try { console.error('tg_unlinked_alert_failed: ' + String((e1 && e1.message) || e1)); } catch (e2) {}
+      }
+    }
+  } catch (e) {
+    try { console.error('tg_unlinked_alert_failed: ' + String((e && e.message) || e)); } catch (e3) {}
   }
 }
 
@@ -3271,6 +3444,13 @@ function add_(sh, rows, src, now) {
     price: text_(src.price, 30),
     toRegion: text_(src.toRegion, 60),
     link: url_(src.link)
+  });
+  /* v54: 담당 지역 활성 대리인의 알림 채널(텔레그램·웹 푸시)이 모두 0건이면 관리자에게 [알림 미연결 대리인 배정] 경고(실패해도 add 응답은 그대로 성공). */
+  notifyUnconnectedHelperAlert_({
+    id: id,
+    code: code,
+    title: text_(src.title, 120) || '당근 상품 바로구매 요청',
+    toRegion: text_(src.toRegion, 60)
   });
   return json_({ ok: true, id: id, code: code, viewToken: viewToken });
 }

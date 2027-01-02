@@ -17,6 +17,7 @@ GET /health                   → { "ok": true, "service": "danggeun-meta-proxy"
 OPTIONS /                     → CORS preflight (204)
 POST /push/send               → 대리인 웹 푸시 발송 (X-Push-Secret 필요 · 아래 절)
 POST /submit                  → 구매자 빠른 접수(queued) — 202 즉시 응답 · 아래 절
+POST /tg-webhook              → 텔레그램 웹훅 프록시(v54) — 즉시 200 OK 뒤 Apps Script 로 비동기 전달 · 아래 절
 ```
 
 ### POST /push/send — 대리인 웹 푸시 (RFC 8291 · RFC 8292)
@@ -74,6 +75,19 @@ Worker는 페이로드를 가장자리에서 검증만 하고 **`202 { ok:true, 
 - **중복 방지**: Apps Script `add_` 가 같은 `id` 재전송을 중복 행 없이 성공(`duplicate:true`)으로 돌려주므로, Worker 재시도·구매자 확인 재전송이 겹쳐도 행은 하나입니다.
 - **구매자 쪽 확인**: `shared.js` `sendAdd` 는 Worker가 3초 안에 응답하지 않거나 실패(네트워크·CORS·HTTP ≥400·`{ok:false}`)하면 기존처럼 Apps Script `/exec` 로 **직접 폴백**합니다. `queued:true` 로 성공하면 4초·10초 뒤 `status_one` 으로 실제 시트 반영을 확인하고, 두 번 모두 `not_found` 면(= waitUntil 전달 실패·`duplicate_code` 등) 직접 경로로 다시 보냅니다(`duplicate_code` 면 기존처럼 새 4자리 코드로 재발급). 그 전 잠깐의 `status_one` `not_found` 는 삭제로 보지 않습니다(`queuedAt` 30초 유예).
 - **배포**: Worker 코드 재배포만 필요합니다. 새 Secret 은 없습니다(`SYNC_ENDPOINT` 는 선택 변수). Apps Script `sync/Code.gs` 는 변경·재배포 불필요합니다.
+
+
+### POST /tg-webhook — 텔레그램 웹훅 프록시 (v54)
+
+텔레그램이 봇 업데이트를 보내는 웹훅 주소를 Apps Script `/exec` 대신 이 Worker 로 둡니다.
+Apps Script `/exec` 는 구조상 항상 **302 Found** 를 돌려줘 텔레그램이 실패로 보고 같은 update 를 재시도하던 문제(`Wrong response from the webhook: 302 Found`)를 여기서 끊습니다.
+
+- **검증**: `X-Telegram-Bot-Api-Secret-Token` 헤더(텔레그램 `setWebhook` 의 `secret_token` 값) 또는 `?secret=` 쿼리를 Worker Secret **`TELEGRAM_WEBHOOK_SECRET`** 과 상수 시간 비교합니다(누락 401 `unauthorized`, 불일치 403 `forbidden`, Secret 미설정 500 `tg_webhook_not_configured`). 값은 응답·로그에 남기지 않습니다.
+- **응답**: 검증을 통과하면 본문을 확인한 뒤(JSON · 객체 · 64KB 이하) 텔레그램에는 **즉시 `200 ok`**(text/plain · `Cache-Control: no-store`)를 돌려줍니다. GET 등 다른 메서드는 405, 잘못된 JSON 은 400 `invalid_json`, 64KB 초과는 413 `payload_too_large`.
+- **전달**: 검증된 update 원문 그대로 `POST` Apps Script `/exec?tg_secret=<같은 TELEGRAM_WEBHOOK_SECRET>` — `ctx.waitUntil` 안에서 보냅니다(타임아웃 10초 · 끝난 뒤 로그 `{ event:"tg_webhook_forward", attempt, status, result }` · update 내용·chat id·시크릿은 로그에 남기지 않음).
+- **재시도**: 네트워크 오류·타임아웃·HTTP 5xx·`busy`·`server_error` 는 1.5초 뒤 한 번 더 시도합니다. `unauthorized`·`forbidden_chat` 같은 거절은 재시도하지 않습니다. Apps Script `Code.gs` v54 도 `update_id` 를 600초 캐시로 기록해 같은 update 가 다시 와도 한 번만 처리합니다(이중 방어).
+- **필요한 Worker Secret**: `TELEGRAM_WEBHOOK_SECRET` — Apps Script 스크립트 속성 `TELEGRAM_WEBHOOK_SECRET` 과 **같은 값**을 넣습니다. 전달 주소는 `/submit` 과 같은 `SYNC_ENDPOINT`(선택 변수) 또는 기본 웹앱 주소를 씁니다.
+- **웹훅 등록**: Apps Script 편집기에서 `setTelegramWorkerWebhook_()` 를 1회 실행하면 `setWebhook(url = https://danggeun-meta-proxy.faction-ami.workers.dev/tg-webhook, secret_token = TELEGRAM_WEBHOOK_SECRET, allowed_updates = [callback_query, message])` 로 등록됩니다. 기존 `setTelegramWebhook_()`(직접 `/exec` 주소)은 폴백용으로 남아 있습니다.
 
 
 성공 응답 예시:
