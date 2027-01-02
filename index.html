@@ -527,15 +527,6 @@
     padding: 2px 0;
   }
   .ment-code { white-space: nowrap; }
-  .ment-foot {
-    margin-top: 6px;
-    padding-top: 10px;
-    border-top: 1px solid var(--ment-line);
-    font-size: 12px;
-    font-weight: 400;
-    line-height: 1.5;
-    color: var(--quiet);
-  }
   .preview-cap {
     font-size: 12px;
     color: var(--quiet);
@@ -1413,14 +1404,14 @@
           <span class="ment-head-desc">판매자에게 대신 이렇게 보내요</span>
         </div>
         <div id="live-ment" class="ment-live"></div>
-        <div class="ment-foot hidden">무료 테스트 중 · 수수료 0원</div>
       </div>
     </details>
 
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
     <button type="button" class="btn-primary" id="btn-submit">바로구매 요청하기</button>
-    <p class="fee-note hidden" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
+    <!-- v61: 무료 안내 문구는 요청 버튼 아래 이 한 곳에만 둔다(멘트 미리보기·발급 단계의 숨은 중복 문구 제거) -->
+    <p class="fee-note" id="fee-note">무료 테스트 기간 · 수수료 0원</p>
 
     <div id="issued-box" class="issued hidden" aria-live="polite">
       <!-- v55: 알림 유도 한 줄 배너 — 구독 완료·미지원 브라우저에서는 숨김 -->
@@ -1432,12 +1423,11 @@
       <button type="button" class="issued-code issued-code-btn" id="issued-code" aria-label="인사 멘트 복사"></button>
       <div class="issued-meta">
         <span class="issued-time" id="issued-time"></span>
-        <span class="issued-eta">보통 몇 시간 안에 대리인이 판매자에게 문의해요</span>
       </div>
       <ol class="issued-steps" id="issued-steps" aria-label="진행 순서">
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">1</span>
-          <span class="issued-step-text"><span class="issued-step-tail hidden"><strong>무료 테스트 중 (수수료 0원)</strong> · </span><span class="issued-step-tail">확인 코드 <span class="issued-bank-code issued-code-tap" id="issued-bank-code" role="button" tabindex="0" aria-label="인사 멘트 복사">[ 0000 ]</span></span></span>
+          <span class="issued-step-text"><span class="issued-step-tail">확인 코드 <span class="issued-bank-code issued-code-tap" id="issued-bank-code" role="button" tabindex="0" aria-label="인사 멘트 복사">[ 0000 ]</span></span></span>
         </li>
         <li class="issued-step">
           <span class="issued-step-num" aria-hidden="true">2</span>
